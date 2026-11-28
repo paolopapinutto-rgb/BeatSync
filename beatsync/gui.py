@@ -302,6 +302,7 @@ class App:
         self.v_djgrid = tk.BooleanVar(value=True)
         self.v_format = tk.StringVar(value=FORMAT_OPTS[0][0])
         self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
+        self.v_sections = tk.BooleanVar(value=True)
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
 
@@ -343,6 +344,8 @@ class App:
                                                        sticky="w", pady=(6, 0))
         rf = ttk.Frame(g)
         rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        ttk.Checkbutton(g, text="Rileva i cambi di tempo voluti", variable=self.v_sections).grid(
+            row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
         ttk.Radiobutton(rf, text="Mediana", value="median", variable=self.v_target).pack(side="left")
         ttk.Radiobutton(rf, text="Media", value="mean", variable=self.v_target).pack(side="left", padx=(12, 0))
         g.columnconfigure(1, weight=1)
@@ -425,7 +428,7 @@ class App:
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
         a.pack(fill="both", expand=True, pady=(8, 0))
         self.info_rows = []
-        for i in range(9):
+        for i in range(12):
             k = tk.StringVar()
             v = tk.StringVar()
             ttk.Label(a, textvariable=k, style="Dim.TLabel").grid(row=i, column=0, sticky="w")
@@ -434,12 +437,12 @@ class App:
         a.columnconfigure(1, weight=1)
         self.v_warn = tk.StringVar()
         ttk.Label(a, textvariable=self.v_warn, style="Warn.TLabel", wraplength=self.px(270),
-                  justify="left").grid(row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
+                  justify="left").grid(row=13, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
-                  self.v_format, self.v_pitch,
+                  self.v_format, self.v_pitch, self.v_sections,
                   self.v_fx, self.v_width, self.v_warm):
             v.trace_add("write", lambda *a: self._on_var_change())
 
@@ -731,6 +734,7 @@ class App:
             self.v_djgrid.set(getattr(s, "dj_grid", True))
             self.v_format.set(_label_of(FORMAT_OPTS, getattr(s, "out_format", "wav")))
             self.v_pitch.set(_label_of(PITCH_OPTS, getattr(s, "keep_pitch", True)))
+            self.v_sections.set(getattr(s, "sections", True))
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
             self.v_warm.set(round(s.fx_warmth * 100))
@@ -771,6 +775,7 @@ class App:
         s.dj_grid = bool(self.v_djgrid.get())
         s.out_format = _value_of(FORMAT_OPTS, self.v_format.get())
         s.keep_pitch = bool(_value_of(PITCH_OPTS, self.v_pitch.get()))
+        s.sections = bool(self.v_sections.get())
         s.fx_enabled = bool(self.v_fx.get())
         try:
             s.fx_width = round(min(160.0, max(100.0, float(self.v_width.get())))) / 100.0

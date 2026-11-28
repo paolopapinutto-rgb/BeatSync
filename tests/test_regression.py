@@ -68,11 +68,33 @@ def test_steady_syncopated_is_not_cut():
     assert "ricampionamento" in engine
 
 
-def test_tempo_change_is_reported():
+def test_tempo_change_gets_two_sections():
+    from beatsync.warp import out_beat_times
     audio, sr, truth = synth.tempo_change()
     plan = build_plan(audio, sr, analyze(audio, sr))
-    assert not plan.steady_tempo
-    assert plan.warnings, "un cambio di tempo deve generare un avviso"
+    assert plan.sections and [x["bpm"] for x in plan.sections] == [120.0, 100.0]
+    y, _ = render(audio, sr, plan)
+    tt, dd = out_beat_times(plan)
+    meas, ok = refine_beats(to_mono(y), sr, tt[dd].copy(), search=0.03)
+    dev = 1000.0 * (meas[ok] - tt[dd][ok])
+    assert ok.sum() > 20 and np.percentile(np.abs(dev), 95) < 4.0
+
+
+def test_breathing_tempo_stays_one_section():
+    for seed in (3, 4, 5):
+        audio, sr, _ = synth.live(seed=seed, bars=40, drift=3.0)
+        plan = build_plan(audio, sr, analyze(audio, sr))
+        assert not plan.sections, seed
+
+
+def test_dj_grid_with_sections(tmp_path):
+    from beatsync import djgrid
+    audio, sr, _ = synth.tempo_change()
+    plan = build_plan(audio, sr, analyze(audio, sr))
+    marks = djgrid.tempo_markers(plan, sr)
+    assert [m[1] for m in marks] == [120.0, 100.0]
+    data = djgrid.serato_beatgrid(marks[0][1], marks[0][0], marks)
+    assert data[2:6] == (2).to_bytes(4, "big")
 
 
 if __name__ == "__main__":
