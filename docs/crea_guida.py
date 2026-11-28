@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.5 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.6 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.5, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.6, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -115,27 +115,29 @@ s += [P("In breve", h2),
       table([["", ""],
              ["Cosa ti serve", "Windows 10 o 11 a 64 bit, oppure un Mac (Intel o Apple Silicon). "
                                "Non serve installare Python né ffmpeg: sono già dentro il programma."],
-             ["Windows", "estrai <b>BeatSync_Windows.zip</b> e fai doppio clic su <b>BeatSync.exe</b>"],
+             ["Windows", "installa con <b>BeatSync_Windows_Setup.exe</b>, oppure estrai la versione portatile "
+                         "<b>BeatSync_Windows.zip</b> e fai doppio clic su <b>BeatSync.exe</b>"],
              ["Mac", "estrai lo zip giusto per il tuo Mac e trascina <b>BeatSync.app</b> in Applicazioni"],
              ["Formati letti", "WAV, AIFF, MP3, FLAC, M4A, OGG e altri"],
-             ["Risultato", "<b>nomebrano_sync.wav</b> nella cartella dell'originale (o dove scegli)"]],
+             ["Risultato", "<b>nomebrano_sync.wav</b> (oppure AIFF, FLAC, MP3) nella cartella dell'originale, "
+                           "con la griglia già pronta per Serato e Rekordbox"]],
             [0.24, 0.76], header=False)]
 
 s += [P("1. Installazione", h2), P("Windows", h3)]
 s += steps([
-    ("Estrai il pacchetto",
-     "Fai tasto destro su <b>BeatSync_Windows.zip</b> → <i>Estrai tutto</i>. Puoi mettere la cartella "
-     "dove vuoi, anche su una chiavetta: non si installa niente nel sistema."),
-    ("Avvia BeatSync.exe",
-     "Doppio clic su <b>BeatSync.exe</b>. Il primo avvio può richiedere 10-20 secondi, perché il "
-     "programma si scompatta nella cartella temporanea; dal secondo avvio è più veloce."),
+    ("Installer (consigliato)",
+     "Doppio clic su <b>BeatSync_Windows_Setup.exe</b> e segui le istruzioni. Non servono i permessi di "
+     "amministratore. Crea l'icona nel menu Start e, se vuoi, sul Desktop; si disinstalla da "
+     "<i>Impostazioni → App</i> come gli altri programmi."),
+    ("Oppure la versione portatile",
+     "Estrai <b>BeatSync_Windows.zip</b> dove vuoi, anche su una chiavetta, e fai doppio clic su "
+     "<b>BeatSync.exe</b> dentro la cartella BeatSync. Non separare BeatSync.exe dalla cartella "
+     "<b>_internal</b> che gli sta accanto."),
     ("Se Windows lo blocca",
      "Il programma non è firmato digitalmente. Se compare <i>Windows ha protetto il PC</i>, premi "
      "<b>Ulteriori informazioni</b> → <b>Esegui comunque</b>. Se l'antivirus lo mette in quarantena, "
      "ripristinalo da <i>Sicurezza di Windows → Protezione da virus e minacce → Cronologia "
      "protezione</i>: è un falso allarme frequente con i programmi creati con PyInstaller."),
-    ("Collegamento sul Desktop (facoltativo)",
-     "Tasto destro su BeatSync.exe → <i>Invia a</i> → <i>Desktop (crea collegamento)</i>."),
 ])
 s += [P("Mac", h3)]
 s += steps([
@@ -160,8 +162,10 @@ s += [P("Rubber Band (facoltativo)", h3),
 
 s += [P("2. La finestra", h2),
       table([["Zona", "A cosa serve"],
-             ["Barra strumenti", "Aprire i brani, ascoltare (con o senza metronomo), attivare e disattivare gli "
-              "Effetti, passare dalla vista Originale a quella Sincronizzata, zoom, esportare. «?» apre la guida rapida."],
+             ["Barra strumenti", "Aprire i brani o una cartella intera, ascoltare (con o senza metronomo), attivare e disattivare gli "
+              "Effetti, passare dalla vista Originale a quella Sincronizzata, zoom, esportare. «?» apre la guida rapida. "
+              "Quando esce una versione nuova compare il pulsante «⬆ Nuova versione»; la barra di avanzamento "
+              "mostra quanti brani sono stati analizzati o esportati."],
              ["Lista brani", "Tutti i brani aperti. Simboli: ● pronto · ⚠ con avvisi · ✓ esportato · ✗ errore · … in "
               "analisi. A destra del nome c'è il BPM finale."],
              ["Titolo e BPM", "Nome del brano, durata, modalità e, in grande, il BPM finale."],
@@ -183,14 +187,17 @@ s += [P("2. La finestra", h2),
 
 s += [P("3. Lavorare con un brano, passo per passo", h2)]
 s += steps([
-    ("Apri i brani", "Clicca <b>Apri brani</b> (o Ctrl+O) e scegli uno o più file. L'analisi parte da sola: per un "
-     "brano di 4 minuti servono pochi secondi."),
+    ("Apri i brani", "Clicca <b>Apri brani</b> (o Ctrl+O) e scegli uno o più file, oppure <b>Apri cartella</b> per "
+     "aprire tutti i brani di una cartella e delle sue sottocartelle. L'analisi parte da sola: per un brano di "
+     "4 minuti servono pochi secondi."),
     ("Controlla la griglia nella vista Originale", "Le linee gialle devono cadere sui colpi principali (di solito "
      "la cassa) all'inizio di ogni battuta. Guarda anche la scheda Analisi: se l'affidabilità dell'«1» è «bassa», "
      "controlla con più attenzione."),
     ("Correggi se serve", "«1» nel posto sbagliato: tasto destro sul colpo che dovrebbe essere l'«1», oppure ◀ ▶ "
-     "in Correzioni. BPM doppio (es. 184 invece di 92): premi ÷2. BPM dimezzato: premi ×2. Con ↺ torni alla "
-     "ricerca normale (70–180 BPM)."),
+     "in Correzioni. Un battito fuori posto: <b>trascina la sua linea</b> sulla forma d'onda (il puntatore diventa "
+     "una doppia freccia); con <b>Maiusc</b> sposti anche tutti i battiti dopo, utile se la griglia è sfasata "
+     "di poco. <b>Annulla</b> in Correzioni toglie tutti gli spostamenti. BPM doppio (es. 184 invece di 92): "
+     "premi ÷2. BPM dimezzato: premi ×2. Con ↺ torni alla ricerca normale (70–180 BPM)."),
     ("Ascolta e verifica", "Clicca sulla forma d'onda per scegliere da dove partire, attiva <b>Metronomo</b> e premi "
      "Spazio. Nella vista Originale il metronomo segue i battiti rilevati, così senti subito se la griglia è giusta."),
     ("Passa alla vista Sincronizzata", "Clicca <b>Sincronizzato</b> (o premi Tab): BeatSync crea l'anteprima del "
@@ -220,7 +227,15 @@ s += [P("4. Impostazioni", h2),
               "e aggiunge silenzio fino a una battuta intera. <i>taglia</i>: elimina. <i>automatico</i>: taglia solo "
               "se è silenzio.", "automatico"],
              ["Mediana / Media", "Come calcolare il tempo di riferimento.", "Mediana: ignora fill ed errori"],
-             ["Formato", "16 bit, 24 bit o 32 bit float.", "24 bit"],
+             ["BPM diverso dal brano", "Se scrivi un BPM finale lontano da quello del brano (es. 98 invece di 92): "
+              "<i>mantieni intonazione</i> cambia la velocità senza cambiare le note; <i>come un giradischi</i> "
+              "cambia velocità e intonazione insieme, con un suono perfettamente pulito.", "a piacere"],
+             ["Rileva i cambi di tempo voluti", "Se il brano cambia tempo di proposito (es. 120 e poi 100 BPM), "
+              "ogni sezione viene messa a tempo fisso per conto suo. Il tempo che «respira» di un batterista "
+              "resta una sezione sola.", "attivo"],
+             ["File", "WAV, AIFF, FLAC o MP3 320k. Titolo, artista, album e copertina dell'originale vengono "
+              "copiati; il BPM viene scritto nei tag.", "WAV"],
+             ["Bit", "16 bit, 24 bit o 32 bit float (WAV, AIFF, FLAC).", "24 bit"],
              ["Motore stretch", "<b>Trasparente</b> (automatico): se il brano è già a tempo fisso lo ricampiona "
               "in un colpo solo, senza tagli; altrimenti copia l'originale e corregge il tempo con piccoli tagli "
               "nelle code dei suoni (capitolo 5). <b>Rubber Band</b>: alternativa esterna, più lenta. <b>WSOLA</b>: "
@@ -231,7 +246,9 @@ s += [P("4. Impostazioni", h2),
              ["Marker per ogni battuta", "Scrive un marker «Bar 1, Bar 2…» nel WAV (Reaper, Audition, Wavelab).",
               "attivo"],
              ["Copia con metronomo", "Salva anche nome_sync_click.wav con il metronomo sopra.", "a piacere"],
-             ["Report e grafico", "Salva un report JSON e un'immagine con lo stretch per battuta.", "attivo"]],
+             ["Report e grafico", "Salva un report JSON e un'immagine con lo stretch per battuta.", "attivo"],
+             ["Griglia per Serato e Rekordbox", "Scrive la griglia dei battiti nel WAV (Serato) e nel file "
+              "BeatSync_rekordbox.xml (Rekordbox). Vedi capitolo 6.", "attivo"]],
             [0.22, 0.53, 0.25])]
 
 s += [P("5. Come BeatSync corregge il tempo", h2),
@@ -245,17 +262,40 @@ s += [P("5. Come BeatSync corregge il tempo", h2),
               "Copia l'originale campione per campione e interviene solo quando lo scarto dalla griglia supera "
               "3 ms. Il taglio (o la ripetizione) cade nella coda del suono, nel punto in cui le due forme d'onda "
               "combaciano, con un crossfade di 10 ms; il tratto saltato o ripetuto non contiene mai un colpo. Se "
-              "il taglio si sentirebbe viene rimandato al battito dopo. Gli «1» restano in media entro circa 1 ms "
-              "dalla griglia."],
+              "il taglio si sentirebbe viene rimandato al battito dopo. Prima di ogni «1» un eventuale secondo "
+              "taglio, piccolo, lo riporta entro circa 4 ms dalla griglia."],
              ["Ritmi sincopati (cassa in 3+3+2, levare forti)",
               "Il rilevamento può agganciarsi per qualche battuta al contrattempo. BeatSync se ne accorge e "
               "riporta tutto il brano sulla stessa fase prima di creare la griglia, così non nascono battute "
-              "finte più lunghe o più corte da «correggere»."]],
+              "finte più lunghe o più corte da «correggere». Il battito viene scelto sugli attacchi gravi (cassa, "
+              "rullante, clap) e non sui piatti, che spesso sono più forti in levare."],
+             ["Più tempi nel brano",
+              "Se il BPM cambia di proposito di almeno il 6% per almeno 8 battute, il brano viene diviso in "
+              "sezioni e ognuna va a tempo fisso col suo BPM. La scheda Analisi le elenca (es. «più sezioni: "
+              "120 → 100»)."],
+             ["BPM forzato lontano da quello del brano",
+              "Prima la griglia viene sistemata al BPM naturale, con pochi tagli; poi tutto il brano cambia "
+              "velocità in modo uniforme, mantenendo l'intonazione o come un giradischi."]],
             [0.28, 0.72])]
 
-s += [P("6. Cosa viene salvato", h2),
+s += [P("6. Usare i brani nei software DJ", h2),
+      table([["Programma", "Cosa fare"],
+             ["Serato DJ", "Niente: la griglia è dentro il WAV (tag «Serato BeatGrid»). Apri il file in Serato e "
+              "la griglia è già allineata. Vale per i file WAV; per MP3, FLAC e AIFF Serato legge solo il BPM."],
+             ["Rekordbox", "Nella cartella dei file esportati c'è <b>BeatSync_rekordbox.xml</b>. In Rekordbox: "
+              "<i>Preferenze → Avanzate → Database → rekordbox xml</i>, scegli quel file; poi nella colonna di "
+              "sinistra apri <i>rekordbox xml → BeatSync</i>, seleziona i brani e scegli <i>Importa nella "
+              "raccolta</i>. Arrivano con la griglia e un memory cue sul primo «1». Ogni esportazione aggiunge "
+              "o aggiorna i brani nello stesso file."],
+             ["VirtualDJ, Traktor, Ableton, FL Studio", "Leggono il BPM dai tag (ID3 e ACID): con un brano a tempo "
+              "fisso la loro analisi trova subito la griglia giusta."]],
+            [0.25, 0.75])]
+
+s += [P("7. Cosa viene salvato", h2),
       table([["File", "Contenuto"],
-             ["nome_sync.wav", "Il brano a tempo fisso, con il BPM nei tag (chunk ACID e ID3 TBPM) e un marker per battuta."],
+             ["nome_sync.wav (o .aiff, .flac, .mp3)", "Il brano a tempo fisso, con il BPM nei tag, i tag "
+              "dell'originale, un marker per battuta e (nel WAV) la griglia per Serato."],
+             ["BeatSync_rekordbox.xml", "La griglia di tutti i brani esportati in quella cartella, per Rekordbox."],
              ["nome_sync_click.wav", "La stessa versione con il metronomo (solo se attivato)."],
              ["nome_sync_report.json", "BPM, battute, stretch di ogni battuta, motore usato, tempo già fisso sì/no, "
               "effetti applicati, avvisi."],
@@ -264,9 +304,10 @@ s += [P("6. Cosa viene salvato", h2),
 s += note("Il file originale non viene mai modificato. Nel software audio imposta il progetto allo stesso BPM del "
           "file: molti programmi, come Ableton e FL Studio, lo leggono da soli dal tag ACID.")
 
-s += [P("7. Comandi rapidi", h2),
+s += [P("8. Comandi rapidi", h2),
       KeepTogether(table([["Comando", "Azione"],
              ["Clic sulla forma d'onda", "Sceglie il punto da cui parte l'ascolto"],
+             ["Trascina una linea della griglia", "Sposta quel battito (vista Originale); con Maiusc anche i successivi"],
              ["Tasto destro", "Imposta qui l'«1» (solo nella vista Originale)"],
              ["Rotellina / Ctrl + rotellina", "Scorre / zoom attorno al puntatore"],
              ["Spazio", "Play / Stop"],
@@ -277,7 +318,7 @@ s += [P("7. Comandi rapidi", h2),
              ["«8 battute» / «Tutto»", "Mostra 8 battute / tutto il brano"]],
             [0.35, 0.65]))]
 
-s += [P("8. Problemi comuni", h2),
+s += [P("9. Problemi comuni", h2),
       table([["Problema", "Soluzione"],
              ["Windows: «Windows ha protetto il PC»", "Ulteriori informazioni → Esegui comunque (capitolo 1)."],
              ["BeatSync.exe sparisce dopo averlo copiato", "L'antivirus l'ha messo in quarantena: ripristinalo dalla "
@@ -297,7 +338,7 @@ s += [P("8. Problemi comuni", h2),
               "%LOCALAPPDATA%\\BeatSync\\beatsync.log (Windows). Mandalo a chi ti ha dato il programma."]],
             [0.34, 0.66])]
 
-s += [P("9. Per chi sviluppa: creare i pacchetti", h2),
+s += [P("10. Per chi sviluppa: creare i pacchetti", h2),
       P("Il codice sta nella cartella <b>progetto</b> (e nel repository GitHub <b>beatsync</b>). I pacchetti si "
         "creano in tre modi.")]
 s += [P("Windows, sul proprio PC", h3)]
@@ -318,10 +359,10 @@ s += steps([
 ])
 s += [P("GitHub, automatico per Windows e Mac", h3),
       P("Ogni volta che il codice viene caricato sul repository, GitHub Actions crea da solo "
-        "<b>BeatSync_Windows.zip</b>, <b>BeatSync_Mac_Intel.zip</b> e <b>BeatSync_Mac_AppleSilicon.zip</b>, tutti "
-        "con ffmpeg incluso. Si scaricano dalla scheda <b>Actions</b> del repository, aprendo l'ultima esecuzione "
-        "riuscita (sezione <i>Artifacts</i>). Creando un tag <font face='M'>v0.5</font>, <font face='M'>v0.6</font>… "
-        "i tre file vengono pubblicati anche nella scheda <b>Releases</b>."),
+        "<b>BeatSync_Windows_Setup.exe</b>, <b>BeatSync_Windows.zip</b>, <b>BeatSync_Mac_Intel.zip</b> e "
+        "<b>BeatSync_Mac_AppleSilicon.zip</b>, tutti con ffmpeg incluso, dopo aver superato i test automatici. Si scaricano dalla scheda <b>Actions</b> del repository, aprendo l'ultima esecuzione "
+        "riuscita (sezione <i>Artifacts</i>). Con <i>Actions → Compila BeatSync → Run workflow</i> e una versione (es. <font face='M'>v0.7</font>) "
+        "i pacchetti vengono pubblicati anche nella scheda <b>Releases</b>."),
       ]
 s += note("<b>Licenze.</b> I pacchetti contengono ffmpeg (ffmpeg.org), distribuito con licenza GNU GPL v3: il codice "
           "sorgente è disponibile su ffmpeg.org/download.html. Contengono inoltre Python (PSF), NumPy e SciPy (BSD), "
