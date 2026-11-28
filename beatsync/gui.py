@@ -87,6 +87,8 @@ class App:
         self.ui_q = queue.Queue()
         self._pending_keys = set()
         self._active = 0
+        self._batch = None              # (fatti, totale) per la barra di avanzamento
+        self._an_done = self._an_total = 0
         self._loading_vars = False
         self._settings_after = None
         self._redraw_after = None
@@ -192,6 +194,7 @@ class App:
         tb.pack(side="top", fill="x")
         ttk.Button(tb, text="📂  Apri brani", command=self.open_files,
                    style="Accent.TButton").pack(side="left")
+        ttk.Button(tb, text="Apri cartella", command=self.open_folder).pack(side="left", padx=(6, 0))
         ttk.Button(tb, text="Rimuovi", command=self.remove_track).pack(side="left", padx=(6, 0))
         self._sep(tb)
         self.btn_play = ttk.Button(tb, text="▶  Ascolta", width=11, command=self.toggle_play)
@@ -505,11 +508,24 @@ class App:
 
     def _busy_ui(self):
         if self._active > 0:
-            self.progress.start(12)
+            if self._batch is None:
+                self.progress.config(mode="indeterminate")
+                self.progress.start(12)
         else:
             self.progress.stop()
+            self.progress.config(mode="indeterminate", value=0)
+            self._batch = None
+            self._an_done = self._an_total = 0
             self.v_status.set("")
             self._job_t0 = None
+
+    def _set_batch(self, done, total):
+        """Barra di avanzamento a passi (brani analizzati o esportati su totale)."""
+        if total <= 1:
+            return
+        self._batch = (done, total)
+        self.progress.stop()
+        self.progress.config(mode="determinate", maximum=total, value=done)
 
     def _tick(self):
         try:
@@ -521,6 +537,8 @@ class App:
                     self.v_status.set(msg[1])
                 elif kind == "log":
                     self._log(msg[1])
+                elif kind == "progress":
+                    self._set_batch(msg[1], msg[2])
                 elif kind == "refresh":
                     self.refresh_all()
                 elif kind in ("done", "error"):
@@ -549,8 +567,31 @@ class App:
         paths = filedialog.askopenfilenames(
             title="Scegli i brani",
             filetypes=[("Audio", exts), ("Tutti i file", "*.*")])
-        if not paths:
+        if paths:
+            self.add_paths(list(paths))
+
+    def open_folder(self):
+        folder = filedialog.askdirectory(title="Scegli la cartella con i brani")
+        if not folder:
             return
+        paths = []
+        for d, _dirs, files in os.walk(folder):
+            for f in sorted(files):
+                low = f.lower()
+                stem = os.path.splitext(low)[0]
+                if low.endswith(AUDIO_EXT) and not stem.endswith(("_sync", "_click")) \
+                        and not low.startswith("._"):
+                    paths.append(os.path.join(d, f))
+        if not paths:
+            messagebox.showinfo("Apri cartella", "Nella cartella non ci sono brani audio.")
+            return
+        if len(paths) > 200 and not messagebox.askyesno(
+                "Apri cartella", f"La cartella contiene {len(paths)} brani. Aprirli tutti?"):
+            return
+        self._log(f"Cartella {folder}: {len(paths)} brani")
+        self.add_paths(paths)
+
+    def add_paths(self, paths):
         if not find_tool("ffmpeg") and any(
                 not p.lower().endswith((".wav", ".wave")) for p in paths):
             messagebox.showwarning(
@@ -574,6 +615,7 @@ class App:
             return
         self.refresh_list()
         self.select(new[0])
+        self._an_total += len(new)
         for t in new:
             self._analyze(t, first_time=True)
 
@@ -584,12 +626,17 @@ class App:
                 t.load()
                 t.peaks_orig = Peaks(t.audio, t.sr)
                 self._post("refresh")
-            self._post("status", f"Analizzo {t.name}…")
+            n = f" {self._an_done + 1}/{self._an_total}" if self._an_total > 1 else ""
+            self._post("status", f"Analizzo{n} {t.name}…")
             try:
                 t.analyze()
             except Exception as e:
                 t.error = str(e)
+                self._an_done += 1
+                self._post("progress", self._an_done, self._an_total)
                 raise
+            self._an_done += 1
+            self._post("progress", self._an_done, self._an_total)
             return t
 
         def done(tr):
@@ -1071,6 +1118,7 @@ class App:
             done_list = []
             for i, (t, out) in enumerate(items, 1):
                 self._post("status", f"Esporto {i}/{len(items)}: {t.name}…")
+                self._post("progress", i - 1, len(items))
                 try:
                     if not t.analyzed:
                         t.analyze()
