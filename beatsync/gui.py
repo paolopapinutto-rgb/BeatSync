@@ -468,6 +468,10 @@ class App:
         self.sc.bind("<Button-1>", self._sc_click)
         r = self.root
         r.bind("<space>", self._key(self.toggle_play))
+        # la barra spaziatrice è sempre play/pausa, anche se l'ultimo clic è stato su un
+        # pulsante o una casella (che altrimenti si "premerebbero" di nuovo)
+        for cls in ("TButton", "TCheckbutton", "TRadiobutton"):
+            r.bind_class(cls, "<Key-space>", self._key(self.toggle_play), add=False)
         r.bind("<Left>", self._key(lambda: self.scroll(-0.25)))
         r.bind("<Right>", self._key(lambda: self.scroll(0.25)))
         for k in ("<plus>", "<equal>", "<KP_Add>"):
@@ -480,10 +484,21 @@ class App:
         r.bind("<Control-s>", lambda e: self.export_current())
         r.protocol("WM_DELETE_WINDOW", self._quit)
 
+    def _typing(self):
+        """True se il cursore è in un campo dove si scrive (lì la tastiera serve al testo)."""
+        w = self.root.focus_get()
+        try:
+            if isinstance(w, (ttk.Combobox, ttk.Entry, ttk.Spinbox, tk.Entry)):
+                return "readonly" not in str(w.cget("state"))
+            if isinstance(w, tk.Text):
+                return str(w.cget("state")) == "normal"
+        except tk.TclError:
+            pass
+        return False
+
     def _key(self, fn):
         def handler(event):
-            if isinstance(self.root.focus_get(), (tk.Entry, ttk.Entry, ttk.Spinbox,
-                                                  ttk.Combobox, tk.Text)):
+            if self._typing():
                 return None
             fn()
             return "break"
@@ -1106,8 +1121,14 @@ class App:
 
     # ============================================================ ascolto
     def toggle_play(self):
+        """Play / pausa: in pausa la posizione resta dov'era, e si riparte da lì."""
         if self.player.playing:
+            pos = self.player.position()
+            same = self.play_track is self.cur and self.play_synced == bool(self.v_synced.get())
             self.stop_play()
+            if pos is not None and same:
+                self.cursor = pos
+                self.redraw()
         else:
             self.start_play()
 
