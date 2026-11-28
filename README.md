@@ -68,6 +68,24 @@ questi.
 3. Alla fine **BeatSync.app** è nella cartella superiore, e puoi trascinarla
    in Applicazioni.
 
+## Novità della 0.6
+
+- **Griglia per i software DJ**: tag «Serato BeatGrid» nel WAV e file
+  `BeatSync_rekordbox.xml` (Rekordbox: Preferenze → Avanzate → rekordbox xml).
+- **Griglia modificabile a mano**: trascina una linea della griglia nella vista
+  Originale (con Maiusc sposti anche i battiti successivi); «Annulla» in Correzioni.
+- **Più tempi nel brano**: i cambi di tempo voluti (almeno 6%, almeno 8 battute)
+  diventano sezioni, ognuna a tempo fisso col suo BPM (`--one-tempo` per disattivare).
+- **Formati**: WAV, AIFF, FLAC, MP3 320k, con i tag e la copertina dell'originale
+  (`--format`).
+- **Cambio di BPM**: con un BPM forzato lontano da quello del brano, la griglia si
+  sistema al tempo naturale e poi il brano cambia velocità in modo uniforme,
+  mantenendo l'intonazione o come un giradischi (`--vinyl`).
+- **Apri cartella** con barra di avanzamento; **installer per Windows**; avviso
+  delle nuove versioni (si disattiva con `BEATSYNC_NO_UPDATE=1`).
+- **Test automatici** (`python -m pytest tests`) su brani sintetici: dal vivo,
+  elettronica sincopata, cambio di tempo.
+
 ## Motore "Trasparente" ed effetti
 
 - **Brani già a tempo fisso** (elettronica, brani suonati col click): BeatSync se
