@@ -9,6 +9,10 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.6.1
+- Ascolto: il suono non è più in ritardo rispetto alla linea di avanzamento (nuovo motore audio, che tiene conto della latenza della scheda).
+- Barra spaziatrice: play/pausa sempre, anche dopo aver cliccato un pulsante; la pausa riparte dal punto in cui si era fermata.
+
 ### Novità della 0.6
 - Griglia pronta per i software DJ: Serato la legge dal WAV, Rekordbox dal file BeatSync_rekordbox.xml (con memory cue sul primo «1»).
 - Griglia modificabile a mano: trascina un battito sulla forma d'onda (con Maiusc anche i successivi).
