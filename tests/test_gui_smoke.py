@@ -59,6 +59,10 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._wave_release(ev2)
         assert t.edit_version > v
         app.reset_beats()
+        # la barra spaziatrice funziona anche dopo un clic su un pulsante
+        app.btn_play.focus_set()
+        root.update()
+        assert app._typing() is False
         out = tmp_path / "prova_sync.wav"
         app._export([(t, str(out))])
         _pump(root, lambda: out.exists() and app._active == 0)
