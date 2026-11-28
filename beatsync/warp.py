@@ -278,7 +278,7 @@ def _onset_mask(mono, sr, rise_db=6.0):
 
 
 def splice(audio, sr, plan, xfade_ms=10.0, flex_ms=6.0, min_ms=3.0, off_penalty=1.0,
-           defer_ms=12.0, max_artifact_db=-12.0):
+           defer_ms=12.0, max_artifact_db=-12.0, anchor_ms=4.0):
     """Stretch "a tagli": copia l'audio originale campione per campione e corregge
     il tempo con un piccolo taglio (o ripetizione) posto nella coda del suono prima
     del colpo successivo, con crossfade nel punto in cui l'onda combacia.
@@ -326,17 +326,18 @@ def splice(audio, sr, plan, xfade_ms=10.0, flex_ms=6.0, min_ms=3.0, off_penalty=
     splices = []                          # (p, lag): in p si salta a p+lag
     quality = []
     cur = 0 if S >= 0 else -S             # posizione sorgente da cui si legge
-    for j in range(len(beats) - 1):
-        b0, b1 = int(beats[j]), int(beats[j + 1])
+    anchors = set(int(a) for a in plan.src_anchor)
+    anc_tol = max(1, int(anchor_ms / 1000 * sr))
+
+    def search(b0, b1, need, cur, Ej, fine):
+        """Miglior punto di taglio tra b0 e b1 per correggere `need` campioni.
+        Restituisce (p, lag, qualità, cade_su_un_attacco) oppure None."""
         I = b1 - b0
-        need = int(round(shift_at(b1))) - S          # quanto manca al prossimo colpo
-        if abs(need) < thr:
-            continue
-        span = abs(need) + E + F
+        span = abs(need) + Ej + F
         lo = max(b0 + int(0.30 * I), cur + span + 1)
         hi = b1 - int(0.04 * I) - span - 1
         if hi - lo < F:
-            continue
+            return None
         # posizioni in cui il tratto saltato/ripetuto conterrebbe un attacco
         oi0, oi1 = (lo - span) // ohop, (hi + span) // ohop + 2
         om = onset[max(0, oi0):max(0, oi1)].astype(float)
@@ -359,33 +360,52 @@ def splice(audio, sr, plan, xfade_ms=10.0, flex_ms=6.0, min_ms=3.0, off_penalty=
             # energia dell'errore introdotto dal crossfade (differenza tra le due
             # forme d'onda), relativa al volume medio del brano: più è bassa, meno si sente
             diff = np.maximum(e1 + e2 - 2 * dot, 0) / (F * rms_all ** 2)
-            sc = -diff - off_penalty * q_ok * abs(lag - lag0) / E - 10.0 * bad
+            sc = -diff - off_penalty * q_ok * abs(lag - lag0) / max(1, E) - 10.0 * bad
             k = int(np.argmax(sc))
-            return sc[k], lo + k, lag, diff[k]
+            return sc[k], lo + k, lag, diff[k], bool(bad[k])
 
+        st = 1 if fine else step
         best = None
-        for off in range(-E, E + 1, step):
+        for off in range(-Ej, Ej + 1, st):
             r = score_lag(lag0 + off)
             if r and (best is None or r[0] > best[0]):
                 best = r
-        if best is not None and step > 1:                 # rifinitura al campione
+        if best is not None and st > 1:                   # rifinitura al campione
             c = best[2]
-            for lag in range(c - step + 1, c + step):
-                if lag != c and abs(lag - lag0) <= E:
+            for lag in range(c - st + 1, c + st):
+                if lag != c and abs(lag - lag0) <= Ej:
                     r = score_lag(lag)
                     if r and r[0] > best[0]:
                         best = r
-        if best is None:
+        if best is None or best[2] == 0:
+            return None
+        return best[1], best[2], best[3], best[4]
+
+    for j in range(len(beats) - 1):
+        b0, b1 = int(beats[j]), int(beats[j + 1])
+        need = int(round(shift_at(b1))) - S          # quanto manca al prossimo colpo
+        at_anchor = b1 in anchors                    # prima di un «1» (modalità battuta)
+        if abs(need) < thr:
             continue
-        _, p, lag, q = best
-        if (q > q_ok or bad[p - lo]) and abs(need) < hard:
-            continue                                  # si sentirebbe: si riprova al prossimo battito
-        if lag == 0:
-            continue
-        splices.append((p, lag))
-        quality.append(q)
-        S -= lag
-        cur = p + lag + F
+        r = search(b0, b1, need, cur, E, False)
+        ok = r is not None and r[2] <= q_ok and not r[3]
+        if r is not None and (ok or (abs(need) >= hard and not at_anchor)):
+            p, lag, q, _ = r
+            splices.append((p, lag))
+            quality.append(q)
+            S -= lag
+            cur = p + lag + F
+            need += lag
+        if at_anchor and abs(need) >= anc_tol:
+            # sugli «1» la precisione conta di più: un secondo taglio piccolo, entro
+            # ±1 ms circa da quello ideale, per arrivare puntuali
+            r = search(b0, b1, need, cur, max(2, E // 6), True)
+            if r is not None:
+                p, lag, q, _ = r
+                splices.append((p, lag))
+                quality.append(q)
+                S -= lag
+                cur = p + lag + F
 
     # ---- assemblaggio
     out = np.zeros((plan.out_len, ch), np.float32)

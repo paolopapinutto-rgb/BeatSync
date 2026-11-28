@@ -78,8 +78,8 @@ questi.
   o una piccola ripetizione, solo quando lo scarto dalla griglia supera 3 ms. Il
   taglio cade nella coda del suono, dove le due forme d'onda combaciano (ricerca
   entro ±6 ms), con un crossfade di 10 ms, e non salta né ripete mai un colpo. Se
-  il taglio si sentirebbe viene rimandato al battito dopo. Gli «1» restano in
-  media entro ~1 ms dalla griglia.
+  il taglio si sentirebbe viene rimandato al battito dopo. Prima di ogni «1» un
+  eventuale secondo taglio, piccolo, lo riporta entro ~4 ms dalla griglia.
 - **Ritmi sincopati**: se il rilevamento si aggancia per qualche battuta al
   contrattempo (cassa in 3+3+2, levare forti), il salto di fase viene corretto
   prima dello stretch.

@@ -77,6 +77,34 @@ def onset_envelopes(mono22):
     return full, kick, L
 
 
+def low_envelope(logspec):
+    """Attacchi sotto i 500 Hz (cassa, rullante, clap): dicono dove sta il battito
+    meglio dei piatti, che spesso sono più forti in levare."""
+    d = np.maximum(np.diff(logspec, axis=0, prepend=logspec[:1]), 0.0)
+    freqs = np.fft.rfftfreq(N_FFT, 1.0 / ANALYSIS_SR)
+    return _normalize(d[:, freqs < 500].sum(axis=1))
+
+
+def fix_half_beat(beats, env, ratio=1.2):
+    """Se gli attacchi gravi cadono a metà tra i battiti molto più che sui battiti,
+    il tracciamento si è agganciato al levare: si sposta tutto di mezzo battito."""
+    b = np.asarray(beats, dtype=float)
+    if len(b) < 16:
+        return b
+
+    def strength(times):
+        f = np.round(np.asarray(times) * FPS).astype(int)
+        f = f[(f >= 2) & (f < len(env) - 3)]
+        return float(np.mean([env[x - 2:x + 3].max() for x in f])) if len(f) else 0.0
+
+    half = np.diff(b) / 2.0
+    mid = b[:-1] + half
+    if strength(mid) > ratio * strength(b[:-1]):
+        shifted = np.concatenate([mid, [b[-1] + half[-1]]])
+        return shifted
+    return b
+
+
 # ----------------------------------------------------------------- tempo
 def estimate_tempo(env, min_bpm=70.0, max_bpm=180.0, prior_bpm=120.0):
     e = env - env.mean()
@@ -330,7 +358,10 @@ def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
         if max(even, odd) > 1.5 * min(even, odd):
             frames = frames[0::2] if even >= odd else frames[1::2]
             bpm, period = bpm / 2, period * 2
-    coarse = fix_phase_jumps(frames * HOP / ANALYSIS_SR, full)
+    low = low_envelope(logspec)
+    coarse = fix_phase_jumps(frames * HOP / ANALYSIS_SR, low)
+    coarse = fix_half_beat(coarse, low)
+    coarse = coarse[coarse < len(mono) / sr - 0.01]
     frames = np.round(coarse * ANALYSIS_SR / HOP).astype(int)
     beats, refined = refine_beats(mono, sr, coarse)
     keep = beats < len(mono) / sr - 0.01
