@@ -39,6 +39,8 @@ F_MONO = ("Consolas" if WIN else "DejaVu Sans Mono", 9)
 ROUND_OPTS = [("1 BPM", 1.0), ("0,5 BPM", 0.5), ("0,1 BPM", 0.1), ("nessuno", 0.0)]
 INTRO_OPTS = [("automatico", "auto"), ("completa la battuta", "pad"), ("taglia", "cut")]
 BITS_OPTS = [("16 bit", 16), ("24 bit", 24), ("32 bit float", 32)]
+FORMAT_OPTS = [("WAV", "wav"), ("AIFF", "aiff"), ("FLAC", "flac"), ("MP3 320k", "mp3")]
+PITCH_OPTS = [("mantieni intonazione", True), ("come un giradischi", False)]
 ENGINE_OPTS = [("Trasparente (consigliato)", "auto"), ("Rubber Band", "rubberband"),
                ("WSOLA", "wsola")]
 
@@ -294,6 +296,8 @@ class App:
         self.v_clickcopy = tk.BooleanVar(value=False)
         self.v_report = tk.BooleanVar(value=True)
         self.v_djgrid = tk.BooleanVar(value=True)
+        self.v_format = tk.StringVar(value=FORMAT_OPTS[0][0])
+        self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
 
@@ -323,15 +327,18 @@ class App:
                                              textvariable=self.v_maxs)),
             ("Intro", ttk.Combobox(g, width=17, state="readonly", textvariable=self.v_intro,
                                    values=[o[0] for o in INTRO_OPTS])),
+            ("BPM diverso dal brano", ttk.Combobox(g, width=17, state="readonly",
+                                                   textvariable=self.v_pitch,
+                                                   values=[o[0] for o in PITCH_OPTS])),
         ]
         for i, (lab, w) in enumerate(rows, start=2):
             ttk.Label(g, text=lab).grid(row=i, column=0, sticky="w", pady=2)
             w.grid(row=i, column=1, sticky="e", pady=2)
         self.cb_bpm = rows[1][1]
-        ttk.Label(g, text="Tempo di riferimento").grid(row=7, column=0, columnspan=2,
+        ttk.Label(g, text="Tempo di riferimento").grid(row=8, column=0, columnspan=2,
                                                        sticky="w", pady=(6, 0))
         rf = ttk.Frame(g)
-        rf.grid(row=8, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(2, 0))
         ttk.Radiobutton(rf, text="Mediana", value="median", variable=self.v_target).pack(side="left")
         ttk.Radiobutton(rf, text="Media", value="mean", variable=self.v_target).pack(side="left", padx=(12, 0))
         g.columnconfigure(1, weight=1)
@@ -381,9 +388,13 @@ class App:
 
         e = ttk.Labelframe(tab_sound, text="Export", padding=8)
         e.pack(fill="x", pady=(8, 0))
-        ttk.Label(e, text="Formato").grid(row=0, column=0, sticky="w", pady=2)
-        ttk.Combobox(e, width=14, state="readonly", textvariable=self.v_bits,
-                     values=[o[0] for o in BITS_OPTS]).grid(row=0, column=1, sticky="e", pady=2)
+        ttk.Label(e, text="File").grid(row=0, column=0, sticky="w", pady=2)
+        ff = ttk.Frame(e)
+        ff.grid(row=0, column=1, sticky="e", pady=2)
+        ttk.Combobox(ff, width=9, state="readonly", textvariable=self.v_format,
+                     values=[o[0] for o in FORMAT_OPTS]).pack(side="left")
+        ttk.Combobox(ff, width=11, state="readonly", textvariable=self.v_bits,
+                     values=[o[0] for o in BITS_OPTS]).pack(side="left", padx=(4, 0))
         ttk.Label(e, text="Motore stretch").grid(row=1, column=0, sticky="w", pady=2)
         ttk.Combobox(e, width=17, state="readonly", textvariable=self.v_engine,
                      values=[o[0] for o in ENGINE_OPTS]).grid(row=1, column=1, sticky="e", pady=2)
@@ -417,6 +428,7 @@ class App:
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
+                  self.v_format, self.v_pitch,
                   self.v_fx, self.v_width, self.v_warm):
             v.trace_add("write", lambda *a: self._on_var_change())
 
@@ -658,6 +670,8 @@ class App:
             self.v_clickcopy.set(s.click_copy)
             self.v_report.set(s.report)
             self.v_djgrid.set(getattr(s, "dj_grid", True))
+            self.v_format.set(_label_of(FORMAT_OPTS, getattr(s, "out_format", "wav")))
+            self.v_pitch.set(_label_of(PITCH_OPTS, getattr(s, "keep_pitch", True)))
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
             self.v_warm.set(round(s.fx_warmth * 100))
@@ -696,6 +710,8 @@ class App:
         s.click_copy = bool(self.v_clickcopy.get())
         s.report = bool(self.v_report.get())
         s.dj_grid = bool(self.v_djgrid.get())
+        s.out_format = _value_of(FORMAT_OPTS, self.v_format.get())
+        s.keep_pitch = bool(_value_of(PITCH_OPTS, self.v_pitch.get()))
         s.fx_enabled = bool(self.v_fx.get())
         try:
             s.fx_width = round(min(160.0, max(100.0, float(self.v_width.get())))) / 100.0
@@ -1011,7 +1027,9 @@ class App:
             title="Salva il brano sincronizzato",
             initialdir=os.path.dirname(t.path) or ".",
             initialfile=os.path.basename(t.default_output()),
-            defaultextension=".wav", filetypes=[("WAV", "*.wav")])
+            defaultextension=os.path.splitext(t.default_output())[1],
+            filetypes=[("WAV", "*.wav"), ("AIFF", "*.aiff *.aif"), ("FLAC", "*.flac"),
+                       ("MP3", "*.mp3")])
         if not out:
             return
         self._export([(t, out)])
@@ -1037,10 +1055,12 @@ class App:
             out = t.default_output(folder)
             if out.lower() in used:      # es. brano.wav e brano.mp3 nella stessa cartella
                 stem, ext = os.path.splitext(t.name)
-                out = os.path.join(os.path.dirname(out), f"{stem}_{ext.lstrip('.')}_sync.wav")
+                oext = os.path.splitext(out)[1]
+                out = os.path.join(os.path.dirname(out), f"{stem}_{ext.lstrip('.')}_sync{oext}")
             n = 2
             while out.lower() in used:
-                out = os.path.splitext(out)[0] + f"_{n}.wav"
+                base, oext = os.path.splitext(out)
+                out = base + f"_{n}{oext}"
                 n += 1
             used.add(out.lower())
             items.append((t, out))

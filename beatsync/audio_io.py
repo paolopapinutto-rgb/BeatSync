@@ -64,5 +64,62 @@ def load_audio(path):
     return data, int(sr)
 
 
+def read_tags(path):
+    """Titolo, artista, album... del file originale (vuoto se ffmpeg manca)."""
+    ffmpeg = find_tool("ffmpeg")
+    if not ffmpeg:
+        return {}
+    try:
+        r = subprocess.run([ffmpeg, "-v", "error", "-i", path, "-f", "ffmetadata", "-"],
+                           capture_output=True, **NO_WINDOW)
+        txt = r.stdout.decode("utf-8", "replace")
+    except OSError:
+        return {}
+    tags = {}
+    for line in txt.splitlines():
+        if "=" in line and not line.startswith((";", "[")):
+            k, v = line.split("=", 1)
+            tags.setdefault(k.strip().lower(), v.strip())
+    return tags
+
+
+OUT_FORMATS = {           # estensione, argomenti ffmpeg
+    "wav": (".wav", None),
+    "aiff": (".aiff", ["-c:a", "pcm_s{bits}be", "-write_id3v2", "1"]),
+    "flac": (".flac", ["-c:a", "flac", "-sample_fmt", "{flacfmt}"]),
+    "mp3": (".mp3", ["-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"]),
+}
+
+
+def convert_with_tags(wav_path, original, out_path, fmt, bpm, bits=24, title=None):
+    """Converte il WAV sincronizzato in AIFF/FLAC/MP3 copiando i tag e la copertina
+    dell'originale e scrivendo il BPM. Richiede ffmpeg."""
+    ffmpeg = find_tool("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("Per salvare in AIFF, FLAC o MP3 serve ffmpeg.")
+    ext, codec = OUT_FORMATS[fmt]
+    b = 16 if bits == 16 else 24
+    codec = [c.format(bits=b, flacfmt="s16" if b == 16 else "s32") for c in codec]
+    bpm_txt = f"{bpm:g}"
+    cmd = [ffmpeg, "-v", "error", "-y", "-i", wav_path, "-i", original,
+           "-map", "0:a", "-map", "1:v?", "-map_metadata", "1",
+           "-metadata", f"TBPM={bpm_txt}", "-metadata", f"BPM={bpm_txt}"]
+    if title:
+        cmd += ["-metadata", f"title={title}"]
+    cmd += ["-c:v", "copy", "-disposition:v", "attached_pic", *codec, out_path]
+    r = subprocess.run(cmd, capture_output=True, **NO_WINDOW)
+    if r.returncode != 0:
+        # alcune copertine non si possono copiare in tutti i formati: si riprova senza
+        cmd2 = [c for c in cmd]
+        i = cmd2.index("1:v?")
+        del cmd2[i - 1:i + 1]
+        j = cmd2.index("-c:v")
+        del cmd2[j:j + 4]
+        r = subprocess.run(cmd2, capture_output=True, **NO_WINDOW)
+        if r.returncode != 0:
+            raise RuntimeError("ffmpeg: " + r.stderr.decode("utf-8", "replace").strip()[-300:])
+    return out_path
+
+
 AUDIO_EXT = (".wav", ".wave", ".aif", ".aiff", ".mp3", ".flac", ".m4a",
              ".aac", ".ogg", ".opus", ".wma")

@@ -12,9 +12,9 @@ import numpy as np
 
 from . import djgrid, effects
 from .analysis import analyze
-from .audio_io import load_audio
+from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_tags
 from .report import make_report, save_plot, save_report
-from .warp import build_plan, render, resolve_engine
+from .warp import VARISPEED_MAX, build_plan, render, resolve_engine, with_tempo_change
 from .wavtags import write_wav
 
 DEFAULT_MIN_BPM = 70.0
@@ -36,6 +36,8 @@ class Settings:
     click_copy: bool = False
     report: bool = True
     dj_grid: bool = True         # griglia per Serato (nel WAV) e Rekordbox (xml)
+    keep_pitch: bool = True      # BPM forzato lontano dal naturale: intonazione invariata
+    out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
     fx_enabled: bool = False     # effetti Stereo + Calore
@@ -65,6 +67,20 @@ def click_track(n, sr, times, accents, gain=0.45):
             m = min(len(c), n - p)
             out[p:p + m] += gain * c[:m]
     return out
+
+
+def make_plan(audio, sr, analysis, s):
+    """Griglia del brano. Se il BPM forzato è lontano da quello naturale, la griglia
+    si sistema al BPM naturale e poi tutto il brano cambia velocità in modo uniforme
+    (meno tagli, suono più pulito)."""
+    kw = dict(mode=s.mode, round_to=s.round_to, target=s.target,
+              max_stretch=s.max_stretch, intro=s.intro)
+    nat = build_plan(audio, sr, analysis, bpm=None, **kw)
+    if s.bpm and abs(nat.bpm_target / s.bpm - 1.0) > VARISPEED_MAX:
+        return with_tempo_change(nat, s.bpm, getattr(s, "keep_pitch", True))
+    if s.bpm:
+        return build_plan(audio, sr, analysis, bpm=s.bpm, **kw)
+    return nat
 
 
 class Track:
@@ -126,10 +142,7 @@ class Track:
         if not self.analyzed:
             return
         s = self.settings
-        self.plan = build_plan(self.audio, self.sr, self.analysis, mode=s.mode,
-                               bpm=s.bpm or None, round_to=s.round_to,
-                               target=s.target, max_stretch=s.max_stretch,
-                               intro=s.intro)
+        self.plan = make_plan(self.audio, self.sr, self.analysis, s)
         self.exported_to = None
 
     def only_fx_changed(self, new):
@@ -183,7 +196,8 @@ class Track:
     def _key(self):
         an = self.analysis
         s = asdict(self.settings)
-        for f in ("bits", "markers", "click_copy", "report", "engine", "dj_grid") + FX_FIELDS:  # non cambiano la griglia
+        for f in ("bits", "markers", "click_copy", "report", "engine", "dj_grid",
+                  "out_format") + FX_FIELDS:  # non cambiano la griglia
             s.pop(f)
         return (tuple(sorted(s.items())), an.downbeat_phase, len(an.beats),
                 id(an))
@@ -254,7 +268,8 @@ class Track:
     # ------------------------------------------------------------ export
     def default_output(self, folder=None):
         stem = os.path.splitext(self.name)[0]
-        return os.path.join(folder or os.path.dirname(self.path) or ".", stem + "_sync.wav")
+        ext = OUT_FORMATS.get(self.settings.out_format, OUT_FORMATS["wav"])[0]
+        return os.path.join(folder or os.path.dirname(self.path) or ".", stem + "_sync" + ext)
 
     def export(self, path_out=None):
         t0 = time.time()
@@ -265,9 +280,24 @@ class Track:
         bars = np.arange(0, p.out_len, p.bar_len * self.sr).round().astype(np.int64)
         stem = os.path.splitext(self.name)[0]
         grid = djgrid.grid_info(p, self.sr)
-        write_wav(path_out, y, self.sr, bits=s.bits, bpm=p.bpm_target, bpb=s.bpb,
-                  bar_samples=bars if s.markers else None, title=stem,
-                  serato_first_beat=grid[1] if s.dj_grid else None)
+        tags = read_tags(self.path)
+        title = tags.get("title") or stem
+        ext = os.path.splitext(path_out)[1].lower()
+        fmt = {".aif": "aiff", ".aiff": "aiff", ".flac": "flac", ".mp3": "mp3"}.get(ext, "wav")
+        wav_target = path_out if fmt == "wav" else path_out + ".tmp.wav"
+        write_wav(wav_target, y, self.sr, bits=s.bits, bpm=p.bpm_target, bpb=s.bpb,
+                  bar_samples=bars if s.markers else None, title=title,
+                  serato_first_beat=grid[1] if (s.dj_grid and fmt == "wav") else None,
+                  artist=tags.get("artist"), album=tags.get("album"))
+        if fmt != "wav":
+            try:
+                convert_with_tags(wav_target, self.path, path_out, fmt, p.bpm_target,
+                                  bits=s.bits, title=title)
+            finally:
+                try:
+                    os.remove(wav_target)
+                except OSError:
+                    pass
         base = os.path.splitext(path_out)[0]
         extra = []
         if s.click_copy:

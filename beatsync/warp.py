@@ -34,6 +34,9 @@ class WarpPlan:
     warnings: list = field(default_factory=list)
     src_beats: np.ndarray = None       # campioni dei battiti rilevati (per il motore a tagli)
     steady_tempo: bool = False         # brano già a tempo fisso: battiti messi sulla retta
+    base_plan: object = None           # se c'è un cambio di tempo globale: la griglia naturale
+    tempo_ratio: float = 1.0           # durata uscita / durata con la griglia naturale
+    keep_pitch: bool = True            # cambio di tempo: True = intonazione invariata
 
 
 def _intro_is_silent(audio, sr, end_s, thresh_db=-50.0):
@@ -544,7 +547,61 @@ def varispeed(audio, sr, plan):
     return out
 
 
+def with_tempo_change(plan, bpm, keep_pitch=True):
+    """Piano con un BPM finale diverso da quello naturale del brano.
+
+    La griglia viene prima sistemata al BPM naturale (pochi tagli o nessuno), poi
+    tutto il brano cambia velocità in modo uniforme: come un giradischi
+    (keep_pitch=False, l'intonazione sale o scende) oppure mantenendo l'intonazione.
+    """
+    import dataclasses
+    if not bpm or abs(plan.bpm_target / float(bpm) - 1.0) <= VARISPEED_MAX:
+        return plan
+    r = plan.bpm_target / float(bpm)
+    pct = (float(bpm) / plan.bpm_target - 1.0) * 100.0
+    how = "intonazione invariata" if keep_pitch else "come un giradischi, cambia anche l'intonazione"
+    return dataclasses.replace(
+        plan, bpm_target=float(bpm), bar_len=plan.bar_len * r,
+        tgt_anchor=np.round(plan.tgt_anchor * r).astype(np.int64),
+        out_len=int(round(plan.out_len * r)),
+        first_downbeat_out=int(round(plan.first_downbeat_out * r)),
+        warnings=plan.warnings + [f"Cambio di tempo da {plan.bpm_target:g} a {float(bpm):g} BPM "
+                                  f"({pct:+.1f}%, {how})."],
+        base_plan=plan, tempo_ratio=r, keep_pitch=bool(keep_pitch))
+
+
+def change_tempo(y, sr, ratio, keep_pitch, out_len):
+    """Allunga (ratio>1) o accorcia tutto l'audio in modo uniforme."""
+    from fractions import Fraction
+    from types import SimpleNamespace
+    n = len(y)
+    if keep_pitch:
+        fake = SimpleNamespace(src_anchor=np.array([0, n], np.int64),
+                               tgt_anchor=np.array([0, out_len], np.int64), out_len=out_len)
+        if rubberband_available():
+            try:
+                return rubberband(y, sr, fake), "Rubber Band"
+            except Exception:  # noqa: BLE001
+                pass
+        return wsola(y, sr, fake), "WSOLA"
+    fr = Fraction(ratio).limit_denominator(2000)
+    z = signal.resample_poly(y, fr.numerator, fr.denominator, axis=0,
+                             window=("kaiser", 10.0)).astype(np.float32)
+    out = np.zeros((out_len, y.shape[1]), np.float32)
+    m = min(out_len, len(z))
+    out[:m] = z[:m]
+    return out, "giradischi"
+
+
 def _render(audio, sr, plan, engine="auto"):
+    if getattr(plan, "base_plan", None) is not None:
+        y, used = _render_plain(audio, sr, plan.base_plan, engine)
+        y, how = change_tempo(y, sr, plan.tempo_ratio, plan.keep_pitch, plan.out_len)
+        return y, f"{used} + cambio di tempo ({how})"
+    return _render_plain(audio, sr, plan, engine)
+
+
+def _render_plain(audio, sr, plan, engine="auto"):
     """Restituisce (audio, motore usato). Se Rubber Band fallisce usa il trasparente."""
     if engine in ("auto", "splice", None):
         r = linear_ratio(plan)

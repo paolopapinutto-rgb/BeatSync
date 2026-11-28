@@ -49,6 +49,12 @@ def _location(path):
     return "file://localhost" + quote(p, safe="/:")
 
 
+def _kind(path):
+    ext = os.path.splitext(path)[1].lower().lstrip(".")
+    return {"mp3": "MP3 File", "flac": "FLAC File", "aif": "AIFF File",
+            "aiff": "AIFF File"}.get(ext, "WAV File")
+
+
 def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_beat,
                          beat_no, first_down, bpb=4, playlist="BeatSync"):
     """Aggiunge (o aggiorna) il brano nel file rekordbox.xml indicato."""
@@ -80,7 +86,7 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
     for child in list(track):
         track.remove(child)
     track.attrib.update({
-        "Name": title, "Kind": "WAV File", "TotalTime": str(int(round(duration_s))),
+        "Name": title, "Kind": _kind(wav_path), "TotalTime": str(int(round(duration_s))),
         "SampleRate": str(sr), "AverageBpm": f"{bpm:.2f}", "Location": loc,
     })
     ET.SubElement(track, "TEMPO", Inizio=f"{first_beat:.3f}", Bpm=f"{bpm:.2f}",

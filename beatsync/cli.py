@@ -13,7 +13,7 @@ import time
 import numpy as np
 
 from .analysis import analyze
-from .audio_io import AUDIO_EXT, load_audio
+from .audio_io import AUDIO_EXT, OUT_FORMATS, convert_with_tags, load_audio, read_tags
 from .report import make_report, save_plot, save_report
 from .warp import build_plan, render
 from . import djgrid, effects
@@ -27,9 +27,11 @@ def process(path_in, path_out, args, log=print):
     an = analyze(audio, sr, bpb=args.bpb, min_bpm=args.min_bpm,
                  max_bpm=args.max_bpm, downbeat_phase=args.downbeat_phase,
                  first_downbeat=args.first_downbeat)
-    plan = build_plan(audio, sr, an, mode=args.mode, bpm=args.bpm,
-                      round_to=args.round, target=args.target,
-                      max_stretch=args.max_stretch, intro=args.intro)
+    from types import SimpleNamespace
+    from .session import make_plan
+    plan = make_plan(audio, sr, an, SimpleNamespace(
+        mode=args.mode, bpm=args.bpm, round_to=args.round, target=args.target,
+        max_stretch=args.max_stretch, intro=args.intro, keep_pitch=not args.vinyl))
     log(f"  BPM mediana {plan.bpm_raw_median:.2f} (media {plan.bpm_raw_mean:.2f}) "
         f"→ {plan.bpm_target:g} BPM | {len(plan.bar_src_durations)} battute | "
         f"stretch {plan.bar_stretch_pct.min():+.2f}% … {plan.bar_stretch_pct.max():+.2f}%")
@@ -44,9 +46,22 @@ def process(path_in, path_out, args, log=print):
     base = os.path.splitext(path_out)[0]
     title = os.path.splitext(os.path.basename(path_in))[0]
     grid = djgrid.grid_info(plan, sr)
-    write_wav(path_out, out, sr, bits=args.bits, bpm=plan.bpm_target,
+    tags = read_tags(path_in)
+    title = tags.get("title") or title
+    fmt = {".aif": "aiff", ".aiff": "aiff", ".flac": "flac", ".mp3": "mp3"}.get(
+        os.path.splitext(path_out)[1].lower(), "wav")
+    wav_target = path_out if fmt == "wav" else path_out + ".tmp.wav"
+    write_wav(wav_target, out, sr, bits=args.bits, bpm=plan.bpm_target,
               bpb=args.bpb, bar_samples=bars if args.markers else None,
-              title=title, serato_first_beat=grid[1] if args.dj else None)
+              title=title, serato_first_beat=grid[1] if (args.dj and fmt == "wav") else None,
+              artist=tags.get("artist"), album=tags.get("album"))
+    if fmt != "wav":
+        try:
+            convert_with_tags(wav_target, path_in, path_out, fmt, plan.bpm_target,
+                              bits=args.bits, title=title)
+        finally:
+            if os.path.exists(wav_target):
+                os.remove(wav_target)
     if args.dj:
         djgrid.export_grid(plan, sr, path_out, title, len(out))
     if args.click:
@@ -96,6 +111,11 @@ def build_parser():
     p.add_argument("--width", type=float, default=130, help="ampiezza stereo %% (100-160)")
     p.add_argument("--warmth", type=float, default=40, help="calore %% (0-100)")
     p.add_argument("--bits", type=int, choices=[16, 24, 32], default=24)
+    p.add_argument("--format", choices=list(OUT_FORMATS), default="wav",
+                   help="formato del file in uscita (default wav; aiff/flac/mp3 richiedono ffmpeg)")
+    p.add_argument("--vinyl", action="store_true",
+                   help="con --bpm lontano dal tempo naturale: cambia velocità come un "
+                        "giradischi (cambia anche l'intonazione) invece di mantenerla")
     p.add_argument("--no-dj", dest="dj", action="store_false",
                    help="non scrivere la griglia per Serato e BeatSync_rekordbox.xml")
     p.add_argument("--no-markers", dest="markers", action="store_false",
@@ -135,11 +155,11 @@ def main(argv=None):
     for f in files:
         stem = os.path.splitext(os.path.basename(f))[0]
         if out_dir:
-            dst = os.path.join(out_dir, stem + "_sync.wav")
+            dst = os.path.join(out_dir, stem + "_sync" + OUT_FORMATS[args.format][0])
         elif args.output:
             dst = args.output
         else:
-            dst = os.path.join(os.path.dirname(f) or ".", stem + "_sync.wav")
+            dst = os.path.join(os.path.dirname(f) or ".", stem + "_sync" + OUT_FORMATS[args.format][0])
         try:
             process(f, dst, args)
         except Exception as e:  # continua con gli altri file
