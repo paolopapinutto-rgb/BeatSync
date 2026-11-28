@@ -1,0 +1,120 @@
+name: Compila BeatSync
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Librerie
+        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg -r requirements.txt
+
+      - name: ffmpeg statico
+        shell: bash
+        run: |
+          mkdir -p bin
+          cp "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg.exe
+          bin/ffmpeg.exe -hide_banner -version | head -1
+
+      - name: Prova veloce
+        shell: bash
+        run: |
+          python tests/make_test_track.py prova.wav --bars 8
+          python -m beatsync prova.wav -o prova_sync.wav --no-report
+
+      - name: Crea BeatSync.exe
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." beatsync_app.py
+
+      - name: Pacchetto
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pacchetto/bin | Out-Null
+          Copy-Item dist/BeatSync.exe pacchetto/
+          Copy-Item LEGGIMI.txt pacchetto/
+          Copy-Item docs/BeatSync_Guida.pdf pacchetto/
+          Compress-Archive -Path pacchetto/* -DestinationPath BeatSync_Windows.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeatSync_Windows
+          path: BeatSync_Windows.zip
+
+  mac:
+    name: Mac ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            label: Intel
+          - os: macos-latest
+            label: AppleSilicon
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Librerie
+        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg -r requirements.txt
+
+      - name: ffmpeg statico
+        run: |
+          mkdir -p bin
+          cp "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg
+          chmod +x bin/ffmpeg
+          bin/ffmpeg -hide_banner -version | head -1
+
+      - name: Prova veloce
+        run: |
+          python tests/make_test_track.py prova.wav --bars 8
+          python -m beatsync prova.wav -o prova_sync.wav --no-report
+
+      - name: Crea BeatSync.app
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --name BeatSync \
+            --icon beatsync.icns --osx-bundle-identifier it.beatsync.app \
+            --add-binary "bin/ffmpeg:." beatsync_app.py
+
+      - name: Pacchetto
+        run: |
+          mkdir -p pacchetto
+          ditto dist/BeatSync.app pacchetto/BeatSync.app
+          cp LEGGIMI_Mac.txt pacchetto/LEGGIMI.txt
+          cp docs/BeatSync_Guida.pdf pacchetto/
+          ditto -c -k --sequesterRsrc pacchetto "BeatSync_Mac_${{ matrix.label }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeatSync_Mac_${{ matrix.label }}
+          path: BeatSync_Mac_${{ matrix.label }}.zip
+
+  release:
+    name: Pubblica la release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: pacchetti
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: pacchetti/*.zip

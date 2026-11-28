@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+build/
+dist/
+pacchetto/
+bin/
+*.spec
+*.wav
+*.aif
+*.aiff
+*.mp3
+*.zip
+*_report.json
+*_battute.png
+.DS_Store

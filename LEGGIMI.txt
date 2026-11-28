@@ -1,0 +1,43 @@
+BeatSync 0.5 - per Windows 10 e 11 (64 bit)
+============================================
+
+BeatSync mette un brano a tempo fisso e lo allinea alla griglia, poi salva un
+WAV che va a tempo in qualsiasi programma (Ableton, FL Studio, Cubase, Reaper,
+Rekordbox, Serato, VirtualDJ...).
+
+COME SI USA
+-----------
+1. Copia questa cartella dove vuoi (anche su una chiavetta). Non serve
+   installare niente: Python e ffmpeg sono gia' dentro BeatSync.exe.
+2. Fai doppio clic su BeatSync.exe. Il primo avvio puo' richiedere 10-20
+   secondi, perche' il programma si scompatta nella cartella temporanea.
+3. Apri uno o piu' brani (WAV, AIFF, MP3, FLAC, M4A), controlla la griglia e
+   premi Esporta. La guida completa e' in BeatSync_Guida.pdf.
+
+SE WINDOWS BLOCCA IL PROGRAMMA
+------------------------------
+BeatSync.exe non e' firmato digitalmente, quindi al primo avvio Windows
+potrebbe mostrare "Windows ha protetto il PC": premi "Ulteriori informazioni"
+e poi "Esegui comunque".
+Se l'antivirus lo mette in quarantena, ripristinalo da Sicurezza di Windows >
+Protezione da virus e minacce > Cronologia protezione. E' un falso allarme
+frequente con i programmi creati con PyInstaller.
+
+QUALITA' MIGLIORE (FACOLTATIVO)
+-------------------------------
+Se nella cartella "bin" accanto a BeatSync.exe metti rubberband.exe
+(da https://breakfastquay.com/rubberband/), BeatSync lo usa quando scegli il
+motore Rubber Band. Senza, usa il suo motore interno.
+
+SE QUALCOSA NON VA
+------------------
+Gli errori vengono scritti in %LOCALAPPDATA%\BeatSync\beatsync.log
+(incolla questo percorso nella barra degli indirizzi di Esplora file).
+
+LICENZE
+-------
+BeatSync.exe contiene ffmpeg (https://ffmpeg.org), distribuito con licenza
+GNU GPL versione 3: il codice sorgente di ffmpeg e' disponibile su
+https://ffmpeg.org/download.html. Contiene inoltre Python (licenza PSF),
+NumPy e SciPy (licenza BSD), Matplotlib (licenza Matplotlib/PSF) e Tcl/Tk
+(licenza BSD).

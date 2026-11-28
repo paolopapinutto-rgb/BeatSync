@@ -1,0 +1,544 @@
+"""Mappa temporale (sorgente -> griglia fissa) e motori di time-stretch."""
+import os
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy import ndimage, signal
+from scipy.io import wavfile
+
+from .audio_io import NO_WINDOW, find_tool
+
+
+@dataclass
+class WarpPlan:
+    sr: int
+    bpb: int
+    mode: str
+    bpm_raw_median: float
+    bpm_raw_mean: float
+    bpm_target: float
+    bar_len: float                 # durata battuta di destinazione (s)
+    src_anchor: np.ndarray         # campioni sorgente
+    tgt_anchor: np.ndarray         # campioni in uscita (già con l'offset)
+    out_len: int                   # lunghezza file in uscita (campioni)
+    first_downbeat_out: int        # campione del primo "1" nel file in uscita
+    intro: str                     # "pad" o "cut"
+    bar_src_durations: np.ndarray  # secondi
+    bar_stretch_pct: np.ndarray    # % per battuta (positivo = allungata)
+    max_beat_stretch_pct: float
+    flagged_bars: list = field(default_factory=list)
+    drift_pct: float = 0.0
+    warnings: list = field(default_factory=list)
+    src_beats: np.ndarray = None       # campioni dei battiti rilevati (per il motore a tagli)
+    steady_tempo: bool = False         # brano già a tempo fisso: battiti messi sulla retta
+
+
+def _intro_is_silent(audio, sr, end_s, thresh_db=-50.0):
+    n = int(end_s * sr)
+    if n <= 0:
+        return True
+    seg = audio[:n]
+    rms = np.sqrt(np.mean(seg ** 2) + 1e-20)
+    return 20 * np.log10(rms) < thresh_db
+
+
+def steady_tempo_fit(beats, refined, max_sigma_ms=15.0, min_inside=0.85):
+    """Se il brano è già a tempo fisso (elettronica, brani suonati col click)
+    restituisce la retta (periodo, inizio) che passa per i battiti, altrimenti None.
+
+    I piccoli scarti tra battiti rilevati e griglia, in questi brani, sono solo
+    errori di misura: correggerli significherebbe tagliare l'audio a ogni battito.
+    """
+    b = np.asarray(beats, dtype=float)
+    k = np.arange(len(b))
+    use = np.asarray(refined, dtype=bool)
+    if use.sum() < 16:
+        return None
+    kk, t = k[use], b[use]
+    a, c = np.polyfit(kk, t, 1)
+    for _ in range(5):
+        r = t - (a * kk + c)
+        s = 1.4826 * np.median(np.abs(r))
+        w = np.abs(r) < max(3 * s, 0.010)
+        if w.sum() < 16:
+            return None
+        a, c = np.polyfit(kk[w], t[w], 1)
+    r = t - (a * kk + c)
+    sigma = 1.4826 * np.median(np.abs(r)) * 1000.0
+    inside = np.mean(np.abs(r) < 0.025)
+    if sigma <= max_sigma_ms and inside >= min_inside:
+        return float(a), float(c)
+    return None
+
+
+def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
+               target="median", max_stretch=4.0, intro="auto", drift_warn=6.0,
+               steady="auto"):
+    bpb = an.bpb
+    beats = an.beats
+    steady_fit = None
+    if steady in ("auto", True):
+        refined = getattr(an, "beats_refined", np.ones(len(beats), bool))
+        steady_fit = steady_tempo_fit(beats, refined)
+        if steady_fit is not None:
+            # tempo fisso: i battiti vengono messi esattamente sulla retta
+            per, t0 = steady_fit
+            beats = t0 + per * np.arange(len(beats))
+    down = beats[an.downbeat_phase::bpb]
+    if len(down) < 3:
+        raise RuntimeError("Troppo poche battute rilevate per creare la griglia.")
+    bar_durs = np.diff(down)
+    bpm_med = 60.0 * bpb / np.median(bar_durs)
+    bpm_mean = 60.0 * bpb / np.mean(bar_durs)
+    raw = bpm_med if target == "median" else bpm_mean
+    if bpm:
+        bpm_t = float(bpm)
+    elif round_to and round_to > 0:
+        bpm_t = round(round(raw / round_to) * round_to, 4)
+    else:
+        bpm_t = raw
+    T = 60.0 * bpb / bpm_t
+    warnings = []
+
+    # ---- ancore: (tempo sorgente s, tempo griglia s) con il primo "1" a 0
+    p = an.downbeat_phase
+    if mode == "beat":
+        rel = np.arange(len(beats)) - p
+        src = beats.astype(float)
+        tgt = rel * (T / bpb)
+        # battiti oltre l'ultimo downbeat completo restano validi
+    else:
+        src = down.astype(float)
+        tgt = np.arange(len(down)) * T
+
+    # estensione prima del primo e dopo l'ultimo ancoraggio
+    total = len(audio) / sr
+    r0 = (tgt[1] - tgt[0]) / (src[1] - src[0])
+    r1 = (tgt[-1] - tgt[-2]) / (src[-1] - src[-2])
+    head_s, head_t, tail_s, tail_t = [], [], [], []
+    if src[0] > 1e-4:
+        head_s, head_t = [0.0], [tgt[0] - src[0] * r0]
+    else:
+        src[0] = 0.0
+    if total - src[-1] > 1e-4:
+        tail_s, tail_t = [total], [tgt[-1] + (total - src[-1]) * r1]
+    src = np.concatenate([head_s, src, tail_s])
+    tgt = np.concatenate([head_t, tgt, tail_t])
+
+    # ---- intro: tagliare o completare la battuta con silenzio
+    first_src = down[0]
+    if intro == "auto":
+        # taglia se prima del primo "1" c'è solo silenzio, oppure un frammento più corto
+        # di un quarto di battito (es. 15 ms di pre-attacco): completarlo con una
+        # battuta intera aggiungerebbe quasi 2 secondi di silenzio all'inizio
+        short = first_src < 0.25 * T / bpb
+        intro = "cut" if (short or _intro_is_silent(audio, sr, first_src)) else "pad"
+    if intro == "cut":
+        offset = 0.0
+        out_start = 0.0           # tutto ciò che è prima del primo "1" viene tolto
+    else:
+        lead = -tgt[0]
+        nbars = int(np.ceil(lead / T - 1e-6)) if lead > 1e-6 else 0
+        offset = nbars * T
+        out_start = 0.0
+    tgt = tgt + offset
+    out_end = tgt[-1]
+    out_len = int(round((out_end - out_start) * sr))
+
+    # ---- statistiche
+    stretch = (T / bar_durs - 1.0) * 100.0
+    if mode == "beat":
+        bd = np.diff(beats)
+        beat_stretch = (T / bpb / bd - 1.0) * 100.0
+        max_beat = float(np.max(np.abs(beat_stretch)))
+    else:
+        max_beat = float(np.max(np.abs(stretch)))
+    flagged = [int(i) for i in np.where(np.abs(stretch) > max_stretch)[0]]
+    if flagged:
+        warnings.append(
+            f"{len(flagged)} battute oltre il limite di ±{max_stretch:.1f}%: "
+            "probabile errore di rilevamento o cambio di tempo voluto. "
+            "Controlla il grafico/report.")
+    if np.any(np.abs(stretch) > 25):
+        warnings.append("Alcune battute richiedono stretch >25%: forse il BPM "
+                        "è stato rilevato doppio/metà. Prova --min-bpm/--max-bpm o --bpm.")
+    # deriva del tempo: regressione lineare del BPM per battuta
+    bar_bpm = 60.0 * bpb / bar_durs
+    x = down[:-1]
+    if len(x) >= 4:
+        a, b = np.polyfit(x, bar_bpm, 1)
+        start_bpm, end_bpm = b + a * x[0], b + a * x[-1]
+        drift = (end_bpm - start_bpm) / bpm_t * 100.0
+    else:
+        drift = 0.0
+    if abs(drift) > drift_warn:
+        warnings.append(
+            f"Il tempo deriva del {drift:+.1f}% dall'inizio alla fine: con un solo "
+            "BPM l'inizio e la fine verranno stirati molto. Valuta di dividere il brano.")
+
+    return WarpPlan(
+        sr=sr, bpb=bpb, mode=mode, bpm_raw_median=bpm_med, bpm_raw_mean=bpm_mean,
+        bpm_target=bpm_t, bar_len=T,
+        src_anchor=np.round(src * sr).astype(np.int64),
+        tgt_anchor=np.round(tgt * sr).astype(np.int64),
+        out_len=out_len, first_downbeat_out=int(round(offset * sr)), intro=intro,
+        bar_src_durations=bar_durs, bar_stretch_pct=stretch,
+        max_beat_stretch_pct=max_beat, flagged_bars=flagged, drift_pct=drift,
+        warnings=warnings, src_beats=np.round(beats * sr).astype(np.int64),
+        steady_tempo=steady_fit is not None)
+
+
+# ======================================================================= WSOLA
+def wsola(audio, sr, plan, frame_ms=23.0, tol_frac=0.25, pull=3.0):
+    """WSOLA con rapporto variabile guidato dalla mappa delle ancore.
+
+    Per rapporti vicini a 1 copia quasi sempre segmenti continui dell'originale,
+    quindi gli attacchi della batteria restano puliti.
+    """
+    N = int(2 ** round(np.log2(frame_ms / 1000.0 * sr)))
+    Hs = N // 2
+    tol = int(N * tol_frac)
+    win = signal.windows.hann(N, sym=False).astype(np.float32)
+    ch = audio.shape[1]
+    pad = N + tol + 8
+    x = np.zeros((len(audio) + 2 * pad, ch), np.float32)
+    x[pad:pad + len(audio)] = audio
+    mono = x.mean(axis=1)
+    csum = np.concatenate([[0.0], np.cumsum(mono.astype(np.float64) ** 2)])
+
+    src_a = plan.src_anchor.astype(float)
+    tgt_a = plan.tgt_anchor.astype(float)
+
+    def src_of(t):
+        # estrapolazione lineare fuori dalle ancore
+        if t <= tgt_a[0]:
+            r = (src_a[1] - src_a[0]) / (tgt_a[1] - tgt_a[0])
+            return src_a[0] + (t - tgt_a[0]) * r
+        if t >= tgt_a[-1]:
+            r = (src_a[-1] - src_a[-2]) / (tgt_a[-1] - tgt_a[-2])
+            return src_a[-1] + (t - tgt_a[-1]) * r
+        return np.interp(t, tgt_a, src_a)
+
+    L = plan.out_len
+    out = np.zeros((L + 4 * N, ch), np.float32)
+    wsum = np.zeros(L + 4 * N, np.float32)
+    lo_valid, hi_valid = 0, len(x) - N - 1
+    prev = None
+    for k in range(-1, L // Hs + 2):
+        t_out = k * Hs                       # inizio frame in uscita
+        desired = int(round(src_of(t_out + N / 2) - N / 2)) + pad
+        desired = min(max(desired, lo_valid + tol), hi_valid - tol)
+        if prev is None:
+            start = desired
+        else:
+            nat = prev + Hs
+            nat = min(max(nat, lo_valid), hi_valid)
+            if abs(nat - desired) <= 1:
+                start = nat
+            else:
+                tmpl = mono[nat:nat + N]
+                seg = mono[desired - tol:desired + tol + N]
+                xc = signal.fftconvolve(seg, tmpl[::-1], mode="valid")
+                s0 = desired - tol
+                e = csum[s0 + N:s0 + N + len(xc)] - csum[s0:s0 + len(xc)]
+                xc = xc / (np.sqrt(e * np.dot(tmpl, tmpl)) + 1e-9)
+                # penalità per la distanza dalla posizione ideale: evita che
+                # l'uscita "trascini" in ritardo/anticipo rispetto alla griglia
+                off = (np.arange(len(xc)) - tol) / tol
+                start = s0 + int(np.argmax(xc - pull * off ** 2))
+        o = t_out + N
+        out[o:o + N] += x[start:start + N] * win[:, None]
+        wsum[o:o + N] += win
+        prev = start
+    out = out[N:N + L]
+    wsum = wsum[N:N + L]
+    out /= np.maximum(wsum, 1e-3)[:, None]
+    return out
+
+
+# ============================================================ motore "trasparente"
+def _onset_mask(mono, sr, rise_db=6.0):
+    """Vero dove nei 3 ms successivi l'energia sale di almeno rise_db (un attacco).
+    Risoluzione 1 ms; serve a non tagliare né ripetere un colpo."""
+    hop = max(1, int(round(sr * 0.001)))
+    w = max(hop, int(round(sr * 0.003)))
+    hp = np.diff(mono, prepend=mono[:1])
+    e = ndimage.uniform_filter1d(hp * hp, size=w)[::hop]
+    e2 = ndimage.uniform_filter1d(mono * mono, size=4 * w)[::hop]
+    le = 10 * np.log10(e + 1e-12)
+    le2 = 10 * np.log10(e2 + 1e-12)
+    k = 3
+    r = np.zeros(len(le))
+    r[:-k] = np.maximum(le[k:] - le[:-k], le2[k:] - le2[:-k])
+    loud = le2 > 10 * np.log10(np.mean(mono ** 2) + 1e-12) - 30   # ignora il silenzio
+    return (r >= rise_db) & loud, hop
+
+
+def splice(audio, sr, plan, xfade_ms=10.0, flex_ms=6.0, min_ms=3.0, off_penalty=1.0,
+           defer_ms=12.0, max_artifact_db=-12.0):
+    """Stretch "a tagli": copia l'audio originale campione per campione e corregge
+    il tempo con un piccolo taglio (o ripetizione) posto nella coda del suono prima
+    del colpo successivo, con crossfade nel punto in cui l'onda combacia.
+
+    - si interviene solo quando lo scarto dalla griglia supera min_ms: gli scarti
+      più piccoli sono errori di misura, e inseguirli vorrebbe dire tagliare a ogni
+      battito;
+    - la lunghezza del taglio può discostarsi di ±flex_ms da quella ideale, per
+      trovare il punto in cui le due forme d'onda combaciano davvero (bassi e pad
+      compresi); il resto viene recuperato al taglio successivo;
+    - il tratto saltato o ripetuto non deve contenere attacchi (niente colpi
+      doppi o mancanti);
+    - se il punto migliore si sentirebbe (oltre max_artifact_db) e lo scarto è
+      ancora sotto defer_ms, il taglio viene rimandato al battito dopo.
+    """
+    x = np.asarray(audio, dtype=np.float32)
+    n_src, ch = x.shape
+    mono = x.mean(axis=1).astype(np.float64)
+    F = max(16, int(xfade_ms / 1000 * sr))
+    E = max(1, int(flex_ms / 1000 * sr))
+    thr = max(1, int(min_ms / 1000 * sr))
+    hard = max(thr + 1, int(defer_ms / 1000 * sr))
+    q_ok = 10 ** (max_artifact_db / 10)
+    src_a = plan.src_anchor.astype(float)
+    tgt_a = plan.tgt_anchor.astype(float)
+    onset, ohop = _onset_mask(mono, sr)
+
+    def shift_at(p):                      # spostamento desiderato (uscita - sorgente)
+        return float(np.interp(p, src_a, tgt_a)) - p
+
+    beats = plan.src_beats if plan.src_beats is not None else plan.src_anchor
+    beats = np.asarray(beats, dtype=np.int64)
+    beats = beats[(beats > 0) & (beats < n_src)]
+    first = int(beats[0]) if len(beats) else 0
+    S = int(round(shift_at(first)))       # l'intro viene solo spostata, non stirata
+
+    def movsum(v):                        # somma mobile su F campioni
+        c = np.concatenate(([0.0], np.cumsum(v)))
+        return c[F:] - c[:-F]
+
+    rms_all = np.sqrt(np.mean(mono ** 2)) + 1e-9
+    fade_out = np.cos(np.linspace(0, np.pi / 2, F)) ** 2
+    fade_in = 1.0 - fade_out
+    step = max(1, int(round(sr / 22050)) * 2)      # ricerca grossolana, poi fine
+    splices = []                          # (p, lag): in p si salta a p+lag
+    quality = []
+    cur = 0 if S >= 0 else -S             # posizione sorgente da cui si legge
+    for j in range(len(beats) - 1):
+        b0, b1 = int(beats[j]), int(beats[j + 1])
+        I = b1 - b0
+        need = int(round(shift_at(b1))) - S          # quanto manca al prossimo colpo
+        if abs(need) < thr:
+            continue
+        span = abs(need) + E + F
+        lo = max(b0 + int(0.30 * I), cur + span + 1)
+        hi = b1 - int(0.04 * I) - span - 1
+        if hi - lo < F:
+            continue
+        # posizioni in cui il tratto saltato/ripetuto conterrebbe un attacco
+        oi0, oi1 = (lo - span) // ohop, (hi + span) // ohop + 2
+        om = onset[max(0, oi0):max(0, oi1)].astype(float)
+        if len(om):
+            om = ndimage.maximum_filter1d(om, size=2 * (span // ohop) + 3)
+        lag0 = -need                                  # need>0: allungare → ripetere (lag<0)
+        prod_base = mono[lo:hi + F]
+        e1 = movsum(prod_base ** 2)[: hi - lo]
+        idx = np.arange(hi - lo)
+        oidx = np.clip((lo + idx) // ohop - max(0, oi0), 0, max(0, len(om) - 1))
+        bad = om[oidx] > 0 if len(om) else np.zeros(hi - lo, bool)
+
+        def score_lag(lag):
+            a0, a1 = lo + lag, hi + F + lag
+            if a0 < 0 or a1 > n_src or (lag < 0 and lo + lag < cur):
+                return None
+            other = mono[a0:a1]
+            dot = movsum(prod_base * other)[: hi - lo]
+            e2 = movsum(other ** 2)[: hi - lo]
+            # energia dell'errore introdotto dal crossfade (differenza tra le due
+            # forme d'onda), relativa al volume medio del brano: più è bassa, meno si sente
+            diff = np.maximum(e1 + e2 - 2 * dot, 0) / (F * rms_all ** 2)
+            sc = -diff - off_penalty * q_ok * abs(lag - lag0) / E - 10.0 * bad
+            k = int(np.argmax(sc))
+            return sc[k], lo + k, lag, diff[k]
+
+        best = None
+        for off in range(-E, E + 1, step):
+            r = score_lag(lag0 + off)
+            if r and (best is None or r[0] > best[0]):
+                best = r
+        if best is not None and step > 1:                 # rifinitura al campione
+            c = best[2]
+            for lag in range(c - step + 1, c + step):
+                if lag != c and abs(lag - lag0) <= E:
+                    r = score_lag(lag)
+                    if r and r[0] > best[0]:
+                        best = r
+        if best is None:
+            continue
+        _, p, lag, q = best
+        if (q > q_ok or bad[p - lo]) and abs(need) < hard:
+            continue                                  # si sentirebbe: si riprova al prossimo battito
+        if lag == 0:
+            continue
+        splices.append((p, lag))
+        quality.append(q)
+        S -= lag
+        cur = p + lag + F
+
+    # ---- assemblaggio
+    out = np.zeros((plan.out_len, ch), np.float32)
+    S0 = int(round(shift_at(first)))
+    o = max(0, S0)                        # posizione in uscita
+    pos = max(0, -S0)                     # posizione in sorgente
+    for p, lag in splices:
+        if p <= pos:
+            continue
+        seg = x[pos:p]
+        m = min(len(seg), plan.out_len - o)
+        out[o:o + m] = seg[:m]
+        o += m
+        if o >= plan.out_len:
+            break
+        a = x[p:p + F]
+        b = x[p + lag:p + lag + F]
+        L = min(len(a), len(b), plan.out_len - o)
+        out[o:o + L] = a[:L] * fade_out[:L, None] + b[:L] * fade_in[:L, None]
+        o += L
+        pos = p + lag + F
+    if o < plan.out_len and pos < n_src:
+        seg = x[pos:]
+        m = min(len(seg), plan.out_len - o)
+        out[o:o + m] = seg[:m]
+    splice.last_stats = {"tagli": len(splices),
+                         "artefatto_medio_db": float(10 * np.log10(np.mean(quality) + 1e-12)) if quality else -120.0,
+                         "artefatto_max_db": float(10 * np.log10(np.max(quality) + 1e-12)) if quality else -120.0,
+                         "campioni_modificati_pct": 100.0 * len(splices) * F / max(1, plan.out_len)}
+    return out
+
+
+# ================================================================== Rubber Band
+def rubberband_available():
+    return find_tool("rubberband") is not None
+
+
+def rubberband(audio, sr, plan):
+    """Usa la CLI di Rubber Band (qualità migliore) con la stessa mappa."""
+    exe = find_tool("rubberband")
+    help_txt = subprocess.run([exe, "--help"], capture_output=True, text=True, **NO_WINDOW)
+    help_txt = help_txt.stdout + help_txt.stderr
+    engine = ["--fine"] if "--fine" in help_txt else ["-c", "6"]
+
+    src_a, tgt_a = plan.src_anchor, plan.tgt_anchor
+    # la parte di uscita che corrisponde a sorgente >= 0
+    t0 = int(np.interp(0, src_a, tgt_a))
+    seg_start_src = 0
+    if t0 < 0:                       # intro tagliata: si parte dal sorgente che va a 0
+        seg_start_src = int(round(np.interp(0, tgt_a, src_a)))
+        t0 = 0
+    seg = audio[seg_start_src:]
+    keep = (src_a >= seg_start_src) & (tgt_a >= t0)
+    s_rel = src_a[keep] - seg_start_src
+    t_rel = tgt_a[keep] - t0
+    total_tgt = plan.out_len - t0
+
+    tmpdir = tempfile.mkdtemp()
+    try:
+        fin = os.path.join(tmpdir, "in.wav")
+        fout = os.path.join(tmpdir, "out.wav")
+        fmap = os.path.join(tmpdir, "map.txt")
+        wavfile.write(fin, sr, seg.astype(np.float32))
+        with open(fmap, "w") as f:
+            for s, t in zip(s_rel, t_rel):
+                if 0 < s < len(seg):
+                    f.write(f"{int(s)} {int(t)}\n")
+        cmd = [exe, "-q", *engine, "--timemap", fmap,
+               "-D", f"{total_tgt / sr:.6f}", fin, fout]
+        subprocess.run(cmd, check=True, capture_output=True, **NO_WINDOW)
+        _, y = wavfile.read(fout)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+    if y.ndim == 1:
+        y = y[:, None]
+    y = y.astype(np.float32)
+    out = np.zeros((plan.out_len, audio.shape[1]), np.float32)
+    n = min(len(y), plan.out_len - t0)
+    out[t0:t0 + n] = y[:n]
+    return out
+
+
+def resolve_engine(engine):
+    """auto = trasparente (qualità identica all'originale, il più veloce)."""
+    if engine == "rubberband":
+        return "rubberband" if rubberband_available() else "splice"
+    if engine == "wsola":
+        return "wsola"
+    return "splice"
+
+
+def render(audio, sr, plan, engine="auto"):
+    """Restituisce (audio, motore usato), con micro dissolvenza se l'intro è tagliata."""
+    y, used = _render(audio, sr, plan, engine)
+    if plan.intro == "cut" and len(y):
+        n = min(len(y), int(0.003 * sr))           # 3 ms: evita il "clic" iniziale
+        y[:n] *= np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
+    return y, used
+
+
+# ============================================================ ricampionamento
+VARISPEED_MAX = 0.003      # ±0,3% = ±5 centesimi di semitono: non si sente
+
+
+def linear_ratio(plan):
+    """Rapporto uscita/sorgente se la mappa è una retta (tempo già fisso), altrimenti None."""
+    if not getattr(plan, "steady_tempo", False):
+        return None
+    s, t = plan.src_anchor.astype(float), plan.tgt_anchor.astype(float)
+    if len(s) < 2 or s[-1] <= s[0]:
+        return None
+    return (t[-1] - t[0]) / (s[-1] - s[0])
+
+
+def varispeed(audio, sr, plan):
+    """Per i brani già a tempo fisso: un unico ricampionamento di tutto il brano.
+    Nessun taglio, nessun crossfade; l'intonazione cambia di pochi centesimi al massimo."""
+    from fractions import Fraction
+    r = linear_ratio(plan)
+    s, t = plan.src_anchor.astype(float), plan.tgt_anchor.astype(float)
+    off = int(round(t[0] - r * s[0]))
+    fr = Fraction(r).limit_denominator(6000)
+    x = np.asarray(audio, dtype=np.float32)
+    if fr.numerator == fr.denominator:
+        y = x
+    else:
+        y = signal.resample_poly(x, fr.numerator, fr.denominator, axis=0,
+                                 window=("kaiser", 10.0)).astype(np.float32)
+    out = np.zeros((plan.out_len, x.shape[1]), np.float32)
+    if off >= 0:
+        n = max(0, min(len(y), plan.out_len - off))
+        out[off:off + n] = y[:n]
+    else:
+        n = max(0, min(len(y) + off, plan.out_len))
+        out[:n] = y[-off:-off + n]
+    return out
+
+
+def _render(audio, sr, plan, engine="auto"):
+    """Restituisce (audio, motore usato). Se Rubber Band fallisce usa il trasparente."""
+    if engine in ("auto", "splice", None):
+        r = linear_ratio(plan)
+        if r is not None and abs(r - 1.0) <= VARISPEED_MAX:
+            return varispeed(audio, sr, plan), "splice (ricampionamento: brano già a tempo fisso)"
+    if resolve_engine(engine) == "rubberband":
+        try:
+            return rubberband(audio, sr, plan), "rubberband"
+        except Exception as e:  # noqa: BLE001
+            detail = ""
+            if isinstance(e, subprocess.CalledProcessError) and e.stderr:
+                detail = e.stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
+                detail = (": " + detail[0]) if detail else ""
+            return splice(audio, sr, plan), f"splice (Rubber Band non riuscito{detail})"
+    if resolve_engine(engine) == "wsola":
+        return wsola(audio, sr, plan), "wsola"
+    return splice(audio, sr, plan), "splice"

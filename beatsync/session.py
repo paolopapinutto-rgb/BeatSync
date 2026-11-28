@@ -1,0 +1,313 @@
+"""Logica dell'applicazione, indipendente dall'interfaccia grafica.
+
+Un `Track` contiene il brano, la sua analisi, le impostazioni e le correzioni
+manuali. L'interfaccia chiama solo questi metodi.
+"""
+import copy
+import os
+import time
+from dataclasses import dataclass, asdict
+
+import numpy as np
+
+from . import effects
+from .analysis import analyze
+from .audio_io import load_audio
+from .report import make_report, save_plot, save_report
+from .warp import build_plan, render, resolve_engine
+from .wavtags import write_wav
+
+DEFAULT_MIN_BPM = 70.0
+DEFAULT_MAX_BPM = 180.0
+
+
+@dataclass
+class Settings:
+    mode: str = "bar"            # "bar" | "beat"
+    bpb: int = 4
+    bpm: float = 0.0             # 0 = automatico
+    round_to: float = 1.0        # 0 = nessun arrotondamento
+    target: str = "median"       # "median" | "mean"
+    max_stretch: float = 4.0
+    intro: str = "auto"          # "auto" | "pad" | "cut"
+    engine: str = "auto"         # "auto" | "wsola" | "rubberband"
+    bits: int = 24
+    markers: bool = True
+    click_copy: bool = False
+    report: bool = True
+    min_bpm: float = DEFAULT_MIN_BPM
+    max_bpm: float = DEFAULT_MAX_BPM
+    fx_enabled: bool = False     # effetti Stereo + Calore
+    fx_width: float = 1.3        # 1.0 = originale
+    fx_warmth: float = 0.4       # 0..1
+
+    def copy(self):
+        return copy.deepcopy(self)
+
+
+# campi che richiedono una nuova analisi quando cambiano
+ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm")
+FX_FIELDS = ("fx_enabled", "fx_width", "fx_warmth")
+
+
+def click_track(n, sr, times, accents, gain=0.45):
+    """Metronomo mono lungo n campioni con un clic per ogni tempo (s)."""
+    out = np.zeros(n, np.float32)
+    t = np.arange(int(0.015 * sr)) / sr
+    env = np.exp(-t * 300)
+    hi = (np.sin(2 * np.pi * 2000 * t) * env).astype(np.float32)
+    lo = (np.sin(2 * np.pi * 1200 * t) * env * 0.8).astype(np.float32)
+    for tm, acc in zip(times, accents):
+        p = int(round(tm * sr))
+        if 0 <= p < n:
+            c = hi if acc else lo
+            m = min(len(c), n - p)
+            out[p:p + m] += gain * c[:m]
+    return out
+
+
+class Track:
+    def __init__(self, path, settings=None):
+        self.path = path
+        self.name = os.path.basename(path)
+        self.settings = settings.copy() if settings else Settings()
+        self.audio = None
+        self.sr = None
+        self.analysis = None
+        self.plan = None
+        self.preview = None          # audio sincronizzato (anteprima)
+        self.preview_engine = None
+        self.preview_key = None      # impostazioni usate per l'anteprima
+        self.error = None
+        self.exported_to = None
+        self.manual_downbeat = False
+
+    # ------------------------------------------------------------ stato
+    @property
+    def loaded(self):
+        return self.audio is not None
+
+    @property
+    def analyzed(self):
+        return self.analysis is not None
+
+    @property
+    def duration(self):
+        return len(self.audio) / self.sr if self.loaded else 0.0
+
+    def status_icon(self):
+        if self.error:
+            return "✗"
+        if self.exported_to:
+            return "✓"
+        if self.plan is not None:
+            return "⚠" if self.plan.warnings else "●"
+        if self.loaded:
+            return "…"
+        return "○"
+
+    # ------------------------------------------------------------ passi
+    def load(self):
+        if not self.loaded:
+            self.audio, self.sr = load_audio(self.path)
+
+    def analyze(self):
+        self.load()
+        s = self.settings
+        self.analysis = analyze(self.audio, self.sr, bpb=s.bpb,
+                                min_bpm=s.min_bpm, max_bpm=s.max_bpm)
+        self.manual_downbeat = False
+        self.error = None
+        self.replan()
+
+    def replan(self):
+        """Ricalcola la griglia (veloce, senza rianalizzare)."""
+        if not self.analyzed:
+            return
+        s = self.settings
+        self.plan = build_plan(self.audio, self.sr, self.analysis, mode=s.mode,
+                               bpm=s.bpm or None, round_to=s.round_to,
+                               target=s.target, max_stretch=s.max_stretch,
+                               intro=s.intro)
+        self.exported_to = None
+
+    def only_fx_changed(self, new):
+        a, b = asdict(self.settings), asdict(new)
+        changed = [k for k in a if a[k] != b[k]]
+        return bool(changed) and all(k in FX_FIELDS for k in changed)
+
+    def apply_settings(self, new):
+        """Aggiorna le impostazioni; restituisce True se serve rianalizzare."""
+        need = any(getattr(new, f) != getattr(self.settings, f) for f in ANALYSIS_FIELDS)
+        self.settings = new.copy()
+        if self.analyzed and not need:
+            self.replan()
+        return need and self.loaded
+
+    # ------------------------------------------------------------ correzioni
+    def set_downbeat_near(self, t):
+        """Il battito più vicino al tempo t (s, nel brano originale) diventa un "1"."""
+        if not self.analyzed:
+            return
+        an = self.analysis
+        i = int(np.argmin(np.abs(an.beats - t)))
+        an.downbeat_phase = i % an.bpb
+        self.manual_downbeat = True
+        self.replan()
+
+    def shift_downbeat(self, n):
+        if not self.analyzed:
+            return
+        an = self.analysis
+        an.downbeat_phase = (an.downbeat_phase + n) % an.bpb
+        self.manual_downbeat = True
+        self.replan()
+
+    def scale_tempo(self, factor):
+        """Corregge un BPM letto doppio (factor=0.5) o dimezzato (factor=2)."""
+        if not self.analyzed:
+            return
+        t = self.analysis.tempo_estimate * factor
+        self.settings.min_bpm = round(t * 0.8, 1)
+        self.settings.max_bpm = round(t * 1.25, 1)
+        self.analyze()
+
+    def reset_tempo_range(self):
+        self.settings.min_bpm = DEFAULT_MIN_BPM
+        self.settings.max_bpm = DEFAULT_MAX_BPM
+        if self.loaded:
+            self.analyze()
+
+    # ------------------------------------------------------------ anteprima
+    def _key(self):
+        an = self.analysis
+        s = asdict(self.settings)
+        for f in ("bits", "markers", "click_copy", "report", "engine") + FX_FIELDS:  # non cambiano la griglia
+            s.pop(f)
+        return (tuple(sorted(s.items())), an.downbeat_phase, len(an.beats),
+                id(an))
+
+    def preview_fresh(self, fast=True):
+        """fast=True: va bene qualsiasi motore (anteprima). False: serve il motore scelto."""
+        if self.preview is None or self.preview_key != self._key():
+            return False
+        if fast:
+            return True
+        want = resolve_engine(self.settings.engine)
+        return (self.preview_engine or "").split(" ")[0] == want or \
+            (self.preview_engine or "").startswith("wsola (")
+
+    def render_preview(self, fast=False):
+        """fast=True evita Rubber Band (lento) per l'anteprima; fast=False usa il motore scelto."""
+        if not self.analyzed:
+            self.analyze()
+        if not self.preview_fresh(fast):
+            engine = self.settings.engine
+            if fast and resolve_engine(engine) == "rubberband":
+                engine = "auto"            # anteprima col motore trasparente (secondi)
+            self.preview, self.preview_engine = render(
+                self.audio, self.sr, self.plan, engine=engine)
+            self.preview_key = self._key()
+        return self.preview
+
+    # ------------------------------------------------------------ griglie
+    def grid_original(self):
+        """(tempi battiti, è_downbeat, numero battuta) sul brano originale."""
+        an = self.analysis
+        idx = np.arange(len(an.beats)) - an.downbeat_phase
+        is_down = idx % an.bpb == 0
+        bar_no = np.floor_divide(idx, an.bpb) + 1
+        return an.beats, is_down, bar_no
+
+    def grid_synced(self):
+        """Griglia fissa del file sincronizzato."""
+        p = self.plan
+        beat = p.bar_len / p.bpb
+        n = int(p.out_len / self.sr / beat) + 1
+        times = np.arange(n) * beat
+        k = np.arange(n)
+        first_bar = int(round(p.first_downbeat_out / self.sr / p.bar_len))
+        bar_no = k // p.bpb + 1 - first_bar
+        return times, k % p.bpb == 0, bar_no
+
+    def bar_time_original(self, bar_index):
+        return float(self.analysis.downbeats[bar_index])
+
+    def bar_time_synced(self, bar_index):
+        return self.plan.first_downbeat_out / self.sr + bar_index * self.plan.bar_len
+
+    # ------------------------------------------------------------ ascolto
+    def playback_audio(self, synced, metronome):
+        """Audio (float32, canali) da riprodurre, con metronomo opzionale."""
+        if synced:
+            y = self.render_preview(fast=True)
+            times, down, _ = self.grid_synced()
+        else:
+            y = self.audio
+            times, down, _ = self.grid_original() if self.analyzed else ([], [], [])
+        y, _ = effects.apply(y, self.sr, self.settings)
+        if metronome and len(times):
+            y = y + click_track(len(y), self.sr, times, down)[:, None]
+        return y
+
+    # ------------------------------------------------------------ export
+    def default_output(self, folder=None):
+        stem = os.path.splitext(self.name)[0]
+        return os.path.join(folder or os.path.dirname(self.path) or ".", stem + "_sync.wav")
+
+    def export(self, path_out=None):
+        t0 = time.time()
+        y = self.render_preview(fast=False)
+        y, fx_gain = effects.apply(y, self.sr, self.settings)
+        path_out = path_out or self.default_output()
+        s, p = self.settings, self.plan
+        bars = np.arange(0, p.out_len, p.bar_len * self.sr).round().astype(np.int64)
+        stem = os.path.splitext(self.name)[0]
+        write_wav(path_out, y, self.sr, bits=s.bits, bpm=p.bpm_target, bpb=s.bpb,
+                  bar_samples=bars if s.markers else None, title=stem)
+        base = os.path.splitext(path_out)[0]
+        extra = []
+        if s.click_copy:
+            times, down, _ = self.grid_synced()
+            clk = y + click_track(len(y), self.sr, times, down)[:, None]
+            write_wav(base + "_click.wav", clk, self.sr, bits=16, bpm=p.bpm_target,
+                      bpb=s.bpb)
+            extra.append(base + "_click.wav")
+        rep = make_report(self.path, path_out, self.analysis, p,
+                          self.preview_engine, time.time() - t0)
+        rep["downbeat_corretto_a_mano"] = self.manual_downbeat
+        rep["effetti"] = ({"ampiezza_stereo_pct": round(s.fx_width * 100),
+                           "calore_pct": round(s.fx_warmth * 100),
+                           "volume_ridotto_db": round(fx_gain, 2)}
+                          if s.fx_enabled else "disattivati")
+        if s.report:
+            save_report(rep, base + "_report.json")
+            save_plot(p, base + "_battute.png", stem)
+            extra += [base + "_report.json", base + "_battute.png"]
+        self.exported_to = path_out
+        return path_out, extra
+
+    # ------------------------------------------------------------ testo info
+    def summary_lines(self):
+        if not self.analyzed:
+            return []
+        an, p = self.analysis, self.plan
+        conf = an.downbeat_confidence
+        if self.manual_downbeat:
+            conf_txt = "impostato a mano"
+        elif np.isnan(conf):
+            conf_txt = "–"
+        else:
+            conf_txt = "alta" if conf > 1.0 else ("media" if conf > 0.4 else "bassa – controlla")
+        return [
+            ("BPM mediana", f"{p.bpm_raw_median:.2f}"),
+            ("BPM media", f"{p.bpm_raw_mean:.2f}"),
+            ("BPM finale", f"{p.bpm_target:g}"),
+            ("Battute", f"{len(p.bar_src_durations)}"),
+            ("Stretch", f"{p.bar_stretch_pct.min():+.2f}% … {p.bar_stretch_pct.max():+.2f}%"),
+            ("Deriva tempo", f"{p.drift_pct:+.1f}%"),
+            ("Tempo originale", "già fisso (solo adattato al BPM)" if p.steady_tempo else "variabile"),
+            ("Primo «1»", f"{an.downbeats[0]:.3f} s"),
+            ("Affidabilità «1»", conf_txt),
+            ("Battute oltre limite", f"{len(p.flagged_bars)}"),
+        ]
