@@ -1,0 +1,88 @@
+"""Test automatici di BeatSync su brani sintetici con la verità nota.
+
+python -m pytest tests -q      oppure      python tests/test_regression.py
+"""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+import synth  # noqa: E402
+from beatsync.analysis import analyze, refine_beats, to_mono  # noqa: E402
+from beatsync.warp import build_plan, render  # noqa: E402
+
+
+def _phase_error_ms(beats, truth):
+    """Distanza di ogni battito rilevato dal battito vero più vicino (ms)."""
+    idx = np.searchsorted(truth, beats).clip(1, len(truth) - 1)
+    d = np.minimum(np.abs(beats - truth[idx - 1]), np.abs(beats - truth[idx]))
+    return d * 1000.0
+
+
+def _output_grid_dev_ms(y, sr, plan, skip=1):
+    """Scarto degli attacchi in uscita dalla griglia teorica (ms), solo sugli «1»."""
+    T = plan.bar_len
+    first = plan.first_downbeat_out / sr
+    exp = first + np.arange(int((len(y) / sr - first) / T)) * T
+    exp = exp[(exp > 0.05) & (exp < len(y) / sr - 0.3)][skip:]
+    meas, ok = refine_beats(to_mono(y), sr, exp.copy(), search=0.03)
+    return 1000.0 * (meas[ok] - exp[ok])
+
+
+def test_live_drums_land_on_grid():
+    audio, sr, truth = synth.live()
+    an = analyze(audio, sr)
+    plan = build_plan(audio, sr, an)
+    assert not plan.steady_tempo
+    y, engine = render(audio, sr, plan)
+    assert engine.startswith("splice")
+    dev = _output_grid_dev_ms(y, sr, plan)
+    assert len(dev) > 10
+    assert np.percentile(np.abs(dev), 95) < 4.0, dev
+
+
+def test_live_cuts_are_few_and_clean():
+    from beatsync import warp
+    audio, sr, truth = synth.live(seed=5)
+    plan = build_plan(audio, sr, analyze(audio, sr))
+    warp.splice(audio, sr, plan)
+    st = warp.splice.last_stats
+    beats = len(truth)
+    assert st["tagli"] < 0.85 * beats, st
+    assert st["artefatto_medio_db"] < -9.0, st
+
+
+def test_steady_syncopated_is_not_cut():
+    audio, sr, truth = synth.electronic_syncopated()
+    an = analyze(audio, sr)
+    # nessun salto di fase: tutti i battiti rilevati sulla stessa fase della verità
+    err = _phase_error_ms(an.beats, truth)
+    assert np.percentile(err, 95) < 30.0, np.percentile(err, 95)
+    plan = build_plan(audio, sr, an)
+    assert plan.steady_tempo
+    assert abs(plan.bpm_raw_median - 92.03) < 0.15
+    assert len(plan.flagged_bars) == 0
+    y, engine = render(audio, sr, plan)
+    assert "ricampionamento" in engine
+
+
+def test_tempo_change_is_reported():
+    audio, sr, truth = synth.tempo_change()
+    plan = build_plan(audio, sr, analyze(audio, sr))
+    assert not plan.steady_tempo
+    assert plan.warnings, "un cambio di tempo deve generare un avviso"
+
+
+if __name__ == "__main__":
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print("ok  ", name)
+            except AssertionError as e:
+                fails += 1
+                print("FAIL", name, str(e)[:200])
+    sys.exit(1 if fails else 0)
