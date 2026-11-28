@@ -56,22 +56,47 @@ jobs:
           python tests/make_test_track.py prova.wav --bars 8
           python -m beatsync prova.wav -o prova_sync.wav --no-report
 
-      - name: Crea BeatSync.exe
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." beatsync_app.py
+      - name: Versione
+        shell: bash
+        run: |
+          V="${{ inputs.versione || github.ref_name }}"
+          V="${V#v}"
+          if [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            sed -i "s/^__version__ = .*/__version__ = \"$V\"/" beatsync/__init__.py
+          fi
+          V=$(python -c "import beatsync; print(beatsync.__version__)")
+          echo "BS_VERSION=$V" >> "$GITHUB_ENV"
+          echo "Versione $V"
 
-      - name: Pacchetto
+      # cartella invece di un file unico: parte subito, senza scompattarsi a ogni avvio
+      - name: Crea BeatSync (cartella)
+        run: python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." beatsync_app.py
+
+      - name: Pacchetto portatile
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force pacchetto/bin | Out-Null
-          Copy-Item dist/BeatSync.exe pacchetto/
-          Copy-Item LEGGIMI.txt pacchetto/
-          Copy-Item docs/BeatSync_Guida.pdf pacchetto/
+          New-Item -ItemType Directory -Force pacchetto | Out-Null
+          Copy-Item -Recurse dist/BeatSync pacchetto/BeatSync
+          New-Item -ItemType Directory -Force pacchetto/BeatSync/bin | Out-Null
+          Copy-Item LEGGIMI.txt pacchetto/BeatSync/
+          Copy-Item docs/BeatSync_Guida.pdf pacchetto/BeatSync/
           Compress-Archive -Path pacchetto/* -DestinationPath BeatSync_Windows.zip -Force
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DAppVersion=$env:BS_VERSION" installer\beatsync.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item installer_out/BeatSync_Setup.exe BeatSync_Windows_Setup.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: BeatSync_Windows
-          path: BeatSync_Windows.zip
+          path: |
+            BeatSync_Windows.zip
+            BeatSync_Windows_Setup.exe
 
   mac:
     name: Mac ${{ matrix.label }}
@@ -114,6 +139,15 @@ jobs:
         run: |
           python tests/make_test_track.py prova.wav --bars 8
           python -m beatsync prova.wav -o prova_sync.wav --no-report
+
+      - name: Versione
+        run: |
+          V="${{ inputs.versione || github.ref_name }}"
+          V="${V#v}"
+          if [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" beatsync/__init__.py
+          fi
+          python -c "import beatsync; print('Versione', beatsync.__version__)"
 
       - name: Crea BeatSync.app
         run: |
@@ -174,4 +208,6 @@ jobs:
           name: BeatSync ${{ inputs.versione || github.ref_name }}
           target_commitish: ${{ github.sha }}
           body_path: NOTE_RELEASE.md
-          files: pacchetti/*.zip
+          files: |
+            pacchetti/*.zip
+            pacchetti/*.exe

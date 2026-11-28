@@ -198,7 +198,8 @@ python tests/evaluate.py prova.wav
 ## Compilazione automatica su GitHub
 
 Ogni volta che il codice viene caricato su GitHub, GitHub Actions crea da solo:
-- `BeatSync_Windows.zip` (BeatSync.exe con ffmpeg incluso, guida, LEGGIMI);
+- `BeatSync_Windows_Setup.exe` (installer: menu Start, disinstallazione) e
+  `BeatSync_Windows.zip` (versione portatile), con ffmpeg incluso;
 - `BeatSync_Mac_Intel.zip` e `BeatSync_Mac_AppleSilicon.zip` (BeatSync.app con
   ffmpeg incluso).
 

@@ -1,18 +1,31 @@
-BeatSync 0.5 - per Windows 10 e 11 (64 bit)
-============================================
+BeatSync - per Windows 10 e 11 (64 bit)
+=======================================
 
 BeatSync mette un brano a tempo fisso e lo allinea alla griglia, poi salva un
 WAV che va a tempo in qualsiasi programma (Ableton, FL Studio, Cubase, Reaper,
 Rekordbox, Serato, VirtualDJ...).
 
+COME SI INSTALLA
+----------------
+Ci sono due pacchetti, scegli quello che preferisci:
+
+- BeatSync_Windows_Setup.exe (consigliato): doppio clic e segui le
+  istruzioni. Non servono i permessi di amministratore. Crea l'icona nel
+  menu Start (e, se vuoi, sul Desktop) e si disinstalla da Impostazioni >
+  App, come gli altri programmi.
+
+- BeatSync_Windows.zip (portatile): estrai lo zip dove vuoi, anche su una
+  chiavetta, e fai doppio clic su BeatSync.exe dentro la cartella BeatSync.
+  Non separare BeatSync.exe dalla cartella _internal che gli sta accanto.
+
+Non serve installare altro: Python e ffmpeg sono gia' dentro il programma.
+
 COME SI USA
 -----------
-1. Copia questa cartella dove vuoi (anche su una chiavetta). Non serve
-   installare niente: Python e ffmpeg sono gia' dentro BeatSync.exe.
-2. Fai doppio clic su BeatSync.exe. Il primo avvio puo' richiedere 10-20
-   secondi, perche' il programma si scompatta nella cartella temporanea.
-3. Apri uno o piu' brani (WAV, AIFF, MP3, FLAC, M4A), controlla la griglia e
-   premi Esporta. La guida completa e' in BeatSync_Guida.pdf.
+Apri uno o piu' brani (WAV, AIFF, MP3, FLAC, M4A) o una cartella intera,
+controlla la griglia e premi Esporta. La guida completa e' in
+BeatSync_Guida.pdf. Quando esce una versione nuova, BeatSync lo segnala con
+un pulsante in alto a destra.
 
 SE WINDOWS BLOCCA IL PROGRAMMA
 ------------------------------
