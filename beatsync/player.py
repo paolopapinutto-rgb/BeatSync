@@ -1,7 +1,11 @@
-"""Riproduzione audio senza dipendenze obbligatorie.
+"""Riproduzione audio.
 
-Ordine dei motori: sounddevice (se installato) → winsound (Windows) →
+Ordine dei motori: sounddevice (incluso nell'exe e nell'app) → winsound (Windows) →
 afplay (Mac) / ffplay / aplay (Linux).
+
+Con sounddevice la posizione mostrata segue i campioni che arrivano davvero alle
+casse (contando la latenza della scheda audio), quindi la linea di ascolto e il
+suono restano allineati. Con gli altri motori la posizione è solo stimata.
 """
 import os
 import shutil
@@ -26,6 +30,11 @@ class Player:
             self._sd = None
         self._proc = None
         self._tmp = None
+        self._stream = None
+        self._buf = None
+        self._idx = 0               # prossimo campione da mandare alla scheda
+        self._cb_frame = 0          # primo campione dell'ultimo blocco mandato
+        self._cb_dac = 0.0          # quando quel blocco arriva alle casse (orologio dello stream)
         self._t_start = None
         self._pos0 = 0.0
         self._dur = 0.0
@@ -47,6 +56,11 @@ class Player:
 
     @property
     def playing(self):
+        if self._stream is not None:
+            try:
+                return bool(self._stream.active)
+            except Exception:
+                return False
         if self._t_start is None:
             return False
         if time.monotonic() - self._t_start >= self._dur:
@@ -58,7 +72,41 @@ class Player:
         """Posizione corrente (s) nel brano, o None se fermo."""
         if not self.playing:
             return None
+        st = self._stream
+        if st is not None:
+            try:
+                if self._cb_dac > 0:
+                    heard = self._cb_frame / self._sr + (st.time - self._cb_dac)
+                else:                        # la scheda non dà i tempi: si usa la latenza
+                    heard = self._idx / self._sr - float(st.latency)
+            except Exception:
+                heard = self._idx / self._sr
+            return self._pos0 + min(max(0.0, heard), self._dur)
         return self._pos0 + (time.monotonic() - self._t_start)
+
+    def _play_stream(self, seg, sr):
+        sd = self._sd
+        self._buf, self._idx, self._sr = seg, 0, sr
+        self._cb_frame, self._cb_dac = 0, 0.0
+
+        def callback(outdata, frames, time_info, status):
+            i = self._idx
+            n = max(0, min(frames, len(self._buf) - i))
+            outdata[:n] = self._buf[i:i + n]
+            if n < frames:
+                outdata[n:] = 0
+            self._cb_frame = i
+            try:
+                self._cb_dac = float(time_info.outputBufferDacTime)
+            except Exception:
+                self._cb_dac = 0.0
+            self._idx = i + n
+            if n < frames:
+                raise sd.CallbackStop
+
+        self._stream = sd.OutputStream(samplerate=sr, channels=seg.shape[1], dtype="float32",
+                                       callback=callback, latency="low")
+        self._stream.start()
 
     def play(self, audio, sr, start=0.0):
         self.stop()
@@ -70,8 +118,10 @@ class Player:
             return
         self._pos0 = i0 / sr
         self._dur = len(seg) / sr
+        if seg.ndim == 1:
+            seg = seg[:, None]
         if self.backend == "sounddevice":
-            self._sd.play(seg, sr)
+            self._play_stream(np.ascontiguousarray(seg), sr)
         else:
             fd, self._tmp = tempfile.mkstemp(suffix=".wav")
             os.close(fd)
@@ -87,11 +137,13 @@ class Player:
         self._t_start = time.monotonic()
 
     def stop(self):
-        if self.backend == "sounddevice" and self._sd:
+        if self._stream is not None:
             try:
-                self._sd.stop()
+                self._stream.abort()
+                self._stream.close()
             except Exception:
                 pass
+            self._stream = None
         elif self.backend == "winsound":
             try:
                 import winsound
