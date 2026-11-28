@@ -16,6 +16,8 @@ def make_report(path_in, path_out, an, plan, engine, elapsed):
         "bpm_mediana_battute": round(plan.bpm_raw_median, 3),
         "bpm_media_battute": round(plan.bpm_raw_mean, 3),
         "bpm_finale": plan.bpm_target,
+        "sezioni_di_tempo": ([{"dalla_battuta": x["bar"] + 1, "bpm": x["bpm"]} for x in plan.sections]
+                             if getattr(plan, "sections", None) else None),
         "durata_battuta_ms": round(plan.bar_len * 1000, 3),
         "battute": int(len(plan.bar_src_durations)),
         "primo_downbeat_originale_s": round(float(an.downbeats[0]), 4),

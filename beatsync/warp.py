@@ -37,6 +37,30 @@ class WarpPlan:
     base_plan: object = None           # se c'è un cambio di tempo globale: la griglia naturale
     tempo_ratio: float = 1.0           # durata uscita / durata con la griglia naturale
     keep_pitch: bool = True            # cambio di tempo: True = intonazione invariata
+    sections: list = None              # più tempi: [{"bar", "bpm", "bar_len"}], None = uno solo
+    bar_starts_out: np.ndarray = None  # inizio (s) di ogni battuta nel file in uscita
+
+
+def _section_bar_starts(sec_list, starts_down, offset, T, Tk, out_end):
+    """Inizi delle battute in uscita quando ci sono più tempi (None con un solo tempo)."""
+    if sec_list is None:
+        return None
+    nb = int(round(offset / T))
+    pre = [offset - k * T for k in range(nb, 0, -1)]
+    b = list(pre) + list(starts_down + offset)
+    while b[-1] + Tk[-1] < out_end + Tk[-1]:
+        b.append(b[-1] + Tk[-1])
+    return np.array(b)
+
+
+def _bar_len_at(self, k):
+    """Durata (s) della battuta k del file in uscita."""
+    if not self.sections:
+        return self.bar_len
+    b = out_bar_starts(self)
+    if 0 <= k < len(b) - 1:
+        return float(b[k + 1] - b[k])
+    return self.sections[-1]["bar_len"] if k >= 0 else self.sections[0]["bar_len"]
 
 
 def _intro_is_silent(audio, sr, end_s, thresh_db=-50.0):
@@ -77,9 +101,84 @@ def steady_tempo_fit(beats, refined, max_sigma_ms=15.0, min_inside=0.85):
     return None
 
 
+def find_sections(bar_durs, bpb, min_bars=8, min_change=0.06, penalty=0.01):
+    """Divide il brano in sezioni a tempo costante (cambi di tempo voluti).
+
+    Segmentazione ottima del logaritmo del BPM di ogni battuta (programmazione
+    dinamica, errore quadratico + penalità per sezione). Restituisce gli indici di
+    battuta in cui comincia ogni sezione (il primo è sempre 0).
+    """
+    n = len(bar_durs)
+    if n < 2 * min_bars:
+        return [0]
+    y = np.log(60.0 * bpb / np.asarray(bar_durs, float))
+    med = ndimage.median_filter(y, size=5, mode="nearest")
+    y = med + np.clip(y - med, -0.08, 0.08)         # battute sbagliate pesano poco
+    c1 = np.concatenate([[0.0], np.cumsum(y)])
+    c2 = np.concatenate([[0.0], np.cumsum(y * y)])
+
+    def cost(i, j):                                  # errore della sezione [i, j)
+        m = j - i
+        sm = c1[j] - c1[i]
+        return (c2[j] - c2[i]) - sm * sm / m
+
+    best = np.full(n + 1, np.inf)
+    back = np.zeros(n + 1, int)
+    best[0] = 0.0
+    for j in range(min_bars, n + 1):
+        for i in range(0, j - min_bars + 1):
+            if best[i] == np.inf or (i != 0 and i < min_bars):
+                continue
+            v = best[i] + cost(i, j) + penalty
+            if v < best[j]:
+                best[j], back[j] = v, i
+    cuts, j = [], n
+    while j > 0:
+        cuts.append(back[j])
+        j = back[j]
+    starts = sorted(cuts)
+    # unisce sezioni vicine con tempi quasi uguali
+    merged = [starts[0]]
+    for a, b in zip(starts, starts[1:] + [n]):
+        if a == merged[-1]:
+            continue
+        prev_start = merged[-1]
+        prev_end = a
+        m1 = np.median(y[prev_start:prev_end])
+        m2 = np.median(y[a:b])
+        if abs(np.exp(m2 - m1) - 1.0) >= min_change:
+            merged.append(a)
+    return merged
+
+
+def out_bar_starts(plan):
+    """Inizio (s) di ogni battuta del file in uscita, dalla prima all'ultima."""
+    if plan.bar_starts_out is not None:
+        return np.asarray(plan.bar_starts_out, float)
+    first = plan.first_downbeat_out / plan.sr
+    k0 = -int(np.floor(first / plan.bar_len + 1e-9))
+    n = int(np.ceil(plan.out_len / plan.sr / plan.bar_len)) + 1
+    return first + np.arange(k0, k0 + n) * plan.bar_len
+
+
+def out_beat_times(plan):
+    """(tempi dei battiti nel file in uscita, True dove è un «1»)."""
+    bars = out_bar_starts(plan)
+    end = plan.out_len / plan.sr
+    tt, dd = [], []
+    for k in range(len(bars)):
+        L = (bars[k + 1] - bars[k]) if k + 1 < len(bars) else plan.bar_len_at(k)
+        for j in range(plan.bpb):
+            t = bars[k] + j * L / plan.bpb
+            if -1e-6 <= t < end:
+                tt.append(max(0.0, t))
+                dd.append(j == 0)
+    return np.array(tt), np.array(dd, bool)
+
+
 def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
                target="median", max_stretch=4.0, intro="auto", drift_warn=6.0,
-               steady="auto"):
+               steady="auto", sections="auto"):
     bpb = an.bpb
     beats = an.beats
     steady_fit = None
@@ -106,16 +205,40 @@ def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
     T = 60.0 * bpb / bpm_t
     warnings = []
 
+    # ---- più tempi nel brano (solo se il BPM non è forzato e il tempo non è fisso)
+    sec_list = None
+    Tk = np.full(len(bar_durs), T)                    # durata di destinazione di ogni battuta
+    if sections in ("auto", True) and not bpm and steady_fit is None:
+        starts = find_sections(bar_durs, bpb)
+        if len(starts) > 1:
+            sec_list = []
+            for a, b in zip(starts, starts[1:] + [len(bar_durs)]):
+                d = bar_durs[a:b]
+                r = 60.0 * bpb / (np.median(d) if target == "median" else np.mean(d))
+                bt = round(round(r / round_to) * round_to, 4) if round_to and round_to > 0 else r
+                Tk[a:b] = 60.0 * bpb / bt
+                sec_list.append({"bar": int(a), "bpm": float(bt), "bar_len": float(60.0 * bpb / bt)})
+            T, bpm_t = sec_list[0]["bar_len"], sec_list[0]["bpm"]
+            warnings.append("Più tempi nel brano: " + " → ".join(
+                f"{x['bpm']:g} BPM (battuta {x['bar'] + 1})" for x in sec_list) +
+                ". Ogni sezione viene messa a tempo fisso per conto suo.")
+    starts_down = np.concatenate([[0.0], np.cumsum(Tk)])  # inizio di ogni «1» in uscita
+
     # ---- ancore: (tempo sorgente s, tempo griglia s) con il primo "1" a 0
     p = an.downbeat_phase
     if mode == "beat":
         rel = np.arange(len(beats)) - p
         src = beats.astype(float)
-        tgt = rel * (T / bpb)
-        # battiti oltre l'ultimo downbeat completo restano validi
+        k = np.floor_divide(rel, bpb)
+        j = rel - k * bpb
+        kk = np.clip(k, 0, len(Tk) - 1)
+        base = np.where(k < 0, k * Tk[0], np.where(k < len(starts_down),
+                                                  starts_down[np.clip(k, 0, len(starts_down) - 1)],
+                                                  starts_down[-1] + (k - len(Tk)) * Tk[-1]))
+        tgt = base + j * Tk[kk] / bpb
     else:
         src = down.astype(float)
-        tgt = np.arange(len(down)) * T
+        tgt = starts_down.copy()
 
     # estensione prima del primo e dopo l'ultimo ancoraggio
     total = len(audio) / sr
@@ -152,10 +275,10 @@ def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
     out_len = int(round((out_end - out_start) * sr))
 
     # ---- statistiche
-    stretch = (T / bar_durs - 1.0) * 100.0
+    stretch = (Tk / bar_durs - 1.0) * 100.0
     if mode == "beat":
         bd = np.diff(beats)
-        beat_stretch = (T / bpb / bd - 1.0) * 100.0
+        beat_stretch = (np.median(Tk) / bpb / bd - 1.0) * 100.0
         max_beat = float(np.max(np.abs(beat_stretch)))
     else:
         max_beat = float(np.max(np.abs(stretch)))
@@ -177,7 +300,7 @@ def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
         drift = (end_bpm - start_bpm) / bpm_t * 100.0
     else:
         drift = 0.0
-    if abs(drift) > drift_warn:
+    if abs(drift) > drift_warn and sec_list is None:
         warnings.append(
             f"Il tempo deriva del {drift:+.1f}% dall'inizio alla fine: con un solo "
             "BPM l'inizio e la fine verranno stirati molto. Valuta di dividere il brano.")
@@ -191,7 +314,8 @@ def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
         bar_src_durations=bar_durs, bar_stretch_pct=stretch,
         max_beat_stretch_pct=max_beat, flagged_bars=flagged, drift_pct=drift,
         warnings=warnings, src_beats=np.round(beats * sr).astype(np.int64),
-        steady_tempo=steady_fit is not None)
+        steady_tempo=steady_fit is not None, sections=sec_list,
+        bar_starts_out=_section_bar_starts(sec_list, starts_down, offset, T, Tk, out_end))
 
 
 # ======================================================================= WSOLA
@@ -565,6 +689,9 @@ def with_tempo_change(plan, bpm, keep_pitch=True):
         tgt_anchor=np.round(plan.tgt_anchor * r).astype(np.int64),
         out_len=int(round(plan.out_len * r)),
         first_downbeat_out=int(round(plan.first_downbeat_out * r)),
+        sections=(None if not plan.sections else
+                  [dict(x, bpm=x["bpm"] / r, bar_len=x["bar_len"] * r) for x in plan.sections]),
+        bar_starts_out=(None if plan.bar_starts_out is None else plan.bar_starts_out * r),
         warnings=plan.warnings + [f"Cambio di tempo da {plan.bpm_target:g} a {float(bpm):g} BPM "
                                   f"({pct:+.1f}%, {how})."],
         base_plan=plan, tempo_ratio=r, keep_pitch=bool(keep_pitch))
@@ -619,3 +746,6 @@ def _render_plain(audio, sr, plan, engine="auto"):
     if resolve_engine(engine) == "wsola":
         return wsola(audio, sr, plan), "wsola"
     return splice(audio, sr, plan), "splice"
+
+
+WarpPlan.bar_len_at = _bar_len_at

@@ -15,9 +15,9 @@ import numpy as np
 from .analysis import analyze
 from .audio_io import AUDIO_EXT, OUT_FORMATS, convert_with_tags, load_audio, read_tags
 from .report import make_report, save_plot, save_report
-from .warp import build_plan, render
+from .warp import out_bar_starts, out_beat_times, render
 from . import djgrid, effects
-from .wavtags import add_click, write_wav
+from .wavtags import write_wav
 
 
 def process(path_in, path_out, args, log=print):
@@ -31,7 +31,8 @@ def process(path_in, path_out, args, log=print):
     from .session import make_plan
     plan = make_plan(audio, sr, an, SimpleNamespace(
         mode=args.mode, bpm=args.bpm, round_to=args.round, target=args.target,
-        max_stretch=args.max_stretch, intro=args.intro, keep_pitch=not args.vinyl))
+        max_stretch=args.max_stretch, intro=args.intro, keep_pitch=not args.vinyl,
+        sections=not args.one_tempo))
     log(f"  BPM mediana {plan.bpm_raw_median:.2f} (media {plan.bpm_raw_mean:.2f}) "
         f"→ {plan.bpm_target:g} BPM | {len(plan.bar_src_durations)} battute | "
         f"stretch {plan.bar_stretch_pct.min():+.2f}% … {plan.bar_stretch_pct.max():+.2f}%")
@@ -41,8 +42,8 @@ def process(path_in, path_out, args, log=print):
         out, _ = effects.apply(out, sr, SimpleNamespace(
             fx_enabled=True, fx_width=args.width / 100.0, fx_warmth=args.warmth / 100.0))
 
-    bar = plan.bar_len * sr
-    bars = np.arange(0, plan.out_len, bar).round().astype(np.int64)
+    bars = (out_bar_starts(plan) * sr).round().astype(np.int64)
+    bars = bars[(bars >= 0) & (bars < plan.out_len)]
     base = os.path.splitext(path_out)[0]
     title = os.path.splitext(os.path.basename(path_in))[0]
     grid = djgrid.grid_info(plan, sr)
@@ -54,6 +55,7 @@ def process(path_in, path_out, args, log=print):
     write_wav(wav_target, out, sr, bits=args.bits, bpm=plan.bpm_target,
               bpb=args.bpb, bar_samples=bars if args.markers else None,
               title=title, serato_first_beat=grid[1] if (args.dj and fmt == "wav") else None,
+              serato_markers=djgrid.tempo_markers(plan, sr),
               artist=tags.get("artist"), album=tags.get("album"))
     if fmt != "wav":
         try:
@@ -65,7 +67,9 @@ def process(path_in, path_out, args, log=print):
     if args.dj:
         djgrid.export_grid(plan, sr, path_out, title, len(out))
     if args.click:
-        clk = add_click(out, sr, plan.bpm_target, plan.first_downbeat_out, args.bpb)
+        from .session import click_track
+        times, down = out_beat_times(plan)
+        clk = out + click_track(len(out), sr, times, down)[:, None]
         write_wav(base + "_click.wav", clk, sr, bits=16, bpm=plan.bpm_target,
                   bpb=args.bpb)
     rep = make_report(path_in, path_out, an, plan, engine, time.time() - t0)
@@ -113,6 +117,8 @@ def build_parser():
     p.add_argument("--bits", type=int, choices=[16, 24, 32], default=24)
     p.add_argument("--format", choices=list(OUT_FORMATS), default="wav",
                    help="formato del file in uscita (default wav; aiff/flac/mp3 richiedono ffmpeg)")
+    p.add_argument("--one-tempo", action="store_true",
+                   help="un solo BPM per tutto il brano, anche se ci sono cambi di tempo voluti")
     p.add_argument("--vinyl", action="store_true",
                    help="con --bpm lontano dal tempo naturale: cambia velocità come un "
                         "giradischi (cambia anche l'intonazione) invece di mantenerla")

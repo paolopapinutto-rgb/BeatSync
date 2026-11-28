@@ -26,12 +26,36 @@ def grid_info(plan, sr):
     return bpm, first_beat, beat_no, first_down
 
 
+def tempo_markers(plan, sr):
+    """[(inizio s, bpm, numero del battito nella battuta)]: uno per sezione di tempo."""
+    from .warp import out_bar_starts
+    bpm, first_beat, beat_no, first_down = grid_info(plan, sr)
+    if not getattr(plan, "sections", None):
+        return [(first_beat, bpm, beat_no)]
+    bars = out_bar_starts(plan)
+    k0 = int(np.argmin(np.abs(bars - first_down)))
+    marks = [(first_beat, float(plan.sections[0]["bpm"]), beat_no)]
+    for sec in plan.sections[1:]:
+        k = k0 + sec["bar"]
+        if k < len(bars):
+            marks.append((float(bars[k]), float(sec["bpm"]), 1))
+    return marks
+
+
 # ------------------------------------------------------------------ Serato
-def serato_beatgrid(bpm, first_beat):
-    """Contenuto del frame GEOB "Serato BeatGrid": un solo marcatore finale
-    (posizione del primo battito, BPM), cioè tempo fisso per tutto il brano."""
-    data = b"\x01\x00" + struct.pack(">I", 1) + struct.pack(">ff", first_beat, bpm) + b"\x00"
-    return data
+def serato_beatgrid(bpm, first_beat, markers=None):
+    """Contenuto del frame GEOB "Serato BeatGrid". Con un solo tempo: un marcatore
+    finale (posizione del primo battito, BPM). Con più sezioni: un marcatore per
+    sezione con il numero di battiti fino al successivo, e l'ultimo con il BPM."""
+    marks = markers or [(first_beat, bpm, 1)]
+    body = b""
+    for i, (pos, b, _) in enumerate(marks):
+        if i + 1 < len(marks):
+            beats = int(round((marks[i + 1][0] - pos) * b / 60.0))
+            body += struct.pack(">fI", pos, beats)
+        else:
+            body += struct.pack(">ff", pos, b)
+    return b"\x01\x00" + struct.pack(">I", len(marks)) + body + b"\x00"
 
 
 def geob_frame(description, data):
@@ -56,7 +80,7 @@ def _kind(path):
 
 
 def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_beat,
-                         beat_no, first_down, bpb=4, playlist="BeatSync"):
+                         beat_no, first_down, bpb=4, playlist="BeatSync", markers=None):
     """Aggiunge (o aggiorna) il brano nel file rekordbox.xml indicato."""
     if os.path.exists(xml_path):
         try:
@@ -89,8 +113,9 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
         "Name": title, "Kind": _kind(wav_path), "TotalTime": str(int(round(duration_s))),
         "SampleRate": str(sr), "AverageBpm": f"{bpm:.2f}", "Location": loc,
     })
-    ET.SubElement(track, "TEMPO", Inizio=f"{first_beat:.3f}", Bpm=f"{bpm:.2f}",
-                  Metro=f"{bpb}/4", Battito=str(beat_no))
+    for pos, b, bn in (markers or [(first_beat, bpm, beat_no)]):
+        ET.SubElement(track, "TEMPO", Inizio=f"{pos:.3f}", Bpm=f"{b:.2f}",
+                      Metro=f"{bpb}/4", Battito=str(bn))
     ET.SubElement(track, "POSITION_MARK", Name="1", Type="0", Start=f"{first_down:.3f}", Num="-1")
     coll.set("Entries", str(len(coll.findall("TRACK"))))
 
@@ -122,4 +147,5 @@ def export_grid(plan, sr, wav_path, title, n_samples, folder=None):
     folder = folder or os.path.dirname(os.path.abspath(wav_path))
     xml_path = os.path.join(folder, "BeatSync_rekordbox.xml")
     return update_rekordbox_xml(xml_path, wav_path, title, n_samples / sr, sr, bpm,
-                                first_beat, beat_no, first_down, bpb=plan.bpb)
+                                first_beat, beat_no, first_down, bpb=plan.bpb,
+                                markers=tempo_markers(plan, sr))

@@ -14,7 +14,8 @@ from . import djgrid, effects
 from .analysis import analyze
 from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_tags
 from .report import make_report, save_plot, save_report
-from .warp import VARISPEED_MAX, build_plan, render, resolve_engine, with_tempo_change
+from .warp import (VARISPEED_MAX, build_plan, out_bar_starts, out_beat_times, render,
+                   resolve_engine, with_tempo_change)
 from .wavtags import write_wav
 
 DEFAULT_MIN_BPM = 70.0
@@ -38,6 +39,7 @@ class Settings:
     dj_grid: bool = True         # griglia per Serato (nel WAV) e Rekordbox (xml)
     keep_pitch: bool = True      # BPM forzato lontano dal naturale: intonazione invariata
     out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
+    sections: bool = True        # rileva i cambi di tempo voluti (più sezioni)
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
     fx_enabled: bool = False     # effetti Stereo + Calore
@@ -74,7 +76,8 @@ def make_plan(audio, sr, analysis, s, steady="auto"):
     si sistema al BPM naturale e poi tutto il brano cambia velocità in modo uniforme
     (meno tagli, suono più pulito)."""
     kw = dict(mode=s.mode, round_to=s.round_to, target=s.target,
-              max_stretch=s.max_stretch, intro=s.intro, steady=steady)
+              max_stretch=s.max_stretch, intro=s.intro, steady=steady,
+              sections="auto" if getattr(s, "sections", True) else False)
     nat = build_plan(audio, sr, analysis, bpm=None, **kw)
     if s.bpm and abs(nat.bpm_target / s.bpm - 1.0) > VARISPEED_MAX:
         return with_tempo_change(nat, s.bpm, getattr(s, "keep_pitch", True))
@@ -295,21 +298,27 @@ class Track:
         return an.beats, is_down, bar_no
 
     def grid_synced(self):
-        """Griglia fissa del file sincronizzato."""
+        """Griglia del file sincronizzato (fissa, o fissa per sezione con più tempi)."""
         p = self.plan
-        beat = p.bar_len / p.bpb
-        n = int(p.out_len / self.sr / beat) + 1
-        times = np.arange(n) * beat
-        k = np.arange(n)
-        first_bar = int(round(p.first_downbeat_out / self.sr / p.bar_len))
-        bar_no = k // p.bpb + 1 - first_bar
-        return times, k % p.bpb == 0, bar_no
+        times, down = out_beat_times(p)
+        first = p.first_downbeat_out / self.sr
+        n_before = int(np.sum(down & (times < first - 1e-6)))
+        bar_no = np.cumsum(down) - n_before
+        return times, down, bar_no
 
     def bar_time_original(self, bar_index):
         return float(self.analysis.downbeats[bar_index])
 
     def bar_time_synced(self, bar_index):
-        return self.plan.first_downbeat_out / self.sr + bar_index * self.plan.bar_len
+        p = self.plan
+        if p.sections:
+            b = out_bar_starts(p)
+            first = p.first_downbeat_out / self.sr
+            k0 = int(np.argmin(np.abs(b - first)))
+            k = k0 + bar_index
+            if 0 <= k < len(b):
+                return float(b[k])
+        return p.first_downbeat_out / self.sr + bar_index * p.bar_len
 
     # ------------------------------------------------------------ ascolto
     def playback_audio(self, synced, metronome):
@@ -337,7 +346,8 @@ class Track:
         y, fx_gain = effects.apply(y, self.sr, self.settings)
         path_out = path_out or self.default_output()
         s, p = self.settings, self.plan
-        bars = np.arange(0, p.out_len, p.bar_len * self.sr).round().astype(np.int64)
+        bars = (out_bar_starts(p) * self.sr).round().astype(np.int64)
+        bars = bars[(bars >= 0) & (bars < p.out_len)]
         stem = os.path.splitext(self.name)[0]
         grid = djgrid.grid_info(p, self.sr)
         tags = read_tags(self.path)
@@ -348,6 +358,7 @@ class Track:
         write_wav(wav_target, y, self.sr, bits=s.bits, bpm=p.bpm_target, bpb=s.bpb,
                   bar_samples=bars if s.markers else None, title=title,
                   serato_first_beat=grid[1] if (s.dj_grid and fmt == "wav") else None,
+                  serato_markers=djgrid.tempo_markers(p, self.sr),
                   artist=tags.get("artist"), album=tags.get("album"))
         if fmt != "wav":
             try:
@@ -404,7 +415,9 @@ class Track:
             ("Battute", f"{len(p.bar_src_durations)}"),
             ("Stretch", f"{p.bar_stretch_pct.min():+.2f}% … {p.bar_stretch_pct.max():+.2f}%"),
             ("Deriva tempo", f"{p.drift_pct:+.1f}%"),
-            ("Tempo originale", "già fisso (solo adattato al BPM)" if p.steady_tempo else "variabile"),
+            ("Tempo originale", "già fisso (solo adattato al BPM)" if p.steady_tempo else
+             ("più sezioni: " + " → ".join(f"{x['bpm']:g}" for x in p.sections))
+             if p.sections else "variabile"),
             ("Primo «1»", f"{an.downbeats[0]:.3f} s"),
             ("Affidabilità «1»", conf_txt),
             ("Battute oltre limite", f"{len(p.flagged_bars)}"),
