@@ -102,6 +102,13 @@ def build_parser():
 
 
 def main(argv=None):
+    # le console di Windows (cp1252) non hanno simboli come → e ✓: li sostituisce
+    # invece di fermarsi con un errore
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
     args = build_parser().parse_args(argv)
     files = []
     for item in args.input:
