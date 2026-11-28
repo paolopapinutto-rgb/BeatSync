@@ -33,13 +33,20 @@ def _cues(positions, labels):
     return _chunk(b"cue ", cue) + _chunk(b"LIST", adtl)
 
 
-def _id3(bpm, title=None, extra=b""):
+def _id3(bpm, title=None, extra=b"", artist=None, album=None):
     def frame(fid, text):
-        body = b"\x00" + text.encode("latin-1", "replace")
+        try:
+            body = b"\x00" + text.encode("latin-1")
+        except UnicodeEncodeError:              # lettere non latine: UTF-16 con BOM
+            body = b"\x01" + text.encode("utf-16") + b"\x00\x00"
         return fid + struct.pack(">I", len(body)) + b"\x00\x00" + body
     frames = frame(b"TBPM", f"{bpm:g}" if bpm != int(bpm) else str(int(bpm)))
     if title:
         frames += frame(b"TIT2", title)
+    if artist:
+        frames += frame(b"TPE1", artist)
+    if album:
+        frames += frame(b"TALB", album)
     frames += extra
     size = len(frames)
     ss = bytes([(size >> 21) & 0x7F, (size >> 14) & 0x7F, (size >> 7) & 0x7F, size & 0x7F])
@@ -47,7 +54,7 @@ def _id3(bpm, title=None, extra=b""):
 
 
 def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
-              title=None, serato_first_beat=None):
+              title=None, serato_first_beat=None, artist=None, album=None):
     """serato_first_beat: posizione (s) del primo battito; se data, scrive anche la
     griglia per Serato DJ (tempo fisso = bpm)."""
     audio = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
@@ -82,7 +89,7 @@ def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
         if serato_first_beat is not None:
             from .djgrid import geob_frame, serato_beatgrid
             extra = geob_frame("Serato BeatGrid", serato_beatgrid(float(bpm), float(serato_first_beat)))
-        body += _id3(round(bpm, 2), title, extra)
+        body += _id3(round(bpm, 2), title, extra, artist, album)
     body += _chunk(b"data", data)
     with open(path, "wb") as f:
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
