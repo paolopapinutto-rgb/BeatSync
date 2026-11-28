@@ -10,7 +10,7 @@ from dataclasses import dataclass, asdict
 
 import numpy as np
 
-from . import effects
+from . import djgrid, effects
 from .analysis import analyze
 from .audio_io import load_audio
 from .report import make_report, save_plot, save_report
@@ -35,6 +35,7 @@ class Settings:
     markers: bool = True
     click_copy: bool = False
     report: bool = True
+    dj_grid: bool = True         # griglia per Serato (nel WAV) e Rekordbox (xml)
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
     fx_enabled: bool = False     # effetti Stereo + Calore
@@ -182,7 +183,7 @@ class Track:
     def _key(self):
         an = self.analysis
         s = asdict(self.settings)
-        for f in ("bits", "markers", "click_copy", "report", "engine") + FX_FIELDS:  # non cambiano la griglia
+        for f in ("bits", "markers", "click_copy", "report", "engine", "dj_grid") + FX_FIELDS:  # non cambiano la griglia
             s.pop(f)
         return (tuple(sorted(s.items())), an.downbeat_phase, len(an.beats),
                 id(an))
@@ -263,8 +264,10 @@ class Track:
         s, p = self.settings, self.plan
         bars = np.arange(0, p.out_len, p.bar_len * self.sr).round().astype(np.int64)
         stem = os.path.splitext(self.name)[0]
+        grid = djgrid.grid_info(p, self.sr)
         write_wav(path_out, y, self.sr, bits=s.bits, bpm=p.bpm_target, bpb=s.bpb,
-                  bar_samples=bars if s.markers else None, title=stem)
+                  bar_samples=bars if s.markers else None, title=stem,
+                  serato_first_beat=grid[1] if s.dj_grid else None)
         base = os.path.splitext(path_out)[0]
         extra = []
         if s.click_copy:
@@ -273,6 +276,11 @@ class Track:
             write_wav(base + "_click.wav", clk, self.sr, bits=16, bpm=p.bpm_target,
                       bpb=s.bpb)
             extra.append(base + "_click.wav")
+        if s.dj_grid:
+            try:
+                extra.append(djgrid.export_grid(p, self.sr, path_out, stem, len(y)))
+            except OSError as e:
+                extra.append(f"(rekordbox.xml non scritto: {e})")
         rep = make_report(self.path, path_out, self.analysis, p,
                           self.preview_engine, time.time() - t0)
         rep["downbeat_corretto_a_mano"] = self.manual_downbeat

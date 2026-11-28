@@ -16,7 +16,7 @@ from .analysis import analyze
 from .audio_io import AUDIO_EXT, load_audio
 from .report import make_report, save_plot, save_report
 from .warp import build_plan, render
-from . import effects
+from . import djgrid, effects
 from .wavtags import add_click, write_wav
 
 
@@ -43,9 +43,12 @@ def process(path_in, path_out, args, log=print):
     bars = np.arange(0, plan.out_len, bar).round().astype(np.int64)
     base = os.path.splitext(path_out)[0]
     title = os.path.splitext(os.path.basename(path_in))[0]
+    grid = djgrid.grid_info(plan, sr)
     write_wav(path_out, out, sr, bits=args.bits, bpm=plan.bpm_target,
               bpb=args.bpb, bar_samples=bars if args.markers else None,
-              title=title)
+              title=title, serato_first_beat=grid[1] if args.dj else None)
+    if args.dj:
+        djgrid.export_grid(plan, sr, path_out, title, len(out))
     if args.click:
         clk = add_click(out, sr, plan.bpm_target, plan.first_downbeat_out, args.bpb)
         write_wav(base + "_click.wav", clk, sr, bits=16, bpm=plan.bpm_target,
@@ -93,6 +96,8 @@ def build_parser():
     p.add_argument("--width", type=float, default=130, help="ampiezza stereo %% (100-160)")
     p.add_argument("--warmth", type=float, default=40, help="calore %% (0-100)")
     p.add_argument("--bits", type=int, choices=[16, 24, 32], default=24)
+    p.add_argument("--no-dj", dest="dj", action="store_false",
+                   help="non scrivere la griglia per Serato e BeatSync_rekordbox.xml")
     p.add_argument("--no-markers", dest="markers", action="store_false",
                    help="non scrivere i marker delle battute nel WAV")
     p.add_argument("--click", action="store_true",

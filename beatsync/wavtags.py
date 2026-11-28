@@ -3,6 +3,7 @@
 - chunk 'acid' : BPM, metrica e numero di battiti (Ableton, FL Studio, Acid, Cubase...)
 - chunk 'cue ' + 'LIST/adtl' : un marker per battuta (Reaper, Audition, Wavelab...)
 - chunk 'id3 ' : tag TBPM (Rekordbox, Serato, Traktor, VirtualDJ leggono il BPM)
+  e, se richiesto, la griglia "Serato BeatGrid"
 """
 import struct
 
@@ -32,20 +33,23 @@ def _cues(positions, labels):
     return _chunk(b"cue ", cue) + _chunk(b"LIST", adtl)
 
 
-def _id3(bpm, title=None):
+def _id3(bpm, title=None, extra=b""):
     def frame(fid, text):
         body = b"\x00" + text.encode("latin-1", "replace")
         return fid + struct.pack(">I", len(body)) + b"\x00\x00" + body
     frames = frame(b"TBPM", f"{bpm:g}" if bpm != int(bpm) else str(int(bpm)))
     if title:
         frames += frame(b"TIT2", title)
+    frames += extra
     size = len(frames)
     ss = bytes([(size >> 21) & 0x7F, (size >> 14) & 0x7F, (size >> 7) & 0x7F, size & 0x7F])
     return _chunk(b"id3 ", b"ID3\x03\x00\x00" + ss + frames)
 
 
 def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
-              title=None):
+              title=None, serato_first_beat=None):
+    """serato_first_beat: posizione (s) del primo battito; se data, scrive anche la
+    griglia per Serato DJ (tempo fisso = bpm)."""
     audio = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
     if audio.ndim == 1:
         audio = audio[:, None]
@@ -74,7 +78,11 @@ def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
         labels = [f"Bar {i + 1}" for i in range(len(bar_samples))]
         body += _cues(bar_samples, labels)
     if bpm:
-        body += _id3(round(bpm, 2), title)
+        extra = b""
+        if serato_first_beat is not None:
+            from .djgrid import geob_frame, serato_beatgrid
+            extra = geob_frame("Serato BeatGrid", serato_beatgrid(float(bpm), float(serato_first_beat)))
+        body += _id3(round(bpm, 2), title, extra)
     body += _chunk(b"data", data)
     with open(path, "wb") as f:
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
