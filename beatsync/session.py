@@ -69,12 +69,12 @@ def click_track(n, sr, times, accents, gain=0.45):
     return out
 
 
-def make_plan(audio, sr, analysis, s):
+def make_plan(audio, sr, analysis, s, steady="auto"):
     """Griglia del brano. Se il BPM forzato è lontano da quello naturale, la griglia
     si sistema al BPM naturale e poi tutto il brano cambia velocità in modo uniforme
     (meno tagli, suono più pulito)."""
     kw = dict(mode=s.mode, round_to=s.round_to, target=s.target,
-              max_stretch=s.max_stretch, intro=s.intro)
+              max_stretch=s.max_stretch, intro=s.intro, steady=steady)
     nat = build_plan(audio, sr, analysis, bpm=None, **kw)
     if s.bpm and abs(nat.bpm_target / s.bpm - 1.0) > VARISPEED_MAX:
         return with_tempo_change(nat, s.bpm, getattr(s, "keep_pitch", True))
@@ -98,6 +98,9 @@ class Track:
         self.error = None
         self.exported_to = None
         self.manual_downbeat = False
+        self.edit_version = 0          # cresce a ogni correzione manuale dei battiti
+        self._beats_auto = None        # battiti dell'analisi, per annullare le correzioni
+        self._single_edit = False      # almeno un battito spostato da solo
 
     # ------------------------------------------------------------ stato
     @property
@@ -134,6 +137,9 @@ class Track:
         self.analysis = analyze(self.audio, self.sr, bpb=s.bpb,
                                 min_bpm=s.min_bpm, max_bpm=s.max_bpm)
         self.manual_downbeat = False
+        self._beats_auto = None
+        self._single_edit = False
+        self.edit_version += 1
         self.error = None
         self.replan()
 
@@ -142,7 +148,9 @@ class Track:
         if not self.analyzed:
             return
         s = self.settings
-        self.plan = make_plan(self.audio, self.sr, self.analysis, s)
+        # battiti spostati uno a uno: si rispettano, senza rimetterli su una retta
+        steady = False if self._single_edit else "auto"
+        self.plan = make_plan(self.audio, self.sr, self.analysis, s, steady=steady)
         self.exported_to = None
 
     def only_fx_changed(self, new):
@@ -167,6 +175,58 @@ class Track:
         i = int(np.argmin(np.abs(an.beats - t)))
         an.downbeat_phase = i % an.bpb
         self.manual_downbeat = True
+        self.replan()
+
+    # ------------------------------------------------------------ battiti a mano
+    @property
+    def beats_edited(self):
+        return self._beats_auto is not None
+
+    def _start_edit(self):
+        an = self.analysis
+        if self._beats_auto is None:
+            self._beats_auto = (an.beats.copy(), an.beats_refined.copy())
+        an.beats = an.beats.copy()
+        an.beats_refined = an.beats_refined.copy()
+
+    def move_beat(self, i, t_new):
+        """Sposta il battito i al tempo t_new (s, brano originale). Il battito diventa
+        affidabile: la griglia e lo stretch lo seguono."""
+        if not self.analyzed or not (0 <= i < len(self.analysis.beats)):
+            return
+        self._start_edit()
+        b = self.analysis.beats
+        lo = b[i - 1] + 0.05 if i > 0 else 0.0
+        hi = b[i + 1] - 0.05 if i + 1 < len(b) else self.duration
+        b[i] = float(np.clip(t_new, lo, max(lo, hi)))
+        self.analysis.beats_refined[i] = True
+        self._single_edit = True
+        self.edit_version += 1
+        self.replan()
+
+    def shift_beats_from(self, i, delta):
+        """Sposta di delta secondi il battito i e tutti quelli dopo."""
+        if not self.analyzed or not (0 <= i < len(self.analysis.beats)):
+            return
+        self._start_edit()
+        b = self.analysis.beats
+        lo = (b[i - 1] + 0.05 - b[i]) if i > 0 else -b[i]
+        delta = max(float(delta), lo)
+        b[i:] += delta
+        keep = b < self.duration - 0.01
+        if not keep.all():
+            self.analysis.beats = b[keep]
+            self.analysis.beats_refined = self.analysis.beats_refined[keep]
+        self.edit_version += 1
+        self.replan()
+
+    def reset_beats(self):
+        if self._beats_auto is None:
+            return
+        self.analysis.beats, self.analysis.beats_refined = self._beats_auto
+        self._beats_auto = None
+        self._single_edit = False
+        self.edit_version += 1
         self.replan()
 
     def shift_downbeat(self, n):
@@ -200,7 +260,7 @@ class Track:
                   "out_format") + FX_FIELDS:  # non cambiano la griglia
             s.pop(f)
         return (tuple(sorted(s.items())), an.downbeat_phase, len(an.beats),
-                id(an))
+                id(an), self.edit_version)
 
     def preview_fresh(self, fast=True):
         """fast=True: va bene qualsiasi motore (anteprima). False: serve il motore scelto."""

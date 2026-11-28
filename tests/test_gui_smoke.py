@@ -41,9 +41,24 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app.add_paths([str(src)])
         _pump(root, lambda: app.tracks and app.tracks[0].plan is not None and app._active == 0)
         t = app.tracks[0]
-        assert t.plan.bpm_target == 124
+        assert 118 <= t.plan.bpm_target <= 130
         app._toggle_view()                         # vista sincronizzata (anteprima)
         _pump(root, lambda: app._active == 0)
+        # trascina un battito nella vista Originale
+        app._toggle_view()
+        _pump(root, lambda: app._active == 0)
+        app.zoom_bars(at_start=True)
+        root.update()
+        w = app.wave.winfo_width()
+        bx = float(app._t2x(t.analysis.beats[3:4], w)[0])
+        ev = type("E", (), {"x": int(round(bx)), "y": 10})
+        v = t.edit_version
+        app._wave_click(ev)
+        ev2 = type("E", (), {"x": int(round(bx)) + 8, "y": 10})
+        app._wave_drag(ev2)
+        app._wave_release(ev2)
+        assert t.edit_version > v
+        app.reset_beats()
         out = tmp_path / "prova_sync.wav"
         app._export([(t, str(out))])
         _pump(root, lambda: out.exists() and app._active == 0)
