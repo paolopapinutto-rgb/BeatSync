@@ -88,6 +88,7 @@ class App:
         self._pending_keys = set()
         self._active = 0
         self._batch = None              # (fatti, totale) per la barra di avanzamento
+        self._drag = None               # battito che si sta trascinando
         self._an_done = self._an_total = 0
         self._loading_vars = False
         self._settings_after = None
@@ -355,6 +356,13 @@ class App:
         ttk.Button(r1, text="◀", width=3, command=lambda: self.shift_one(-1)).pack(side="right", padx=(0, 4))
         ttk.Label(c, text="oppure tasto destro sulla forma d'onda (vista Originale)",
                   style="Dim.TLabel").pack(anchor="w", pady=(2, 6))
+        rb2 = ttk.Frame(c)
+        rb2.pack(fill="x")
+        ttk.Label(rb2, text="Battiti spostati a mano").pack(side="left")
+        ttk.Button(rb2, text="Annulla", command=self.reset_beats).pack(side="right")
+        ttk.Label(c, text="Trascina una linea della griglia per spostare un battito;\n"
+                          "con Maiusc sposti anche tutti quelli dopo.",
+                  style="Dim.TLabel", justify="left").pack(anchor="w", pady=(2, 6))
         r2 = ttk.Frame(c)
         r2.pack(fill="x")
         ttk.Label(r2, text="BPM letto").pack(side="left")
@@ -442,6 +450,10 @@ class App:
         self.ov.bind("<Configure>", lambda e: self.schedule_redraw())
         self.sc.bind("<Configure>", lambda e: self.schedule_redraw())
         w.bind("<Button-1>", self._wave_click)
+        w.bind("<Shift-Button-1>", lambda e: self._wave_click(e, shift=True))
+        w.bind("<B1-Motion>", self._wave_drag)
+        w.bind("<ButtonRelease-1>", self._wave_release)
+        w.bind("<Motion>", self._wave_hover)
         w.bind("<Button-3>", self._wave_right)
         w.bind("<Button-2>", self._wave_right)          # Mac: tasto destro
         w.bind("<MouseWheel>", self._wheel)
@@ -820,6 +832,13 @@ class App:
             self._log(f"«1» spostato di {n:+d} battito")
             self.after_plan_change()
 
+    def reset_beats(self):
+        t = self.cur
+        if t and t.analyzed and t.beats_edited:
+            t.reset_beats()
+            self._log("Spostamenti dei battiti annullati")
+            self.after_plan_change()
+
     def scale_tempo(self, f):
         t = self.cur
         if not (t and t.analyzed):
@@ -976,9 +995,52 @@ class App:
         else:
             self.scroll(-0.12 if d > 0 else 0.12)
 
-    def _wave_click(self, e):
+    def _beat_near(self, x, px=6):
+        """Indice del battito (vista Originale) entro px pixel da x, oppure None."""
+        t = self.cur
+        if not (t and t.analyzed) or self.v_synced.get():
+            return None
+        w = max(1, self.wave.winfo_width())
+        xs = self._t2x(t.analysis.beats, w)
+        i = int(np.argmin(np.abs(xs - x)))
+        return i if abs(xs[i] - x) <= px else None
+
+    def _wave_hover(self, e):
+        self.wave.config(cursor="sb_h_double_arrow" if self._beat_near(e.x) is not None else "")
+
+    def _wave_drag(self, e):
+        if not self._drag:
+            return
+        h = max(1, self.wave.winfo_height())
+        self.wave.delete("dragline")
+        self.wave.create_line(e.x, 0, e.x, h, fill="#ff8c1a", width=2, dash=(4, 2), tags="dragline")
+        self._drag["x"] = e.x
+
+    def _wave_release(self, e):
+        d, self._drag = self._drag, None
+        self.wave.delete("dragline")
+        if not d or abs(d.get("x", d["x0"]) - d["x0"]) < 2:
+            return
+        t = self.cur
+        new_t = self._x2t(d["x"])
+        old_t = float(t.analysis.beats[d["i"]])
+        if d["shift"]:
+            t.shift_beats_from(d["i"], new_t - old_t)
+            self._log(f"Battiti dal n. {d['i'] + 1} in poi spostati di {1000 * (new_t - old_t):+.0f} ms")
+        else:
+            t.move_beat(d["i"], new_t)
+            self._log(f"Battito a {fmt_time(old_t)} spostato di {1000 * (new_t - old_t):+.0f} ms")
+        self.after_plan_change()
+
+    def _wave_click(self, e, shift=False):
         t = self.cur
         if not (t and t.loaded):
+            return
+        i = self._beat_near(e.x)
+        if i is not None:
+            # trascinando una linea della griglia si sposta quel battito
+            # (con Maiusc: quel battito e tutti quelli dopo)
+            self._drag = {"i": i, "x0": e.x, "x": e.x, "shift": shift}
             return
         self.cursor = max(0.0, self._x2t(e.x))
         if self.player.playing:
