@@ -7,7 +7,7 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 - **BeatSync_Mac_Intel.zip** – Mac con processore Intel (anche Hackintosh)
 - **BeatSync_Mac_AppleSilicon.zip** – Mac con chip M1, M2, M3, M4…
 
-Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto.
+Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
 ### Novità della 0.6
 - Griglia pronta per i software DJ: Serato la legge dal WAV, Rekordbox dal file BeatSync_rekordbox.xml (con memory cue sul primo «1»).
