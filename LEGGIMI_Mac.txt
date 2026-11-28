@@ -1,0 +1,36 @@
+BeatSync 0.5 - per Mac
+======================
+
+Scegli il pacchetto giusto per il tuo Mac:
+- BeatSync_Mac_AppleSilicon.zip  per i Mac con chip M1, M2, M3, M4...
+- BeatSync_Mac_Intel.zip         per i Mac con processore Intel (e gli Hackintosh)
+
+COME SI USA
+-----------
+1. Trascina BeatSync.app nella cartella Applicazioni. Non serve installare
+   altro: Python e ffmpeg sono gia' dentro l'app.
+2. La prima volta fai tasto destro (o Ctrl+clic) su BeatSync.app e scegli
+   "Apri", poi conferma con "Apri".
+3. Apri uno o piu' brani (WAV, AIFF, MP3, FLAC, M4A), controlla la griglia e
+   premi Esporta. La guida completa e' in BeatSync_Guida.pdf.
+
+SE MACOS DICE CHE L'APP E' DANNEGGIATA O NON PUO' ESSERE APERTA
+---------------------------------------------------------------
+L'app non e' firmata da uno sviluppatore Apple registrato. Puoi:
+- aprire Impostazioni di Sistema > Privacy e sicurezza e premere
+  "Apri comunque" accanto al messaggio su BeatSync; oppure
+- aprire il Terminale e scrivere:
+      xattr -dr com.apple.quarantine /Applications/BeatSync.app
+
+QUALITA' MIGLIORE (FACOLTATIVO)
+-------------------------------
+Se installi Rubber Band (con Homebrew: brew install rubberband), BeatSync lo
+usa quando scegli il motore Rubber Band.
+
+LICENZE
+-------
+BeatSync.app contiene ffmpeg (https://ffmpeg.org), distribuito con licenza
+GNU GPL versione 3: il codice sorgente di ffmpeg e' disponibile su
+https://ffmpeg.org/download.html. Contiene inoltre Python (licenza PSF),
+NumPy e SciPy (licenza BSD), Matplotlib (licenza Matplotlib/PSF) e Tcl/Tk
+(licenza BSD).

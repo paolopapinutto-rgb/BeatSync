@@ -1,0 +1,348 @@
+"""Analisi ritmica: onset, tempo, battiti, downbeat.
+
+Solo numpy/scipy, nessuna dipendenza pesante.
+"""
+from dataclasses import dataclass, field
+from math import gcd
+
+import numpy as np
+from scipy import ndimage, signal
+
+ANALYSIS_SR = 22050
+N_FFT = 1024
+HOP = 256
+FPS = ANALYSIS_SR / HOP  # ~86 frame al secondo
+
+
+@dataclass
+class Analysis:
+    sr: int
+    bpb: int
+    tempo_estimate: float          # BPM stimato dall'autocorrelazione
+    beats: np.ndarray              # tempi dei battiti (s), raffinati
+    beats_refined: np.ndarray      # True dove il battito ha un attacco preciso
+    downbeat_phase: int            # indice del primo battito che è un "1"
+    downbeat_confidence: float
+    phase_scores: list = field(default_factory=list)
+
+    @property
+    def downbeats(self):
+        return self.beats[self.downbeat_phase::self.bpb]
+
+
+# ----------------------------------------------------------------- utilità
+def to_mono(x):
+    return x.mean(axis=1) if x.ndim == 2 else x
+
+
+def resample(x, sr, target):
+    if sr == target:
+        return x.astype(np.float32)
+    g = gcd(sr, target)
+    return signal.resample_poly(x, target // g, sr // g).astype(np.float32)
+
+
+def _frames(x, n_fft, hop):
+    pad = n_fft // 2
+    x = np.ascontiguousarray(np.pad(x, (pad, pad)))
+    n = 1 + (len(x) - n_fft) // hop
+    return np.lib.stride_tricks.as_strided(
+        x, (n, n_fft), (x.strides[0] * hop, x.strides[0]), writeable=False)
+
+
+def spectrogram(x):
+    win = signal.windows.hann(N_FFT, sym=False).astype(np.float32)
+    fr = _frames(x, N_FFT, HOP)
+    out = np.empty((fr.shape[0], N_FFT // 2 + 1), np.float32)
+    for i in range(0, len(fr), 4096):
+        out[i:i + 4096] = np.abs(np.fft.rfft(fr[i:i + 4096] * win, axis=1))
+    return out
+
+
+def _normalize(env):
+    trend = ndimage.uniform_filter1d(env, size=max(3, int(round(0.5 * FPS))))
+    env = np.maximum(env - trend, 0.0)
+    return env / (env.std() + 1e-9)
+
+
+# ----------------------------------------------------------------- onset
+def onset_envelopes(mono22):
+    """Flusso spettrale complessivo, banda kick (<150 Hz) e spettro log."""
+    S = spectrogram(mono22)
+    L = np.log1p(100.0 * S)
+    d = np.maximum(np.diff(L, axis=0, prepend=L[:1]), 0.0)
+    freqs = np.fft.rfftfreq(N_FFT, 1.0 / ANALYSIS_SR)
+    full = _normalize(d.sum(axis=1))
+    kick = _normalize(d[:, freqs < 150].sum(axis=1))
+    return full, kick, L
+
+
+# ----------------------------------------------------------------- tempo
+def estimate_tempo(env, min_bpm=70.0, max_bpm=180.0, prior_bpm=120.0):
+    e = env - env.mean()
+    ac = signal.fftconvolve(e, e[::-1], mode="full")[len(e) - 1:]
+    ac = ac / (ac[0] + 1e-12)
+    lags = np.arange(len(ac), dtype=float)
+
+    def at(l):
+        return np.interp(l, lags, ac, right=0.0)
+
+    lo = int(np.floor(60.0 * FPS / max_bpm))
+    hi = int(np.ceil(60.0 * FPS / min_bpm))
+    cand = np.arange(max(lo, 2), hi + 1, dtype=float)
+    score = at(cand) + 0.5 * at(2 * cand) + 0.25 * at(4 * cand)
+    bpm = 60.0 * FPS / cand
+    prior = np.exp(-0.5 * (np.log2(bpm / prior_bpm) / 1.0) ** 2)
+    best = int(cand[np.argmax(np.maximum(score, 0) * prior)])
+    # interpolazione parabolica per un periodo frazionario
+    if 1 <= best < len(ac) - 1:
+        a, b, c = ac[best - 1], ac[best], ac[best + 1]
+        den = a - 2 * b + c
+        off = 0.5 * (a - c) / den if abs(den) > 1e-12 else 0.0
+        period = best + float(np.clip(off, -0.5, 0.5))
+    else:
+        period = float(best)
+    return 60.0 * FPS / period, period
+
+
+# ----------------------------------------------------------------- beat tracking
+def track_beats(env, period, tightness=100.0):
+    """Programmazione dinamica alla Ellis (2007)."""
+    n = len(env)
+    w = np.arange(-int(period), int(period) + 1)
+    local = np.convolve(env, np.exp(-0.5 * (w * 32.0 / period) ** 2), "same")
+    offs = np.arange(-int(round(2 * period)), -int(round(period / 2)) + 1)
+    txcost = -tightness * np.log(-offs / period) ** 2
+    cum = np.zeros(n)
+    back = -np.ones(n, dtype=int)
+    for t in range(n):
+        idx = t + offs
+        ok = idx >= 0
+        if not ok.any():
+            cum[t] = local[t]
+            continue
+        cand = cum[idx[ok]] + txcost[ok]
+        j = int(np.argmax(cand))
+        if cand[j] > 0:
+            back[t] = idx[ok][j]
+            cum[t] = local[t] + cand[j]
+        else:
+            cum[t] = local[t]
+    tail = max(1, int(round(period)))
+    b = n - tail + int(np.argmax(cum[n - tail:]))
+    beats = [b]
+    while back[b] >= 0:
+        b = back[b]
+        beats.append(b)
+    beats = np.array(beats[::-1])
+    # scarta i battiti iniziali nel silenzio
+    strength = local[beats]
+    thr = 0.1 * np.median(strength)
+    first = int(np.argmax(strength > thr))
+    return beats[first:]
+
+
+def refine_beats(mono, sr, beat_times, search=0.035, min_rise_db=6.0):
+    """Sposta ogni battito sull'attacco reale più vicino (risoluzione ~1 ms)."""
+    hop = max(1, int(round(sr * 0.001)))
+    win = max(hop, int(round(sr * 0.004)))
+    k = 3                                                 # salita su 3 ms
+
+    def rise_of(y, w):
+        e = ndimage.uniform_filter1d(y * y, size=w)[::hop]
+        le = 10.0 * np.log10(e + 1e-12)
+        r = np.full_like(le, -np.inf)
+        r[:-k] = le[k:] - le[:-k]
+        return r
+
+    mono = mono.astype(np.float64)
+    hi = rise_of(np.diff(mono, prepend=0.0), win)          # attacchi brillanti (rullante, click)
+    b, a = signal.butter(2, 200.0 / (sr / 2), "low")
+    lo = rise_of(signal.lfilter(b, a, mono), 2 * win)      # cassa
+    # la somma favorisce i colpi pieni (cassa/rullante) rispetto al solo hi-hat
+    rise = 0.5 * (np.maximum(hi, -60) + np.maximum(lo, -60))
+    step = hop / sr
+    out = beat_times.copy()
+    refined = np.zeros(len(beat_times), dtype=bool)
+    sw = int(round(search / step))
+    for i, t in enumerate(beat_times):
+        c = int(round(t / step))
+        a, b = max(0, c - sw), min(len(rise), c + sw + 1)
+        if b - a < 3:
+            continue
+        seg = rise[a:b]
+        dt = (np.arange(a, b) - c) * step
+        weighted = seg - 6.0 * (dt / search) ** 2          # preferisce il più vicino
+        j = int(np.argmax(weighted))
+        if seg[j] >= min_rise_db:
+            out[i] = (a + j + k / 2.0) * step
+            refined[i] = True
+    if refined.sum() >= 2 and not refined.all():
+        idx = np.arange(len(out))
+        ri = idx[refined]
+        inside = (~refined) & (idx > ri[0]) & (idx < ri[-1])
+        # i battiti senza attacco chiaro vengono interpolati dai vicini
+        out[inside] = np.interp(idx[inside], ri, out[refined])
+        # ai bordi (intro/finale nel silenzio) si mantiene il passo stimato
+        before = idx < ri[0]
+        after = idx > ri[-1]
+        out[before] = beat_times[before] + (out[ri[0]] - beat_times[ri[0]])
+        out[after] = beat_times[after] + (out[ri[-1]] - beat_times[ri[-1]])
+    # sicurezza: tempi strettamente crescenti
+    if len(out) > 2:
+        med = np.median(np.diff(beat_times))
+        bad = np.diff(out) < 0.5 * med
+        if bad.any():
+            for j in np.where(bad)[0] + 1:
+                out[j] = beat_times[j]
+                refined[j] = False
+            out = np.maximum.accumulate(out)
+    return out, refined
+
+
+# ----------------------------------------------------------------- salti di fase
+def fix_phase_jumps(beats, env, tol=0.12, min_run=4, min_shift=0.06):
+    """Corregge i punti in cui il tracciamento "salta" su un'altra fase.
+
+    Con ritmi sincopati (cassa in 3+3+2, levare forti) il tracciamento può
+    agganciarsi per qualche battuta al contrattempo: nei punti di passaggio
+    compaiono intervalli del ±25-50% che non esistono nel brano, e lo stretch
+    li "correggerebbe" tagliando e ripetendo l'audio. Qui il brano viene diviso
+    in tratti regolari; i tratti fuori fase vengono riportati tutti sulla stessa
+    fase (quella con gli attacchi più forti) e i buchi tra un tratto e l'altro
+    vengono riempiti con battiti equidistanti.
+
+    beats: tempi (s) grezzi; env: inviluppo degli attacchi a FPS frame/s.
+    """
+    b = np.asarray(beats, dtype=float)
+    n = len(b)
+    if n < 4 * min_run:
+        return b
+    d = np.diff(b)
+    P = ndimage.median_filter(d, size=min(17, len(d) | 1), mode="nearest")
+    ok = np.abs(d / P - 1.0) <= tol
+    runs, s = [], 0
+    for i in range(n - 1):
+        if not ok[i]:
+            runs.append((s, i))
+            s = i + 1
+    runs.append((s, n - 1))
+    runs = [r for r in runs if r[1] - r[0] + 1 >= min_run]
+    if len(runs) < 2 and (not runs or (runs[0] == (0, n - 1))):
+        return b
+
+    def per(r):
+        return float(np.median(np.diff(b[r[0]:r[1] + 1])))
+
+    # fase di ogni tratto rispetto al primo, in frazioni di battito
+    off = [0.0]
+    for ra, rb in zip(runs, runs[1:]):
+        pm = 0.5 * (per(ra) + per(rb))
+        k = (b[rb[0]] - b[ra[1]]) / pm
+        off.append(off[-1] + (k - np.round(k)))
+    off = np.array(off)
+
+    def wrap(v):
+        return (v + 0.5) % 1.0 - 0.5
+
+    def strength(times):
+        f = np.round(np.asarray(times) * FPS).astype(int)
+        f = f[(f >= 2) & (f < len(env) - 3)]
+        if not len(f):
+            return 0.0
+        return float(np.mean([env[x - 2:x + 3].max() for x in f]))
+
+    def build(phi):
+        shifted = []
+        for r, o in zip(runs, off):
+            sh = wrap(phi - o)
+            if abs(sh) < min_shift:
+                sh = 0.0
+            shifted.append(b[r[0]:r[1] + 1] + sh * per(r))
+        out = [shifted[0]]
+        for i in range(1, len(shifted)):
+            a, c = shifted[i - 1], shifted[i]
+            pm = 0.5 * (per(runs[i - 1]) + per(runs[i]))
+            k = int(round((c[0] - a[-1]) / pm))
+            if k > 1:                           # battiti equidistanti nel buco
+                out.append(np.linspace(a[-1], c[0], k + 1)[1:-1])
+            elif k < 1:                         # tratti sovrapposti: si toglie il primo battito
+                c = c[1:]
+            out.append(c)
+        res = np.concatenate(out)
+        # prima del primo e dopo l'ultimo tratto: si prosegue con lo stesso passo
+        p0, p1 = per(runs[0]), per(runs[-1])
+        head = res[0] - p0 * np.arange(1, int((res[0] - b[0]) / p0 + 0.5) + 1)[::-1]
+        tail = res[-1] + p1 * np.arange(1, int((b[-1] - res[-1]) / p1 + 0.5) + 1)
+        res = np.concatenate([head, res, tail])
+        res = res[res >= 0]
+        return np.maximum.accumulate(res)
+
+    cands = sorted({round(float(o % 1.0), 3) for o in off})
+    best = max(cands, key=lambda phi: strength(build(phi)))
+    return build(best)
+
+
+# ----------------------------------------------------------------- downbeat
+def choose_downbeat(beat_frames, kick, logspec, bpb, first_bias=0.3):
+    n = len(beat_frames)
+    if n < 2 * bpb:
+        return 0, 0.0, [0.0] * bpb
+
+    def peak(env, f):
+        return env[max(0, f - 2):f + 3].max()
+
+    kick_v = np.array([peak(kick, f) for f in beat_frames])
+    # cambio armonico/timbrico: spettro medio prima e dopo ogni battito
+    change = np.zeros(n)
+    for j in range(1, n - 1):
+        a = logspec[beat_frames[j - 1]:beat_frames[j]].mean(axis=0)
+        b = logspec[beat_frames[j]:beat_frames[j + 1]].mean(axis=0)
+        na, nb = np.linalg.norm(a), np.linalg.norm(b)
+        change[j] = 1.0 - (a @ b) / (na * nb + 1e-12)
+
+    def phase_means(v):
+        m = np.array([v[p::bpb].mean() for p in range(bpb)])
+        return (m - m.mean()) / (m.std() + 1e-9)
+
+    scores = phase_means(kick_v) + phase_means(change)
+    scores[0] += first_bias
+    order = np.argsort(scores)[::-1]
+    conf = float(scores[order[0]] - scores[order[1]])
+    return int(order[0]), conf, [float(s) for s in scores]
+
+
+# ----------------------------------------------------------------- pipeline
+def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
+            downbeat_phase=None, first_downbeat=None):
+    mono = to_mono(audio)
+    mono22 = resample(mono, sr, ANALYSIS_SR)
+    full, kick, logspec = onset_envelopes(mono22)
+    bpm, period = estimate_tempo(full, min_bpm, max_bpm)
+    frames = track_beats(full, period)
+    # tempo doppio? (es. hi-hat in ottavi a 92 BPM letti come 184):
+    # se un battito sì e uno no è molto più debole, si dimezza
+    if len(frames) > 16 and bpm / 2 >= min_bpm:
+        def strength(env, fr):
+            return np.array([env[max(0, f - 2):f + 3].max() for f in fr])
+        s = strength(full, frames)
+        even, odd = s[0::2].mean(), s[1::2].mean()
+        if max(even, odd) > 1.5 * min(even, odd):
+            frames = frames[0::2] if even >= odd else frames[1::2]
+            bpm, period = bpm / 2, period * 2
+    coarse = fix_phase_jumps(frames * HOP / ANALYSIS_SR, full)
+    frames = np.round(coarse * ANALYSIS_SR / HOP).astype(int)
+    beats, refined = refine_beats(mono, sr, coarse)
+    keep = beats < len(mono) / sr - 0.01
+    beats, refined, frames = beats[keep], refined[keep], frames[keep]
+
+    if first_downbeat is not None:
+        phase = int(np.argmin(np.abs(beats - first_downbeat))) % bpb
+        conf, scores = float("nan"), []
+    elif downbeat_phase is not None:
+        phase, conf, scores = int(downbeat_phase) % bpb, float("nan"), []
+    else:
+        phase, conf, scores = choose_downbeat(frames, kick, logspec, bpb)
+    return Analysis(sr=sr, bpb=bpb, tempo_estimate=bpm, beats=beats,
+                    beats_refined=refined, downbeat_phase=phase,
+                    downbeat_confidence=conf, phase_scores=scores)
