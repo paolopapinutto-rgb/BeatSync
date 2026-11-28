@@ -293,6 +293,7 @@ class App:
         self.v_markers = tk.BooleanVar(value=True)
         self.v_clickcopy = tk.BooleanVar(value=False)
         self.v_report = tk.BooleanVar(value=True)
+        self.v_djgrid = tk.BooleanVar(value=True)
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
 
@@ -395,6 +396,8 @@ class App:
             row=4, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Report e grafico", variable=self.v_report).grid(
             row=5, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
+            row=6, column=0, columnspan=2, sticky="w")
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
@@ -413,7 +416,7 @@ class App:
 
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
-                  self.v_markers, self.v_clickcopy, self.v_report,
+                  self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
                   self.v_fx, self.v_width, self.v_warm):
             v.trace_add("write", lambda *a: self._on_var_change())
 
@@ -654,6 +657,7 @@ class App:
             self.v_markers.set(s.markers)
             self.v_clickcopy.set(s.click_copy)
             self.v_report.set(s.report)
+            self.v_djgrid.set(getattr(s, "dj_grid", True))
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
             self.v_warm.set(round(s.fx_warmth * 100))
@@ -691,6 +695,7 @@ class App:
         s.markers = bool(self.v_markers.get())
         s.click_copy = bool(self.v_clickcopy.get())
         s.report = bool(self.v_report.get())
+        s.dj_grid = bool(self.v_djgrid.get())
         s.fx_enabled = bool(self.v_fx.get())
         try:
             s.fx_width = round(min(160.0, max(100.0, float(self.v_width.get())))) / 100.0
@@ -1055,6 +1060,11 @@ class App:
                     path, extra = t.export(out)
                     done_list.append(path)
                     self._post("log", f"✓ {t.name} → {path}  [motore: {t.preview_engine}]")
+                    for x in extra:
+                        if x.endswith("_rekordbox.xml"):
+                            self._post("log", f"   griglia DJ: Serato nel WAV, Rekordbox in {x}")
+                        elif x.startswith("("):
+                            self._post("log", f"   {x}")
                 except Exception as e:  # noqa: BLE001
                     t.error = str(e)
                     self._post("log", f"✗ {t.name}: {e}")
