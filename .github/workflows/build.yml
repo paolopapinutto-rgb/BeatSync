@@ -211,3 +211,4 @@ jobs:
           files: |
             pacchetti/*.zip
             pacchetti/*.exe
+            docs/BeatSync_Guida.pdf
