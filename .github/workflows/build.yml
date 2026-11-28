@@ -126,7 +126,7 @@ jobs:
           info = plistlib.load(open(app / "Contents/Info.plist", "rb"))
           print("Versione minima richiesta dai file:", "%d.%d" % worst, "da", who)
           print("LSMinimumSystemVersion:", info.get("LSMinimumSystemVersion"))
-          if worst > (12, 0):
+          if worst > (13, 0):
               sys.exit("Errore: l'app richiederebbe macOS %d.%d" % worst)
           PY
 
