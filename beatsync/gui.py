@@ -224,6 +224,7 @@ class App:
                    style="Accent.TButton").pack(side="left")
         ttk.Button(tb, text="Esporta tutti", command=self.export_all).pack(side="left", padx=(6, 0))
         ttk.Button(tb, text="?", width=3, command=self.show_help).pack(side="right")
+        self.btn_update = ttk.Button(tb, text="", style="Accent.TButton")   # nuova versione
         self.v_status = tk.StringVar(value="")
         ttk.Label(tb, textvariable=self.v_status, style="Dim.TLabel").pack(side="right", padx=8)
         self.progress = ttk.Progressbar(tb, mode="indeterminate", length=120)
@@ -534,6 +535,22 @@ class App:
             self.v_status.set("")
             self._job_t0 = None
 
+    def check_updates(self):
+        """In sottofondo: se su GitHub c'è una versione più nuova compare un pulsante."""
+        def work():
+            from . import update
+            r = update.check()
+            if r:
+                self._post("update", *r)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_update(self, tag, url):
+        import webbrowser
+        self.btn_update.config(text=f"⬆ Nuova versione {tag}",
+                               command=lambda: webbrowser.open(url))
+        self.btn_update.pack(side="right", padx=(0, 6))
+        self._log(f"È disponibile BeatSync {tag}: {url}")
+
     def _set_batch(self, done, total):
         """Barra di avanzamento a passi (brani analizzati o esportati su totale)."""
         if total <= 1:
@@ -554,6 +571,8 @@ class App:
                     self._log(msg[1])
                 elif kind == "progress":
                     self._set_batch(msg[1], msg[2])
+                elif kind == "update":
+                    self._show_update(msg[1], msg[2])
                 elif kind == "refresh":
                     self.refresh_all()
                 elif kind in ("done", "error"):
@@ -1506,7 +1525,8 @@ def _run():
         except Exception:
             pass
     root = tk.Tk()
-    App(root)
+    app = App(root)
+    root.after(3000, app.check_updates)
     root.mainloop()
 
 

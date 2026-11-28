@@ -1,5 +1,5 @@
-BeatSync 0.5 - per Mac
-======================
+BeatSync - per Mac
+==================
 
 Scegli il pacchetto giusto per il tuo Mac:
 - BeatSync_Mac_AppleSilicon.zip  per i Mac con chip M1, M2, M3, M4... (macOS 12.3 o successivo)

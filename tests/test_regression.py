@@ -97,6 +97,14 @@ def test_dj_grid_with_sections(tmp_path):
     assert data[2:6] == (2).to_bytes(4, "big")
 
 
+def test_update_version_compare():
+    from beatsync.update import is_newer
+    assert is_newer("v0.6.1", "0.6.0")
+    assert is_newer("v1.0", "0.9.9")
+    assert not is_newer("v0.6", "0.6.0")
+    assert not is_newer("v0.5.1", "0.6.0")
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):
