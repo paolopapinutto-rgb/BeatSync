@@ -241,7 +241,7 @@ s += [P("4. Impostazioni", h2),
               "e aggiunge silenzio fino a una battuta intera. <i>taglia</i>: elimina. <i>automatico</i>: taglia solo "
               "se è silenzio.", "automatico"],
              ["Mediana / Media", "Come calcolare il tempo di riferimento.", "Mediana: ignora fill ed errori"],
-             ["BPM diverso dal brano", "Se scrivi un BPM finale lontano da quello del brano (es. 98 invece di 92): "
+             ["Cambio di BPM", "Se scrivi un BPM finale lontano da quello del brano (es. 98 invece di 92): "
               "<i>mantieni intonazione</i> cambia la velocità senza cambiare le note; <i>come un giradischi</i> "
               "cambia velocità e intonazione insieme, con un suono perfettamente pulito.", "a piacere"],
              ["Rileva i cambi di tempo voluti", "Se il brano cambia tempo di proposito (es. 120 e poi 100 BPM), "

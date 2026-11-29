@@ -233,12 +233,14 @@ def test_window_resizable_everything_visible(tmp_path, monkeypatch, env):
             root.geometry(f"{w}x{h}+0+0")
             _pump(root, at_least=0.4)
             assert abs(root.winfo_width() - w) <= 2 and abs(root.winfo_height() - h) <= 2
-            app.nb.select(1)
-            _pump(root, at_least=0.2)
-            _shot(root, f"finestra_{w}x{h}_suono.png")
+            names = ("griglia", "correzioni", "effetti", "export", "analisi")
+            for i, nm in enumerate(names):
+                if i in (0, 2) or (w, h) == (mw, mh):     # tutte le schede alla misura minima
+                    app.nb.select(i)
+                    _pump(root, at_least=0.2)
+                    _shot(root, f"finestra_{w}x{h}_{nm}.png")
             app.nb.select(0)
             _pump(root, at_least=0.2)
-            _shot(root, f"finestra_{w}x{h}_griglia.png")
             problems += _check_layout(root, app, f"{w}x{h}")
         assert not problems, "\n".join(problems)
         # più piccola della misura minima non si può
