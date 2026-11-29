@@ -367,7 +367,7 @@ class App:
                      insertcolor=C["fg"])
         st.configure("TNotebook", background=C["panel"], borderwidth=0)
         st.configure("TNotebook.Tab", background=C["panel2"], foreground=C["dim"],
-                     padding=(8, 4))
+                     padding=(6, 4))
         st.map("TNotebook.Tab", background=[("selected", C["panel"])],
                foreground=[("selected", C["accent2"])])
         st.configure("Horizontal.TScale", background=C["panel"], troughcolor=C["panel2"])
@@ -495,7 +495,7 @@ class App:
         r.update_idletasks()
         left_min = self.px(150)
         right_w = int(self.right.cget("width"))
-        min_w = max(self.px(780), left_min + right_w + self.px(280))
+        min_w = max(self.px(780), left_min + right_w + self.px(260))
         tabs_h = max(t.inner.winfo_reqheight() for t in self.tabs)
         # intestazione delle schede e bordi del Notebook, margini della scheda e del pannello
         header = max(self.px(24), self.nb.winfo_reqheight() - max(t.winfo_reqheight() for t in self.tabs))
@@ -504,6 +504,10 @@ class App:
         min_w, min_h = min(min_w, sw - 40), min(min_h, sh - 80)
         r.minsize(min_w, min_h)
         self.min_size = (min_w, min_h)
+        self.size_info = dict(right=right_w, tabs_h=tabs_h, header=header,
+                              toolbar=self.toolbar.height_for(min_w), nb_w=self.nb.winfo_reqwidth(),
+                              inner_w=[t.inner.winfo_reqwidth() for t in self.tabs],
+                              inner_h=[t.inner.winfo_reqheight() for t in self.tabs])
 
     def _on_resize(self, e=None):
         """Finestra ridimensionata: lista brani più stretta e pannelli bassi più corti
@@ -626,8 +630,10 @@ class App:
 
         fx = ttk.Labelframe(tab_sound, text="Effetti", padding=8)
         fx.pack(fill="x")
-        ttk.Checkbutton(fx, text="Effetti attivi (tutti quelli abilitati qui sotto)",
-                        variable=self.v_fx, style="Toolbutton").pack(fill="x", pady=(0, 6))
+        ttk.Checkbutton(fx, text="Effetti attivi", variable=self.v_fx,
+                        style="Toolbutton").pack(fill="x", pady=(0, 2))
+        ttk.Label(fx, text="Accende tutti quelli abilitati qui sotto.", style="Dim.TLabel"
+                  ).pack(anchor="w", pady=(0, 4))
 
         def slider(parent, var, lo, hi, lbl_var, width=6):
             row = ttk.Frame(parent)
