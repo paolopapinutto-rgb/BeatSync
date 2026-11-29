@@ -207,6 +207,18 @@ class ScrollFrame(ttk.Frame):
         finally:
             self._updating = False
 
+    def refresh(self):
+        """Ridispone il contenuto (lo toglie e lo rimette). Sul Mac, Tk a volte non
+        ridisegna una scheda che era nascosta mentre la finestra cambiava misura."""
+        if self.scrolling:
+            info = self.inner.place_info()
+            self.inner.place_forget()
+            self.inner.place(**{k: info[k] for k in ("x", "y", "relwidth", "height") if k in info})
+        else:
+            self.inner.pack_forget()
+            self.inner.pack(fill="both", expand=True)
+        self._update()
+
     def _yview(self, *args):
         if not self.scrolling:
             return
@@ -521,6 +533,16 @@ class App:
                               inner_w=[t.inner.winfo_reqwidth() for t in self.tabs],
                               inner_h=[t.inner.winfo_reqheight() for t in self.tabs])
 
+    def _refresh_tab(self):
+        """Sul Mac si ridispone la scheda appena aperta (vedi ScrollFrame.refresh)."""
+        if sys.platform != "darwin":
+            return
+        try:
+            tab = self.tabs[self.nb.index(self.nb.select())]
+        except (tk.TclError, IndexError, AttributeError):
+            return
+        self.root.after_idle(tab.refresh)
+
     def _refine_minsize(self):
         """Quando la finestra è a schermo si misura lo spazio vero delle schede e si
         corregge l'altezza minima: la scheda più alta deve stare intera."""
@@ -566,6 +588,10 @@ class App:
         if getattr(self, "min_size", None) and not getattr(self, "_refine_pending", False):
             self._refine_pending = True
             self.root.after_idle(self._refine_minsize)
+        if sys.platform == "darwin":
+            if getattr(self, "_mac_refresh", None):
+                self.root.after_cancel(self._mac_refresh)
+            self._mac_refresh = self.root.after(150, self._refresh_tab)
 
     def px(self, n):
         """Pixel adattati al ridimensionamento dello schermo di Windows."""
@@ -609,6 +635,7 @@ class App:
             t.inner.configure(padding=(0, 0, 4, 0))
         tab_grid, tab_fix, tab_sound, tab_export, tab_info = (t.inner for t in self.tabs)
         self.nb = nb
+        nb.bind("<<NotebookTabChanged>>", lambda e: self._refresh_tab())
 
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
         g.pack(fill="x")
