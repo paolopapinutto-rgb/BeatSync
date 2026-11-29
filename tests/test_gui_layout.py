@@ -183,9 +183,11 @@ def test_window_resizable_everything_visible(tmp_path, monkeypatch, env):
         _open_folder(app, root, folder, monkeypatch, gui)
         app._show_update("v9.9", "https://example.invalid")      # anche il pulsante aggiornamento
         mw, mh = root.minsize()
-        assert mw <= 800 and mh <= 600, "la misura minima deve permettere 800x600"
+        # misure "logiche": con lo schermo ingrandito (125%, 150%) tutto scala insieme
+        assert mw <= app.px(800) and mh <= app.px(600), "la misura minima deve permettere 800x600"
         problems = []
-        for w, h in [(mw, mh), (800, 600), (1024, 700), (1360, 840)]:
+        for w, h in [(mw, mh)] + [(app.px(a), app.px(b)) for a, b in
+                                  [(800, 600), (1024, 700), (1360, 840)]]:
             root.geometry(f"{w}x{h}+0+0")
             _pump(root, at_least=0.4)
             assert abs(root.winfo_width() - w) <= 2 and abs(root.winfo_height() - h) <= 2
