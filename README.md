@@ -71,12 +71,12 @@ questi.
 ## Novità della 0.7
 
 - **Equalizzazione** a 5 bande (80 Hz, 250 Hz, 1 kHz, 3,5 kHz, 10 kHz, ±6 dB) nella
-  scheda Suono, accanto ad Ampiezza stereo e Calore. Ogni effetto ha la sua casella
+  scheda Effetti, accanto ad Ampiezza stereo e Calore. Ogni effetto ha la sua casella
   per abilitarlo, più l'interruttore generale «Effetti». Da riga di comando:
   `--fx --eq 0,2,0,-1,1`.
-- **Finestra ridimensionabile**: con la finestra stretta la barra strumenti va a capo
-  e le schede scorrono, così tutti i pulsanti restano a vista (misura minima
-  780×540).
+- **Finestra ridimensionabile**: con la finestra stretta la barra strumenti va a capo,
+  così tutti i pulsanti restano a vista; la misura minima si calcola dal contenuto.
+  Le impostazioni sono in cinque schede: Griglia, Correzioni, Effetti, Export, Analisi.
 - **Memoria delle analisi**: riaprendo una cartella i brani già analizzati non vengono
   rianalizzati. Il file nascosto `.beatsync_memoria.json` nella cartella dei brani
   (o in `%LOCALAPPDATA%\BeatSync\memoria` se la cartella non è scrivibile) conserva
@@ -119,7 +119,7 @@ questi.
   contrattempo (cassa in 3+3+2, levare forti), il salto di fase viene corretto
   prima dello stretch.
 - **✨ Effetti**: si attivano e disattivano con il pulsante nella barra, e si
-  regolano nella scheda Suono.
+  regolano nella scheda Effetti.
   - *Ampiezza stereo* (100–160%): mid/side sopra 150 Hz, con i bassi al
     centro e compatibile in mono.
   - *Calore* (0–100%): fino a +3 dB verso 120 Hz e fino a −2 dB sopra 8 kHz.
