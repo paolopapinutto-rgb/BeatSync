@@ -85,13 +85,8 @@ class FlowBar(ttk.Frame):
         s = ttk.Separator(self, orient="vertical")
         return self.add(s, before=10, sep=True)
 
-    def relayout(self, force=False):
-        width = self.winfo_width()
-        if width <= 1:
-            width = self.winfo_reqwidth()
-        if not force and self._last == width:
-            return
-        self._last = width
+    def _rows(self, width):
+        """Divide i pulsanti in righe per la larghezza data. → (righe, altezza totale)."""
         px, py = self.pad
         rows, row, x = [], [], px
         for w, before, sep in self.items:
@@ -115,9 +110,27 @@ class FlowBar(ttk.Frame):
         if row:
             rows.append(row)
         y = py
-        shown = set()
+        heights = []
         for row in rows:
             h = max([w.winfo_reqheight() for w, _, sep, _ in row if not sep] or [24])
+            heights.append(h)
+            y += h + 4
+        return rows, heights, max(y - 4 + py, 10)
+
+    def height_for(self, width):
+        return self._rows(width)[2]
+
+    def relayout(self, force=False):
+        width = self.winfo_width()
+        if width <= 1:
+            width = self.winfo_reqwidth()
+        if not force and self._last == width:
+            return
+        self._last = width
+        rows, heights, total = self._rows(width)
+        y = self.pad[1]
+        shown = set()
+        for row, h in zip(rows, heights):
             for w, xx, sep, ww in row:
                 if sep:
                     w.place(x=xx, y=y + 2, width=1, height=h - 4)
@@ -128,8 +141,7 @@ class FlowBar(ttk.Frame):
         for w, _, _ in self.items:
             if w not in shown:
                 w.place_forget()
-        total = max(y - 4 + py, 10)
-        if abs(int(self.cget("height") or 0) - total) > 0:
+        if int(self.cget("height") or 0) != total:
             self.configure(height=total)
 
     def show(self, w, visible=True):
@@ -281,7 +293,7 @@ class App:
         except Exception:
             sw, sh = 1920, 1080
         w, h = self.px(1360), self.px(840)
-        # finestra ridimensionabile; sotto questa misura qualche pulsante non starebbe più
+        # finestra ridimensionabile; la misura minima si calcola dal contenuto (_fit_minsize)
         root.resizable(True, True)
         root.minsize(min(self.px(780), sw - 40), min(self.px(540), sh - 80))
         if w > sw - 40 or h > sh - 80:
@@ -295,6 +307,7 @@ class App:
             root.geometry(f"{w}x{h}")
         self._style()
         self._build()
+        self._fit_minsize(sw, sh)
         self._bind()
         threading.Thread(target=self._worker, daemon=True).start()
         self.root.after(40, self._tick)
@@ -354,7 +367,7 @@ class App:
                      insertcolor=C["fg"])
         st.configure("TNotebook", background=C["panel"], borderwidth=0)
         st.configure("TNotebook.Tab", background=C["panel2"], foreground=C["dim"],
-                     padding=(14, 5))
+                     padding=(8, 4))
         st.map("TNotebook.Tab", background=[("selected", C["panel"])],
                foreground=[("selected", C["accent2"])])
         st.configure("Horizontal.TScale", background=C["panel"], troughcolor=C["panel2"])
@@ -426,7 +439,7 @@ class App:
                               activestyle="none", font=F, exportselection=False)
         self.lst.pack(fill="both", expand=True)
         self.lst.bind("<<ListboxSelect>>", lambda e: self._on_select())
-        ttk.Label(left, text="● pronto   ⚠ avvisi   ✓ esportato\n✗ errore   … in analisi",
+        ttk.Label(left, text="● pronto   ⚠ avvisi\n✓ esportato   ✗ errore\n… in analisi",
                   style="Dim.TLabel", justify="left").pack(anchor="w", pady=(6, 0))
 
         right = ttk.Frame(body, padding=(4, 4, 8, 8))
@@ -436,7 +449,7 @@ class App:
         # scorrimento), poi bloccata; l'altezza segue la finestra e i pannelli scorrono
         r.update_idletasks()
         inner_w = max(t.inner.winfo_reqwidth() for t in self.tabs)
-        need = max(self.px(310), inner_w + self.px(40))
+        need = max(self.px(310), inner_w + self.px(40), self.nb.winfo_reqwidth() + self.px(16))
         right.configure(width=need)
         right.pack_propagate(False)
         self.right = right
@@ -445,14 +458,16 @@ class App:
         center.pack(side="left", fill="both", expand=True)
         head = ttk.Frame(center, style="Bg.TFrame")
         head.pack(fill="x")
-        hl = ttk.Frame(head, style="Bg.TFrame")
+        # il BPM grande si sistema per primo: con la finestra stretta si accorcia il titolo
+        self.v_bpm_big = tk.StringVar(value="--- BPM")
+        self.lbl_bpm = ttk.Label(head, textvariable=self.v_bpm_big, style="Big.TLabel")
+        self.lbl_bpm.pack(side="right")
+        hl = ttk.Frame(head, style="Bg.TFrame", width=10)
         hl.pack(side="left", fill="x", expand=True)
         self.v_title = tk.StringVar(value="Nessun brano")
         self.v_sub = tk.StringVar(value="Apri un brano per vedere forma d'onda e griglia")
         ttk.Label(hl, textvariable=self.v_title, style="Title.TLabel").pack(anchor="w")
         ttk.Label(hl, textvariable=self.v_sub, style="Sub.TLabel").pack(anchor="w")
-        self.v_bpm_big = tk.StringVar(value="--- BPM")
-        ttk.Label(head, textvariable=self.v_bpm_big, style="Big.TLabel").pack(side="right")
 
         self.ov = tk.Canvas(center, height=self.px(54), bg=C["panel"], highlightthickness=0)
         self.ov.pack(fill="x", pady=(6, 4))
@@ -472,6 +487,23 @@ class App:
         self.wave.pack(fill="both", expand=True)
         self._compact = None
         r.bind("<Configure>", self._on_resize, add=True)
+
+    def _fit_minsize(self, sw, sh):
+        """Misura minima calcolata dal contenuto: alla misura minima ogni scheda delle
+        impostazioni sta intera (niente da scorrere) e tutti i pulsanti sono a vista."""
+        r = self.root
+        r.update_idletasks()
+        left_min = self.px(150)
+        right_w = int(self.right.cget("width"))
+        min_w = max(self.px(780), left_min + right_w + self.px(280))
+        tabs_h = max(t.inner.winfo_reqheight() for t in self.tabs)
+        # intestazione delle schede e bordi del Notebook, margini della scheda e del pannello
+        header = max(self.px(24), self.nb.winfo_reqheight() - max(t.winfo_reqheight() for t in self.tabs))
+        body_h = max(tabs_h + 2 + 6 + header + 12 + self.px(6), self.px(380))
+        min_h = self.toolbar.height_for(min_w) + body_h
+        min_w, min_h = min(min_w, sw - 40), min(min_h, sh - 80)
+        r.minsize(min_w, min_h)
+        self.min_size = (min_w, min_h)
 
     def _on_resize(self, e=None):
         """Finestra ridimensionata: lista brani più stretta e pannelli bassi più corti
@@ -523,12 +555,14 @@ class App:
 
         nb = ttk.Notebook(p)
         nb.pack(fill="both", expand=True)
-        # ogni scheda scorre se la finestra è troppo bassa per mostrarla tutta
-        self.tabs = [ScrollFrame(nb, bg=C["panel"], padding=(0, 6, 0, 0)) for _ in range(3)]
-        for t, name in zip(self.tabs, ("Griglia", "Suono", "Analisi")):
+        # schede corte, così ognuna sta intera nella finestra anche alla misura minima
+        # (e se lo schermo è davvero piccolo, scorrono)
+        names = ("Griglia", "Correzioni", "Effetti", "Export", "Analisi")
+        self.tabs = [ScrollFrame(nb, bg=C["panel"], padding=(0, 6, 0, 0)) for _ in names]
+        for t, name in zip(self.tabs, names):
             nb.add(t, text=name)
             t.inner.configure(padding=(0, 0, 4, 0))
-        tab_grid, tab_sound, tab_info = (t.inner for t in self.tabs)
+        tab_grid, tab_fix, tab_sound, tab_export, tab_info = (t.inner for t in self.tabs)
         self.nb = nb
 
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
@@ -565,8 +599,8 @@ class App:
         ttk.Radiobutton(rf, text="Media", value="mean", variable=self.v_target).pack(side="left", padx=(12, 0))
         g.columnconfigure(1, weight=1)
 
-        c = ttk.Labelframe(tab_grid, text="Correzioni", padding=8)
-        c.pack(fill="x", pady=(8, 0))
+        c = ttk.Labelframe(tab_fix, text="Correzioni", padding=8)
+        c.pack(fill="x")
         r1 = ttk.Frame(c)
         r1.pack(fill="x")
         ttk.Label(r1, text="Sposta «1»").pack(side="left")
@@ -592,11 +626,8 @@ class App:
 
         fx = ttk.Labelframe(tab_sound, text="Effetti", padding=8)
         fx.pack(fill="x")
-        ttk.Checkbutton(fx, text="Effetti attivi", variable=self.v_fx,
-                        style="Toolbutton").pack(fill="x", pady=(0, 2))
-        ttk.Label(fx, text="Accende e spegne tutti gli effetti abilitati qui sotto.",
-                  style="Dim.TLabel", wraplength=self.px(270), justify="left").pack(anchor="w",
-                                                                                   pady=(0, 6))
+        ttk.Checkbutton(fx, text="Effetti attivi (tutti quelli abilitati qui sotto)",
+                        variable=self.v_fx, style="Toolbutton").pack(fill="x", pady=(0, 6))
 
         def slider(parent, var, lo, hi, lbl_var, width=6):
             row = ttk.Frame(parent)
@@ -633,15 +664,14 @@ class App:
             self.sc_eq.append(sc)
 
         self.v_fx_note = tk.StringVar(value="")
-        ttk.Label(fx, text="Solo filtri a fase zero: niente distorsione né artefatti. "
-                           "I bassi restano al centro, compatibile in mono. "
-                           "Doppio clic su un cursore dell'equalizzatore lo riporta a 0 dB.",
+        ttk.Label(fx, text="Filtri a fase zero, senza distorsione; bassi al centro. "
+                           "Doppio clic su un cursore EQ = 0 dB.",
                   style="Dim.TLabel", wraplength=self.px(270), justify="left").pack(anchor="w", pady=(6, 0))
         ttk.Label(fx, textvariable=self.v_fx_note, style="Warn.TLabel",
                   wraplength=self.px(270), justify="left").pack(anchor="w")
 
-        e = ttk.Labelframe(tab_sound, text="Export", padding=8)
-        e.pack(fill="x", pady=(8, 0))
+        e = ttk.Labelframe(tab_export, text="Export", padding=8)
+        e.pack(fill="x")
         ttk.Label(e, text="File").grid(row=0, column=0, sticky="w", pady=2)
         ff = ttk.Frame(e)
         ff.grid(row=0, column=1, sticky="e", pady=2)
@@ -666,7 +696,7 @@ class App:
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
-        a.pack(fill="both", expand=True, pady=(8, 0))
+        a.pack(fill="both", expand=True)
         self.info_rows = []
         for i in range(12):
             k = tk.StringVar()

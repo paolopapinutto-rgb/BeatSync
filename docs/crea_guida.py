@@ -157,7 +157,7 @@ s += [P("Rubber Band (facoltativo)", h3),
       P("Non è necessario: i motori interni bastano quasi sempre. Rubber Band è un'alternativa esterna, "
         "utile per stretch molto grandi. Su Windows metti <b>rubberband.exe</b> (da breakfastquay.com/rubberband) "
         "nella cartella <b>bin</b> accanto a BeatSync.exe; sul Mac installalo con Homebrew "
-        "(<font face='M'>brew install rubberband</font>). Riapri BeatSync: nella scheda Suono comparirà "
+        "(<font face='M'>brew install rubberband</font>). Riapri BeatSync: nella scheda Export comparirà "
         "«Rubber Band trovato ✓».")]
 
 s += [P("2. La finestra", h2),
@@ -178,10 +178,11 @@ s += [P("2. La finestra", h2),
               "oltre il limite. Clicca una barra per andare a quella battuta. Con un brano già a tempo fisso le barre "
               "sono tutte uguali e vicinissime allo zero."],
              ["Scheda Griglia", "Modalità, battiti per battuta, BPM, arrotondamento, limite, intro, mediana/media "
-              "(capitolo 4). Sotto: Correzioni (spostare l'«1», BPM doppio o dimezzato)."],
-             ["Scheda Suono", "Effetti: interruttore generale, poi Ampiezza stereo, Calore ed Equalizzazione, "
-              "ognuno con la sua casella per abilitarlo. Sotto, Export: formato, motore di stretch, marker, "
-              "copia con metronomo, report. Se la finestra è bassa, le schede scorrono con la rotella."],
+              "(capitolo 4)."],
+             ["Scheda Correzioni", "Spostare l'«1», annullare i battiti spostati a mano, BPM doppio o dimezzato."],
+             ["Scheda Effetti", "Interruttore generale, poi Ampiezza stereo, Calore ed Equalizzazione a 5 bande, "
+              "ognuno con la sua casella per abilitarlo."],
+             ["Scheda Export", "Formato e bit, motore di stretch, marker, copia con metronomo, report, griglia DJ."],
              ["Scheda Analisi", "BPM mediana/media/finale, battute, stretch minimo e massimo, deriva del tempo, "
               "<b>Tempo originale</b> (già fisso o variabile), affidabilità dell'«1», avvisi."],
              ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori."]],
@@ -208,7 +209,7 @@ s += steps([
     ("Esporta", "<b>Esporta</b> (Ctrl+S) salva il brano selezionato e ti chiede dove. <b>Esporta tutti</b> salva "
      "tutta la lista, nella cartella di ogni originale oppure in una cartella che scegli."),
 ])
-s += note("<b>Effetti.</b> Il pulsante Effetti nella barra in alto (o «Effetti attivi» nella scheda Suono) li "
+s += note("<b>Effetti.</b> Il pulsante Effetti nella barra in alto (o «Effetti attivi» nella scheda Effetti) li "
           "accende e spegne tutti al volo, anche durante l'ascolto. Ogni effetto ha poi la sua casella: "
           "<b>Ampiezza stereo</b> (100–160%, i bassi restano al centro), <b>Calore</b> (0–100%: bassi caldi un po' "
           "più pieni, acuti duri un po' più morbidi) ed <b>Equalizzazione</b> a 5 bande: Bassi 80 Hz, Medio-bassi "
@@ -349,8 +350,9 @@ s += [P("9. Problemi comuni", h2),
              ["Non si sente nulla", "Controlla il volume e l'uscita audio predefinita del sistema."],
              ["Voglio rifare l'analisi di un brano", "Premi ↺ in Correzioni: il brano viene rianalizzato da capo. "
               "Per ripartire da zero con tutta la cartella, cancella il file nascosto .beatsync_memoria.json."],
-             ["Non vedo tutti i pulsanti", "Allarga la finestra o massimizzala; sotto la misura minima non si "
-              "stringe. Le schede a destra scorrono con la rotella del mouse."],
+             ["Non vedo tutti i pulsanti", "Allarga la finestra o massimizzala: la finestra non si stringe sotto "
+              "la misura in cui tutto sta a vista. Solo su schermi molto piccoli le schede a destra scorrono con "
+              "la rotella del mouse."],
              ["Il programma non si apre o si chiude", "Il dettaglio dell'errore è in "
               "%LOCALAPPDATA%\\BeatSync\\beatsync.log (Windows). Mandalo a chi ti ha dato il programma."]],
             [0.34, 0.66])]

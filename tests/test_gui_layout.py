@@ -89,6 +89,22 @@ class FakePlayer:
         return self._pos if self.playing else None
 
 
+def _grab(box):
+    """Immagine di una zona dello schermo (None se non si può catturare)."""
+    try:
+        from PIL import ImageGrab
+        return ImageGrab.grab(bbox=box)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _looks_empty(img):
+    """True se la zona è di un solo colore (niente disegnato)."""
+    from PIL import ImageStat
+    g = img.convert("L")
+    return max(ImageStat.Stat(g).stddev) < 4.0
+
+
 def _shot(root, name):
     d = os.environ.get("BEATSYNC_SHOTS")
     if not d:
@@ -166,8 +182,15 @@ def _check_layout(root, app, label):
         problems.append(f"{label}: forma d'onda troppo bassa ({app.wave.winfo_height()} px)")
     for i, tab in enumerate(app.tabs):
         app.nb.select(i)
-        _pump(root, at_least=0.15)
+        _pump(root, at_least=0.3)
         view = _box(tab.view)
+        if tab.needs_scroll:
+            problems.append(f"{label}: la scheda {i} non sta intera nella finestra "
+                            f"({tab.inner.winfo_reqheight()} px di contenuto, "
+                            f"{tab.view.winfo_height()} px a disposizione)")
+        img = _grab(view)
+        if img is not None and _looks_empty(img):
+            problems.append(f"{label}: la scheda {i} sembra vuota (niente disegnato)")
         for c in _controls(tab.inner):
             tab.see(c)
             _pump(root)
