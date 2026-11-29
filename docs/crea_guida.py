@@ -180,9 +180,10 @@ s += [P("2. La finestra", h2),
              ["Scheda Griglia", "Modalità, battiti per battuta, BPM, arrotondamento, limite, intro, mediana/media "
               "(capitolo 4)."],
              ["Scheda Correzioni", "Spostare l'«1», annullare i battiti spostati a mano, BPM doppio o dimezzato."],
-             ["Scheda Effetti", "Interruttore generale, poi Ampiezza stereo, Calore ed Equalizzazione a 5 bande, "
+             ["Scheda Effetti", "Interruttore generale, poi Ampiezza stereo, Calore, Compressore ed Equalizzazione a 5 bande, "
               "ognuno con la sua casella per abilitarlo."],
-             ["Scheda Export", "Formato e bit, motore di stretch, marker, copia con metronomo, report, griglia DJ."],
+             ["Scheda Export", "Formato e bit, motore di stretch, marker, copia con metronomo, report, griglia DJ, "
+              "volume finale a −0,3 dB."],
              ["Scheda Analisi", "BPM mediana/media/finale, battute, stretch minimo e massimo, deriva del tempo, "
               "<b>Tempo originale</b> (già fisso o variabile), affidabilità dell'«1», avvisi."],
              ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori."]],
@@ -212,11 +213,13 @@ s += steps([
 s += note("<b>Effetti.</b> Il pulsante Effetti nella barra in alto (o «Effetti attivi» nella scheda Effetti) li "
           "accende e spegne tutti al volo, anche durante l'ascolto. Ogni effetto ha poi la sua casella: "
           "<b>Ampiezza stereo</b> (100–160%, i bassi restano al centro), <b>Calore</b> (0–100%: bassi caldi un po' "
-          "più pieni, acuti duri un po' più morbidi) ed <b>Equalizzazione</b> a 5 bande: Bassi 80 Hz, Medio-bassi "
+          "più pieni, acuti duri un po' più morbidi), <b>Compressore</b> (0–100%: leggero, al massimo 6 dB sui "
+          "colpi più forti, poi il picco torna dov'era) ed <b>Equalizzazione</b> a 5 bande: Bassi 80 Hz, Medio-bassi "
           "250 Hz, Medi 1 kHz, Medio-alti 3,5 kHz, Alti 10 kHz, da −6 a +6 dB a passi di 0,5 dB. Doppio clic su un "
           "cursore lo riporta a 0 dB, «Azzera» le riporta tutte. Usano solo filtri lineari a fase zero: niente "
           "distorsione né compressione. Se il volume finale supererebbe 0 dB viene abbassato in modo uniforme, e il "
-          "report indica di quanto.")
+          "report indica di quanto. Nella scheda Export, <b>Volume finale a −0,3 dB</b> alza o abbassa tutto il brano "
+          "allo stesso modo finché il picco è a −0,3 dB, anche con gli effetti spenti.")
 s += note("<b>Memoria delle analisi.</b> BeatSync ricorda i brani già analizzati: riaprendo una cartella (o gli "
           "stessi file) l'analisi non si rifà e tornano anche le correzioni fatte a mano e le impostazioni di ogni "
           "brano, effetti compresi. La memoria sta in un file nascosto, <b>.beatsync_memoria.json</b>, nella "
