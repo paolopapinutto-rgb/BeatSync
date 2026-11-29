@@ -449,7 +449,7 @@ class App:
         # scorrimento), poi bloccata; l'altezza segue la finestra e i pannelli scorrono
         r.update_idletasks()
         inner_w = max(t.inner.winfo_reqwidth() for t in self.tabs)
-        need = max(self.px(310), inner_w + self.px(40), self.nb.winfo_reqwidth() + self.px(16))
+        need = max(self.px(300), inner_w + self.px(26), self.nb.winfo_reqwidth() + self.px(16))
         right.configure(width=need)
         right.pack_propagate(False)
         self.right = right
@@ -585,7 +585,7 @@ class App:
                                              textvariable=self.v_maxs)),
             ("Intro", ttk.Combobox(g, width=17, state="readonly", textvariable=self.v_intro,
                                    values=[o[0] for o in INTRO_OPTS])),
-            ("BPM diverso dal brano", ttk.Combobox(g, width=17, state="readonly",
+            ("Cambio di BPM", ttk.Combobox(g, width=17, state="readonly",
                                                    textvariable=self.v_pitch,
                                                    values=[o[0] for o in PITCH_OPTS])),
         ]
@@ -611,14 +611,14 @@ class App:
         ttk.Button(r1, text="▶", width=3, command=lambda: self.shift_one(1)).pack(side="right")
         ttk.Button(r1, text="◀", width=3, command=lambda: self.shift_one(-1)).pack(side="right", padx=(0, 4))
         ttk.Label(c, text="oppure tasto destro sulla forma d'onda (vista Originale)",
-                  style="Dim.TLabel").pack(anchor="w", pady=(2, 6))
+                  style="Dim.TLabel", wraplength=self.px(250), justify="left").pack(anchor="w", pady=(2, 6))
         rb2 = ttk.Frame(c)
         rb2.pack(fill="x")
         ttk.Label(rb2, text="Battiti spostati a mano").pack(side="left")
         ttk.Button(rb2, text="Annulla", command=self.reset_beats).pack(side="right")
-        ttk.Label(c, text="Trascina una linea della griglia per spostare un battito;\n"
+        ttk.Label(c, text="Trascina una linea della griglia per spostare un battito; "
                           "con Maiusc sposti anche tutti quelli dopo.",
-                  style="Dim.TLabel", justify="left").pack(anchor="w", pady=(2, 6))
+                  style="Dim.TLabel", wraplength=self.px(250), justify="left").pack(anchor="w", pady=(2, 6))
         r2 = ttk.Frame(c)
         r2.pack(fill="x")
         ttk.Label(r2, text="BPM letto").pack(side="left")
@@ -678,27 +678,27 @@ class App:
 
         e = ttk.Labelframe(tab_export, text="Export", padding=8)
         e.pack(fill="x")
-        ttk.Label(e, text="File").grid(row=0, column=0, sticky="w", pady=2)
-        ff = ttk.Frame(e)
-        ff.grid(row=0, column=1, sticky="e", pady=2)
-        ttk.Combobox(ff, width=9, state="readonly", textvariable=self.v_format,
-                     values=[o[0] for o in FORMAT_OPTS]).pack(side="left")
-        ttk.Combobox(ff, width=11, state="readonly", textvariable=self.v_bits,
-                     values=[o[0] for o in BITS_OPTS]).pack(side="left", padx=(4, 0))
-        ttk.Label(e, text="Motore stretch").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(e, text="Formato").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Combobox(e, width=11, state="readonly", textvariable=self.v_format,
+                     values=[o[0] for o in FORMAT_OPTS]).grid(row=0, column=1, sticky="e", pady=2)
+        ttk.Label(e, text="Bit").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Combobox(e, width=11, state="readonly", textvariable=self.v_bits,
+                     values=[o[0] for o in BITS_OPTS]).grid(row=1, column=1, sticky="e", pady=2)
+        ttk.Label(e, text="Motore stretch").grid(row=2, column=0, sticky="w", pady=2)
         ttk.Combobox(e, width=17, state="readonly", textvariable=self.v_engine,
-                     values=[o[0] for o in ENGINE_OPTS]).grid(row=1, column=1, sticky="e", pady=2)
+                     values=[o[0] for o in ENGINE_OPTS]).grid(row=2, column=1, sticky="e", pady=2)
         rb = ("Rubber Band trovato ✓ (facoltativo)" if rubberband_available()
               else "Trasparente: il 98% del brano resta identico all'originale")
-        ttk.Label(e, text=rb, style="Dim.TLabel").grid(row=2, column=0, columnspan=2, sticky="w")
+        ttk.Label(e, text=rb, style="Dim.TLabel", wraplength=self.px(250), justify="left").grid(
+            row=3, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Marker per ogni battuta", variable=self.v_markers).grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Checkbutton(e, text="Copia con metronomo", variable=self.v_clickcopy).grid(
-            row=4, column=0, columnspan=2, sticky="w")
-        ttk.Checkbutton(e, text="Report e grafico", variable=self.v_report).grid(
             row=5, column=0, columnspan=2, sticky="w")
-        ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
+        ttk.Checkbutton(e, text="Report e grafico", variable=self.v_report).grid(
             row=6, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
+            row=7, column=0, columnspan=2, sticky="w")
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
@@ -708,7 +708,8 @@ class App:
             k = tk.StringVar()
             v = tk.StringVar()
             ttk.Label(a, textvariable=k, style="Dim.TLabel").grid(row=i, column=0, sticky="w")
-            ttk.Label(a, textvariable=v, style="Val.TLabel").grid(row=i, column=1, sticky="e")
+            ttk.Label(a, textvariable=v, style="Val.TLabel", wraplength=self.px(170),
+                      justify="right").grid(row=i, column=1, sticky="e", padx=(6, 0))
             self.info_rows.append((k, v))
         a.columnconfigure(1, weight=1)
         self.v_warn = tk.StringVar()
