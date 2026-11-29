@@ -17,7 +17,7 @@ Se quel file si rovina, perdi il lavoro fatto in Engine DJ. Per non correre risc
 
 1. PRIMA DI USARE LA BETA fai una copia di tutta la cartella «Engine Library»
    (per esempio sul Desktop o su un altro disco). È la tua garanzia.
-2. CHIUDI SEMPRE ENGINE DJ prima di premere «Aggiorna Engine DJ».
+2. CHIUDI SEMPRE ENGINE DJ prima di premere «Aggiorna» (accanto a «Griglia in Engine DJ (beta)»).
    BeatSync si rifiuta di scrivere se vede Engine DJ aperto, ma controlla anche tu.
 3. Prova prima con UN SOLO BRANO e controlla in Engine DJ che la griglia sia giusta
    (l'«1» sul primo battito della battuta, griglia allineata fino alla fine).
@@ -37,6 +37,6 @@ COME SI USA
 1. In BeatSync, scheda Export: attiva «Griglia in Engine DJ (beta)» ed esporta.
 2. Aggiungi il file esportato a Engine DJ e lascialo analizzare.
 3. Chiudi Engine DJ.
-4. In BeatSync premi «Aggiorna Engine DJ».
+4. In BeatSync, scheda Export, premi «Aggiorna».
 
 Se qualcosa non torna, rimetti la copia e segnala cosa hai visto.

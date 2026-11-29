@@ -314,7 +314,7 @@ s += [P("6. Usare i brani nei software DJ", h2),
              ["Engine DJ – scrittura diretta (beta)",
               "Scheda Export → <b>Griglia in Engine DJ (beta)</b>. 1) Esporta il brano con BeatSync. 2) Aggiungi "
               "il file esportato a Engine DJ e lascialo analizzare. 3) <b>Chiudi Engine DJ</b>. 4) In BeatSync "
-              "premi <b>Aggiorna Engine DJ</b>: la griglia di Engine diventa quella di BeatSync (anche con più "
+              "premi <b>Aggiorna</b> (accanto alla casella): la griglia di Engine diventa quella di BeatSync (anche con più "
               "tempi), con il BPM, e viene bloccata perché Engine non la rianalizzi. Prima della prima modifica "
               "BeatSync fa una copia di sicurezza del database accanto a m.db "
               "(m.db.beatsync_backup_data_ora). Con Engine DJ aperto non scrive niente. Se l'«1» o la griglia "

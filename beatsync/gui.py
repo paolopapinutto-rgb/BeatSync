@@ -681,18 +681,14 @@ class App:
             row=7, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Volume finale a −0,3 dB", variable=self.v_norm).grid(
             row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Label(e, text="Alza o abbassa tutto il brano allo stesso modo finché il picco è "
-                          "a −0,3 dB (anche con gli effetti spenti).", style="Dim.TLabel",
-                  wraplength=self.px(250), justify="left").grid(row=9, column=0, columnspan=2,
-                                                               sticky="w")
+        ttk.Label(e, text="(anche con gli effetti spenti)", style="Dim.TLabel").grid(
+            row=9, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Griglia in Engine DJ (beta)", variable=self.v_enginedj).grid(
-            row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Button(e, text="Aggiorna Engine DJ", command=self.engine_update_all).grid(
-            row=11, column=0, columnspan=2, sticky="w", pady=(2, 0))
-        ttk.Label(e, text="Chiudi Engine DJ prima. Il brano esportato deve essere già in "
-                          "Engine DJ e analizzato.", style="Dim.TLabel",
-                  wraplength=self.px(250), justify="left").grid(
-            row=12, column=0, columnspan=2, sticky="w")
+            row=10, column=0, sticky="w", pady=(6, 0))
+        ttk.Button(e, text="Aggiorna", command=self.engine_update_all).grid(
+            row=10, column=1, sticky="e", pady=(6, 0))
+        ttk.Label(e, text="Chiudi prima Engine DJ.", style="Dim.TLabel").grid(
+            row=11, column=0, columnspan=2, sticky="w")
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)

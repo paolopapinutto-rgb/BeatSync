@@ -6,7 +6,7 @@ Contiene la 0.7.1 più la funzione in prova **«Griglia in Engine DJ (beta)»** 
 
 **Prima di usarla leggi il file «LEGGIMI PRIMA - AVVISO BETA.txt» dentro lo zip.** In breve:
 - fai una copia della cartella **Engine Library** prima di iniziare;
-- chiudi sempre Engine DJ prima di premere «Aggiorna Engine DJ»;
+- chiudi sempre Engine DJ prima di premere «Aggiorna»;
 - prova con un solo brano; BeatSync crea comunque una copia di sicurezza di m.db prima della prima modifica.
 
 Solo per Mac con chip Apple (M1, M2, M3, M4…).
