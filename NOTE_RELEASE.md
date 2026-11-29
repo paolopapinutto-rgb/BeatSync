@@ -9,6 +9,11 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.7.2
+- **Seleziona e taglia**, come in un editor audio: trascina sulla forma d'onda per selezionare un tratto (per esempio l'inizio) e premi **✂ Taglia** nella barra in alto, oppure Canc. Maiusc+clic allunga la selezione, Esc la toglie.
+- Dove i due pezzi si uniscono c'è una dissolvenza brevissima, quindi non si sente nessun clic. Dopo il taglio il brano viene rianalizzato da solo.
+- **Ctrl+Z** annulla l'ultimo taglio; nella scheda Correzioni c'è anche «Annulla tutti». Il file originale non viene mai modificato e i tagli restano ricordati quando riapri il brano.
+
 ### Novità della 0.7.1
 - **Volume finale a −0,3 dB** (scheda Export): il brano viene alzato o abbassato tutto allo stesso modo finché il picco è a −0,3 dB, anche con gli effetti spenti.
 - **Compressore** leggero negli effetti, con la sua casella: al massimo 6 dB sui colpi più forti, attacco e rilascio morbidi, il picco resta dov'era.

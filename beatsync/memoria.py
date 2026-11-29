@@ -121,8 +121,10 @@ def _locations(folder):
     return [_folder_file(folder), _fallback_file(folder)]
 
 
-def load(path):
-    """Voce salvata per il file audio `path`, o None se manca o non vale più."""
+def load(path, any_version=False):
+    """Voce salvata per il file audio `path`, o None se manca o non vale più.
+    any_version=True: va bene anche una voce di una versione precedente del programma
+    (per riprendere i tagli, non l'analisi)."""
     if disabled():
         return None
     folder, name = os.path.split(os.path.abspath(path))
@@ -139,7 +141,7 @@ def load(path):
             e = data["brani"].get(name)
             if not isinstance(e, dict):
                 continue
-            if e.get("file") == fid and e.get("versione_analisi") == analysis_tag():
+            if e.get("file") == fid and (any_version or e.get("versione_analisi") == analysis_tag()):
                 if best is None or float(e.get("salvato", 0)) > float(best.get("salvato", 0)):
                     best = e
     return best
