@@ -9,8 +9,8 @@ In prova (ramo beta-engine, beta solo per Paolo):
 
 Richiesto da Paolo (29/11/2026):
 - **Gain finale a 0 dB**: opzione per portare il volume finale al massimo senza
-  distorcere (normalizzazione del picco; decidere se a 0 dB esatti o con un piccolo
-  margine, es. −0,3 dB, per i convertitori/MP3).
+  distorcere (normalizzazione del picco a **−0,3 dBFS**, deciso da Paolo il 29/11/2026:
+  margine per lettori e MP3).
 - **Compressore negli effetti**: leggero, "senza stravolgere" il brano (pochi dB di
   riduzione, attacco/rilascio morbidi), con la sua casella per abilitarlo come gli
   altri effetti, e senza toccare il risultato quando è spento.
