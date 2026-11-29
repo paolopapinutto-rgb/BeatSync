@@ -351,8 +351,7 @@ s += [P("9. Problemi comuni", h2),
              ["Voglio rifare l'analisi di un brano", "Premi ↺ in Correzioni: il brano viene rianalizzato da capo. "
               "Per ripartire da zero con tutta la cartella, cancella il file nascosto .beatsync_memoria.json."],
              ["Non vedo tutti i pulsanti", "Allarga la finestra o massimizzala: la finestra non si stringe sotto "
-              "la misura in cui tutto sta a vista. Solo su schermi molto piccoli le schede a destra scorrono con "
-              "la rotella del mouse."],
+              "la misura in cui tutto sta a vista."],
              ["Il programma non si apre o si chiude", "Il dettaglio dell'errore è in "
               "%LOCALAPPDATA%\\BeatSync\\beatsync.log (Windows). Mandalo a chi ti ha dato il programma."]],
             [0.34, 0.66])]

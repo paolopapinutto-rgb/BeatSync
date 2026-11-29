@@ -214,14 +214,15 @@ def _check_layout(root, app, label):
                             f"{tab.view.winfo_height()} px a disposizione)")
         img = _grab_in_window(root, view)
         if img is not None and _looks_empty(img):
-            problems.append(f"{label}: la scheda {i} sembra vuota (niente disegnato)")
+            problems.append(f"{label}: la scheda {i} sembra vuota (niente disegnato) "
+                            f"zona {view}, finestra {_box(root)}")
+            d = os.environ.get("BEATSYNC_SHOTS")
+            if d:
+                img.save(os.path.join(d, f"vuota_{label}_{i}.png"))
         for c in _controls(tab.inner):
-            tab.see(c)
-            _pump(root)
             if not (_inside(c, view, tol=2) and _inside(c, win)):
                 problems.append(f"{label}: scheda {i}, {_name(c)} non raggiungibile "
                                 f"{_why(c)} (vista {view}, finestra {win})")
-        tab._yview("moveto", 0)
     app.nb.select(0)
     _pump(root)
     return problems
