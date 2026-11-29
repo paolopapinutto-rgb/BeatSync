@@ -340,6 +340,7 @@ class App:
         # ---------------- corpo: lista | centro | impostazioni
         body = ttk.Frame(r, style="Bg.TFrame")
         body.pack(side="top", fill="both", expand=True)
+        self.body = body
 
         left = ttk.Frame(body, padding=(8, 4, 4, 8), width=self.px(240))
         left.pack(side="left", fill="y")
@@ -435,6 +436,15 @@ class App:
             if not r.winfo_ismapped() or tab.view.winfo_height() <= 1:
                 self._refine_tries += 1
                 if self._refine_tries < 50:
+                    r.after(100, self._refine_minsize)
+                return
+            # le misure valgono solo se la disposizione è già assestata (durante un
+            # ridimensionamento la finestra cambia prima dei riquadri interni)
+            rh, th, bh = r.winfo_height(), self.toolbar.winfo_height(), self.body.winfo_height()
+            nh, ph = self.nb.winfo_height(), self.right.winfo_height()
+            if abs(rh - th - bh) > 2 or abs(bh - ph) > 2 or tab.view.winfo_height() >= nh:
+                self._refine_tries += 1
+                if self._refine_tries < 200:
                     r.after(100, self._refine_minsize)
                 return
             min_w, min_h = self.min_size
