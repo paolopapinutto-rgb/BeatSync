@@ -9,6 +9,13 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.7
+- **Equalizzazione** a 5 bande (Bassi 80 Hz, Medio-bassi 250 Hz, Medi 1 kHz, Medio-alti 3,5 kHz, Alti 10 kHz, da −6 a +6 dB) nella scheda Suono.
+- Ampiezza stereo, Calore ed Equalizzazione hanno ognuno la sua casella per abilitarli; «Effetti» li accende e spegne tutti insieme.
+- **Finestra ridimensionabile**: se è stretta i pulsanti vanno a capo e le schede scorrono, così resta tutto a vista.
+- **Memoria delle analisi**: riaprendo una cartella i brani già analizzati non vengono rianalizzati, e tornano le correzioni a mano e le impostazioni di ogni brano. Se un file cambia viene rianalizzato da solo.
+- Senza effetti il risultato è identico a quello della 0.6.
+
 ### Novità della 0.6
 - Ascolto: il suono resta allineato alla linea di avanzamento (nuovo motore audio, che tiene conto della latenza della scheda).
 - Barra spaziatrice: play/pausa sempre, anche dopo aver cliccato un pulsante; la pausa riparte dal punto in cui si era fermata.

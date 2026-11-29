@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.6 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.7 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.6, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.7, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -165,7 +165,8 @@ s += [P("2. La finestra", h2),
              ["Barra strumenti", "Aprire i brani o una cartella intera, ascoltare (con o senza metronomo), attivare e disattivare gli "
               "Effetti, passare dalla vista Originale a quella Sincronizzata, zoom, esportare. «?» apre la guida rapida. "
               "Quando esce una versione nuova compare il pulsante «⬆ Nuova versione»; la barra di avanzamento "
-              "mostra quanti brani sono stati analizzati o esportati."],
+              "mostra quanti brani sono stati analizzati o esportati. La finestra si può allargare e stringere: "
+              "se è stretta i pulsanti vanno a capo su più righe, così restano tutti a vista."],
              ["Lista brani", "Tutti i brani aperti. Simboli: ● pronto · ⚠ con avvisi · ✓ esportato · ✗ errore · … in "
               "analisi. A destra del nome c'è il BPM finale."],
              ["Titolo e BPM", "Nome del brano, durata, modalità e, in grande, il BPM finale."],
@@ -178,8 +179,9 @@ s += [P("2. La finestra", h2),
               "sono tutte uguali e vicinissime allo zero."],
              ["Scheda Griglia", "Modalità, battiti per battuta, BPM, arrotondamento, limite, intro, mediana/media "
               "(capitolo 4). Sotto: Correzioni (spostare l'«1», BPM doppio o dimezzato)."],
-             ["Scheda Suono", "Effetti Stereo + Calore con i due cursori, ed Export: formato, motore di stretch, marker, "
-              "copia con metronomo, report."],
+             ["Scheda Suono", "Effetti: interruttore generale, poi Ampiezza stereo, Calore ed Equalizzazione, "
+              "ognuno con la sua casella per abilitarlo. Sotto, Export: formato, motore di stretch, marker, "
+              "copia con metronomo, report. Se la finestra è bassa, le schede scorrono con la rotella."],
              ["Scheda Analisi", "BPM mediana/media/finale, battute, stretch minimo e massimo, deriva del tempo, "
               "<b>Tempo originale</b> (già fisso o variabile), affidabilità dell'«1», avvisi."],
              ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori."]],
@@ -206,9 +208,20 @@ s += steps([
     ("Esporta", "<b>Esporta</b> (Ctrl+S) salva il brano selezionato e ti chiede dove. <b>Esporta tutti</b> salva "
      "tutta la lista, nella cartella di ogni originale oppure in una cartella che scegli."),
 ])
-s += note("<b>Effetti Stereo + Calore.</b> Il pulsante Effetti nella barra in alto li attiva e disattiva al volo, "
-          "anche durante l'ascolto. Usano solo filtri lineari a fase zero: niente distorsione né compressione. Se il "
-          "volume finale supererebbe 0 dB viene abbassato in modo uniforme, e il report indica di quanto.")
+s += note("<b>Effetti.</b> Il pulsante Effetti nella barra in alto (o «Effetti attivi» nella scheda Suono) li "
+          "accende e spegne tutti al volo, anche durante l'ascolto. Ogni effetto ha poi la sua casella: "
+          "<b>Ampiezza stereo</b> (100–160%, i bassi restano al centro), <b>Calore</b> (0–100%: bassi caldi un po' "
+          "più pieni, acuti duri un po' più morbidi) ed <b>Equalizzazione</b> a 5 bande: Bassi 80 Hz, Medio-bassi "
+          "250 Hz, Medi 1 kHz, Medio-alti 3,5 kHz, Alti 10 kHz, da −6 a +6 dB a passi di 0,5 dB. Doppio clic su un "
+          "cursore lo riporta a 0 dB, «Azzera» le riporta tutte. Usano solo filtri lineari a fase zero: niente "
+          "distorsione né compressione. Se il volume finale supererebbe 0 dB viene abbassato in modo uniforme, e il "
+          "report indica di quanto.")
+s += note("<b>Memoria delle analisi.</b> BeatSync ricorda i brani già analizzati: riaprendo una cartella (o gli "
+          "stessi file) l'analisi non si rifà e tornano anche le correzioni fatte a mano e le impostazioni di ogni "
+          "brano, effetti compresi. La memoria sta in un file nascosto, <b>.beatsync_memoria.json</b>, nella "
+          "cartella dei brani (se la cartella è protetta da scrittura, nella cartella dell'utente: "
+          "%LOCALAPPDATA%\\BeatSync\\memoria su Windows, ~/Library/Caches/BeatSync su Mac). Se un brano "
+          "cambia, o arriva una nuova versione di BeatSync, quel brano viene rianalizzato da solo.")
 
 s += [P("4. Impostazioni", h2),
       P("Le modifiche si applicano subito: grafico, valori e anteprima si aggiornano da soli. Ogni brano ricorda le "
@@ -334,6 +347,10 @@ s += [P("9. Problemi comuni", h2),
              ["Il risultato «saltella»", "Controlla nella vista Originale che le linee gialle siano sui colpi giusti e "
               "correggi l'«1». Usa la modalità Per battuta e il motore Trasparente."],
              ["Non si sente nulla", "Controlla il volume e l'uscita audio predefinita del sistema."],
+             ["Voglio rifare l'analisi di un brano", "Premi ↺ in Correzioni: il brano viene rianalizzato da capo. "
+              "Per ripartire da zero con tutta la cartella, cancella il file nascosto .beatsync_memoria.json."],
+             ["Non vedo tutti i pulsanti", "Allarga la finestra o massimizzala; sotto la misura minima non si "
+              "stringe. Le schede a destra scorrono con la rotella del mouse."],
              ["Il programma non si apre o si chiude", "Il dettaglio dell'errore è in "
               "%LOCALAPPDATA%\\BeatSync\\beatsync.log (Windows). Mandalo a chi ti ha dato il programma."]],
             [0.34, 0.66])]

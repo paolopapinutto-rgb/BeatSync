@@ -68,6 +68,23 @@ questi.
 3. Alla fine **BeatSync.app** è nella cartella superiore, e puoi trascinarla
    in Applicazioni.
 
+## Novità della 0.7
+
+- **Equalizzazione** a 5 bande (80 Hz, 250 Hz, 1 kHz, 3,5 kHz, 10 kHz, ±6 dB) nella
+  scheda Suono, accanto ad Ampiezza stereo e Calore. Ogni effetto ha la sua casella
+  per abilitarlo, più l'interruttore generale «Effetti». Da riga di comando:
+  `--fx --eq 0,2,0,-1,1`.
+- **Finestra ridimensionabile**: con la finestra stretta la barra strumenti va a capo
+  e le schede scorrono, così tutti i pulsanti restano a vista (misura minima
+  780×540).
+- **Memoria delle analisi**: riaprendo una cartella i brani già analizzati non vengono
+  rianalizzati. Il file nascosto `.beatsync_memoria.json` nella cartella dei brani
+  (o in `%LOCALAPPDATA%\BeatSync\memoria` se la cartella non è scrivibile) conserva
+  analisi, correzioni manuali e impostazioni; vale solo finché il file audio non
+  cambia. Si disattiva con `BEATSYNC_NO_MEMORY=1`.
+- I test automatici girano su Linux, Windows e Mac, con prove della finestra a
+  diverse misure.
+
 ## Novità della 0.6
 
 - **Griglia per i software DJ**: tag «Serato BeatGrid» nel WAV e file
@@ -106,6 +123,9 @@ questi.
   - *Ampiezza stereo* (100–160%): mid/side sopra 150 Hz, con i bassi al
     centro e compatibile in mono.
   - *Calore* (0–100%): fino a +3 dB verso 120 Hz e fino a −2 dB sopra 8 kHz.
+  - *Equalizzazione*: 5 bande, da −6 a +6 dB.
+
+  Ogni effetto si abilita con la sua casella.
 
   Usano solo filtri a fase zero, senza distorsione. Il volume si abbassa da
   solo, in modo uniforme, se il risultato supererebbe 0 dB.
@@ -222,5 +242,5 @@ Ogni volta che il codice viene caricato su GitHub, GitHub Actions crea da solo:
   ffmpeg incluso).
 
 Si scaricano dalla scheda **Actions** del repository, aprendo l'ultima
-esecuzione riuscita (sezione *Artifacts*). Creando un tag `v0.5`, `v0.6`…
+esecuzione riuscita (sezione *Artifacts*). Creando un tag `v0.6`, `v0.7`…
 i tre file vengono pubblicati anche nella scheda **Releases**.
