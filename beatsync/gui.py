@@ -520,6 +520,7 @@ class App:
         self.v_clickcopy = tk.BooleanVar(value=False)
         self.v_report = tk.BooleanVar(value=True)
         self.v_djgrid = tk.BooleanVar(value=True)
+        self.v_enginedj = tk.BooleanVar(value=False)
         self.v_format = tk.StringVar(value=FORMAT_OPTS[0][0])
         self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
         self.v_sections = tk.BooleanVar(value=True)
@@ -673,6 +674,14 @@ class App:
             row=6, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
             row=7, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(e, text="Griglia in Engine DJ (beta)", variable=self.v_enginedj).grid(
+            row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Button(e, text="Aggiorna Engine DJ", command=self.engine_update_all).grid(
+            row=9, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        ttk.Label(e, text="Chiudi Engine DJ prima. Il brano esportato deve essere già in "
+                          "Engine DJ e analizzato.", style="Dim.TLabel",
+                  wraplength=self.px(250), justify="left").grid(
+            row=10, column=0, columnspan=2, sticky="w")
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
@@ -692,7 +701,7 @@ class App:
 
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
-                  self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
+                  self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid, self.v_enginedj,
                   self.v_format, self.v_pitch, self.v_sections,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
                   self.v_eq_on, *self.v_eq):
@@ -1039,6 +1048,7 @@ class App:
             self.v_clickcopy.set(s.click_copy)
             self.v_report.set(s.report)
             self.v_djgrid.set(getattr(s, "dj_grid", True))
+            self.v_enginedj.set(getattr(s, "engine_dj", False))
             self.v_format.set(_label_of(FORMAT_OPTS, getattr(s, "out_format", "wav")))
             self.v_pitch.set(_label_of(PITCH_OPTS, getattr(s, "keep_pitch", True)))
             self.v_sections.set(getattr(s, "sections", True))
@@ -1085,6 +1095,7 @@ class App:
         s.click_copy = bool(self.v_clickcopy.get())
         s.report = bool(self.v_report.get())
         s.dj_grid = bool(self.v_djgrid.get())
+        s.engine_dj = bool(self.v_enginedj.get())
         s.out_format = _value_of(FORMAT_OPTS, self.v_format.get())
         s.keep_pitch = bool(_value_of(PITCH_OPTS, self.v_pitch.get()))
         s.sections = bool(self.v_sections.get())
@@ -1560,6 +1571,33 @@ class App:
                 messagebox.showinfo("Esporta", f"Esportati {len(lst)} file.\n\n" +
                                     "\n".join(lst[:8]) + ("\n…" if len(lst) > 8 else ""))
         self.submit("Esporto…", job, done, key=("export",))
+
+    def engine_update_all(self):
+        """BETA: scrive in Engine DJ la griglia di tutti i brani esportati della lista."""
+        items = [t for t in self.tracks if t.exported_to and t.plan is not None]
+        if not items:
+            messagebox.showinfo("Engine DJ", "Esporta prima i brani: la griglia scritta in "
+                                             "Engine DJ è quella del file esportato.")
+            return
+
+        def job():
+            from . import engine_dj
+            if engine_dj.engine_running():
+                self._post("log", "✗ Engine DJ è aperto: chiudilo e riprova.")
+                return 0
+            ok = 0
+            for t in items:
+                msg = t.engine_update()
+                good = msg.startswith("griglia scritta")
+                ok += good
+                self._post("log", ("✓ " if good else "✗ ") + f"{t.name} → Engine DJ: {msg}")
+            return ok
+
+        def done(ok):
+            if ok:
+                messagebox.showinfo("Engine DJ", f"Griglia scritta in Engine DJ per {ok} "
+                                                 f"brani su {len(items)}.\nDettagli nel registro.")
+        self.submit("Aggiorno Engine DJ…", job, done, key=("engine",))
 
     # ============================================================ disegno
     def schedule_redraw(self):

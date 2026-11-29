@@ -303,6 +303,20 @@ s += [P("6. Usare i brani nei software DJ", h2),
               "sinistra apri <i>rekordbox xml → BeatSync</i>, seleziona i brani e scegli <i>Importa nella "
               "raccolta</i>. Arrivano con la griglia e un memory cue sul primo «1». Ogni esportazione aggiunge "
               "o aggiorna i brani nello stesso file."],
+             ["Engine DJ (Denon, Engine Prime) – via file Rekordbox",
+              "Il modo sicuro: Engine DJ importa la griglia da <b>BeatSync_rekordbox.xml</b>. In Engine DJ apri le "
+              "impostazioni (ingranaggio) → <i>Libreria</i>, attiva la libreria <i>rekordbox</i> e scegli quel "
+              "file; poi nella colonna di sinistra apri <i>rekordbox → BeatSync</i>, tasto destro → "
+              "<i>Importa</i>. Non tocca la tua libreria finché non importi."],
+             ["Engine DJ – scrittura diretta (beta)",
+              "Scheda Export → <b>Griglia in Engine DJ (beta)</b>. 1) Esporta il brano con BeatSync. 2) Aggiungi "
+              "il file esportato a Engine DJ e lascialo analizzare. 3) <b>Chiudi Engine DJ</b>. 4) In BeatSync "
+              "premi <b>Aggiorna Engine DJ</b>: la griglia di Engine diventa quella di BeatSync (anche con più "
+              "tempi), con il BPM, e viene bloccata perché Engine non la rianalizzi. Prima della prima modifica "
+              "BeatSync fa una copia di sicurezza del database accanto a m.db "
+              "(m.db.beatsync_backup_data_ora). Con Engine DJ aperto non scrive niente. Se l'«1» o la griglia "
+              "non tornano, chiudi Engine DJ e rimetti la copia di sicurezza al posto di m.db. Funziona con "
+              "Engine DJ dalla 2.0 alla 5.0; consigliati WAV, AIFF o FLAC."],
              ["VirtualDJ, Traktor, Ableton, FL Studio", "Leggono il BPM dai tag (ID3 e ACID): con un brano a tempo "
               "fisso la loro analisi trova subito la griglia giusta."]],
             [0.25, 0.75])]
