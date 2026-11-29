@@ -139,38 +139,64 @@ class FlowBar(ttk.Frame):
 
 class ScrollFrame(ttk.Frame):
     """Contenitore con barra di scorrimento verticale, che compare solo se serve.
-    I controlli vanno messi in `self.inner`."""
+    I controlli vanno messi in `self.inner`.
 
-    def __init__(self, parent, bg, **kw):
+    Niente canvas: il contenuto è un riquadro spostato in su o in giù dentro una
+    "finestrella" che lo ritaglia. Così funziona uguale su Windows, Mac e Linux
+    (sul Mac i controlli dentro un canvas a volte non vengono disegnati)."""
+
+    STEP = 30                       # pixel per scatto della rotella
+
+    def __init__(self, parent, bg=None, **kw):
         super().__init__(parent, **kw)
-        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0, width=10, height=10)
-        self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=self.bar.set)
-        self.inner = ttk.Frame(self.canvas)
-        self._win = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
-        self.canvas.pack(side="left", fill="both", expand=True)
+        self.view = ttk.Frame(self)
+        self.bar = ttk.Scrollbar(self, orient="vertical", command=self._yview)
+        self.view.pack(side="left", fill="both", expand=True)
+        self.inner = ttk.Frame(self.view)
+        self.inner.place(x=0, y=0, relwidth=1.0)
+        self._off = 0
         self._bar_on = False
+        self._updating = False
         self.inner.bind("<Configure>", lambda e: self._update())
-        self.canvas.bind("<Configure>", lambda e: self._update())
+        self.view.bind("<Configure>", lambda e: self._update())
         self.bind("<Enter>", lambda e: self._wheel_bind(True))
         self.bind("<Leave>", lambda e: self._maybe_unbind())
 
     @property
     def needs_scroll(self):
-        return self.inner.winfo_reqheight() > self.canvas.winfo_height() + 1
+        return self.inner.winfo_reqheight() > self.view.winfo_height() + 1
 
     def _update(self):
-        self.canvas.itemconfigure(self._win, width=self.canvas.winfo_width())
-        h = self.inner.winfo_reqheight()
-        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), h))
-        need = self.needs_scroll
-        if need and not self._bar_on:
-            self.bar.pack(side="right", fill="y", before=self.canvas)
-            self._bar_on = True
-        elif not need and self._bar_on:
-            self.bar.pack_forget()
-            self._bar_on = False
-            self.canvas.yview_moveto(0)
+        if self._updating:
+            return
+        self._updating = True
+        try:
+            ch = max(1, self.inner.winfo_reqheight())
+            vh = self.view.winfo_height()
+            if vh <= 1:
+                return
+            need = ch > vh + 1
+            if need and not self._bar_on:
+                self.bar.pack(side="right", fill="y", before=self.view)
+                self._bar_on = True
+            elif not need and self._bar_on:
+                self.bar.pack_forget()
+                self._bar_on = False
+            self._off = int(min(max(0, self._off), max(0, ch - vh)))
+            self.inner.place_configure(y=-self._off, height=ch)
+            self.bar.set(self._off / ch, min(1.0, (self._off + vh) / ch))
+        finally:
+            self._updating = False
+
+    def _yview(self, *args):
+        ch = max(1, self.inner.winfo_reqheight())
+        vh = max(1, self.view.winfo_height())
+        if args and args[0] == "moveto":
+            self._off = float(args[1]) * ch
+        elif args and args[0] == "scroll":
+            n = int(args[1])
+            self._off += n * (self.STEP if args[2] == "units" else int(vh * 0.9))
+        self._update()
 
     def _wheel_bind(self, on):
         root = self.winfo_toplevel()
@@ -203,15 +229,16 @@ class ScrollFrame(ttk.Frame):
 
     def _scroll(self, n):
         if self.needs_scroll:
-            self.canvas.yview_scroll(n, "units")
+            self._yview("scroll", n, "units")
 
     def see(self, widget):
         """Fa scorrere fino a rendere visibile `widget` (contenuto in inner)."""
         if not self.needs_scroll:
             return
+        self.inner.update_idletasks()
         y = widget.winfo_rooty() - self.inner.winfo_rooty()
-        h = max(1, self.inner.winfo_reqheight())
-        self.canvas.yview_moveto(max(0.0, (y - 10) / h))
+        self._off = y - 10
+        self._update()
 
 
 # ------------------------------------------------------------------ app
