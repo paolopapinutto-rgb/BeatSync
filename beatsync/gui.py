@@ -504,10 +504,37 @@ class App:
         min_w, min_h = min(min_w, sw - 40), min(min_h, sh - 80)
         r.minsize(min_w, min_h)
         self.min_size = (min_w, min_h)
+        self._sw, self._sh = sw, sh
+        self._refine_tries = 0
+        r.after(100, self._refine_minsize)
         self.size_info = dict(right=right_w, tabs_h=tabs_h, header=header,
                               toolbar=self.toolbar.height_for(min_w), nb_w=self.nb.winfo_reqwidth(),
                               inner_w=[t.inner.winfo_reqwidth() for t in self.tabs],
                               inner_h=[t.inner.winfo_reqheight() for t in self.tabs])
+
+    def _refine_minsize(self):
+        """Quando la finestra è a schermo si misura lo spazio vero delle schede e si
+        corregge l'altezza minima: la scheda più alta deve stare intera."""
+        r = self.root
+        try:
+            sel = self.nb.index(self.nb.select())
+            tab = self.tabs[sel]
+            if not r.winfo_ismapped() or tab.view.winfo_height() <= 1:
+                self._refine_tries += 1
+                if self._refine_tries < 50:
+                    r.after(100, self._refine_minsize)
+                return
+            min_w, min_h = self.min_size
+            overhead = r.winfo_height() - tab.view.winfo_height()
+            overhead += self.toolbar.height_for(min_w) - self.toolbar.winfo_height()
+            tabs_h = max(t.inner.winfo_reqheight() for t in self.tabs)
+            need = min(max(tabs_h + 2 + overhead, self.px(380)), self._sh - 80)
+            if need != min_h:
+                self.min_size = (min_w, need)
+                r.minsize(min_w, need)
+            self.size_info["min_h_corretta"] = need
+        except tk.TclError:
+            pass
 
     def _on_resize(self, e=None):
         """Finestra ridimensionata: lista brani più stretta e pannelli bassi più corti
