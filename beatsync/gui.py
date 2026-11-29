@@ -525,6 +525,9 @@ class App:
         self.v_sections = tk.BooleanVar(value=True)
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
+        self.v_comp = tk.DoubleVar(value=30.0)
+        self.v_comp_on = tk.BooleanVar(value=False)
+        self.v_norm = tk.BooleanVar(value=False)
         self.v_width_on = tk.BooleanVar(value=True)
         self.v_warm_on = tk.BooleanVar(value=True)
         self.v_eq_on = tk.BooleanVar(value=False)
@@ -609,20 +612,22 @@ class App:
         ttk.Label(fx, text="Accende tutti quelli abilitati qui sotto.", style="Dim.TLabel"
                   ).pack(anchor="w", pady=(0, 4))
 
-        def slider(parent, var, lo, hi, lbl_var, width=6):
-            row = ttk.Frame(parent)
-            row.pack(fill="x")
-            sc = ttk.Scale(row, from_=lo, to=hi, variable=var, orient="horizontal")
-            sc.pack(side="left", fill="x", expand=True)
-            ttk.Label(row, textvariable=lbl_var, width=width, anchor="e").pack(side="right")
-            return sc
-
-        ttk.Checkbutton(fx, text="Ampiezza stereo", variable=self.v_width_on).pack(anchor="w")
+        # una riga per effetto: casella, cursore, valore
+        rows = ttk.Frame(fx)
+        rows.pack(fill="x")
+        rows.columnconfigure(1, weight=1)
         self.v_width_lbl = tk.StringVar(value="130%")
-        self.sc_width = slider(fx, self.v_width, 100, 160, self.v_width_lbl)
-        ttk.Checkbutton(fx, text="Calore", variable=self.v_warm_on).pack(anchor="w", pady=(8, 0))
         self.v_warm_lbl = tk.StringVar(value="40%")
-        self.sc_warm = slider(fx, self.v_warm, 0, 100, self.v_warm_lbl)
+        self.v_comp_lbl = tk.StringVar(value="30%")
+        for i, (txt, on, var, lo, hi, lv) in enumerate([
+                ("Ampiezza stereo", self.v_width_on, self.v_width, 100, 160, self.v_width_lbl),
+                ("Calore", self.v_warm_on, self.v_warm, 0, 100, self.v_warm_lbl),
+                ("Compressore", self.v_comp_on, self.v_comp, 0, 100, self.v_comp_lbl)]):
+            ttk.Checkbutton(rows, text=txt, variable=on).grid(row=i, column=0, sticky="w",
+                                                              padx=(0, 6), pady=2)
+            ttk.Scale(rows, from_=lo, to=hi, variable=var, orient="horizontal").grid(
+                row=i, column=1, sticky="ew")
+            ttk.Label(rows, textvariable=lv, width=5, anchor="e").grid(row=i, column=2, sticky="e")
 
         req = ttk.Frame(fx)
         req.pack(fill="x", pady=(8, 0))
@@ -673,6 +678,12 @@ class App:
             row=6, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
             row=7, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(e, text="Volume finale a −0,3 dB", variable=self.v_norm).grid(
+            row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Label(e, text="Alza o abbassa tutto il brano allo stesso modo finché il picco è "
+                          "a −0,3 dB (anche con gli effetti spenti).", style="Dim.TLabel",
+                  wraplength=self.px(250), justify="left").grid(row=9, column=0, columnspan=2,
+                                                               sticky="w")
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
@@ -695,7 +706,7 @@ class App:
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
                   self.v_format, self.v_pitch, self.v_sections,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
-                  self.v_eq_on, *self.v_eq):
+                  self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm):
             v.trace_add("write", lambda *a: self._on_var_change())
 
     # ============================================================ eventi
@@ -1048,6 +1059,9 @@ class App:
             self.v_width_on.set(s.fx_width_on)
             self.v_warm_on.set(s.fx_warmth_on)
             self.v_eq_on.set(s.fx_eq_on)
+            self.v_comp_on.set(getattr(s, "fx_comp_on", False))
+            self.v_comp.set(round(getattr(s, "fx_comp", 0.3) * 100))
+            self.v_norm.set(getattr(s, "normalize", False))
             for var, g in zip(self.v_eq, s.fx_eq):
                 var.set(float(g))
             self._fx_labels()
@@ -1097,6 +1111,12 @@ class App:
         s.fx_width_on = bool(self.v_width_on.get())
         s.fx_warmth_on = bool(self.v_warm_on.get())
         s.fx_eq_on = bool(self.v_eq_on.get())
+        s.fx_comp_on = bool(self.v_comp_on.get())
+        s.normalize = bool(self.v_norm.get())
+        try:
+            s.fx_comp = round(min(100.0, max(0.0, float(self.v_comp.get())))) / 100.0
+        except (ValueError, tk.TclError):
+            pass
         try:
             # passi di 0,5 dB, da −6 a +6
             s.fx_eq = tuple(round(min(EQ_MAX_DB, max(-EQ_MAX_DB, float(v.get()))) * 2) / 2
@@ -1109,6 +1129,7 @@ class App:
         try:
             self.v_width_lbl.set(f"{round(float(self.v_width.get()))}%")
             self.v_warm_lbl.set(f"{round(float(self.v_warm.get()))}%")
+            self.v_comp_lbl.set(f"{round(float(self.v_comp.get()))}%")
             for var, lv in zip(self.v_eq, self.v_eq_lbl):
                 g = round(float(var.get()) * 2) / 2
                 lv.set(("+" if g > 0 else "") + f"{g:.1f} dB".replace(".", ","))
@@ -1122,17 +1143,21 @@ class App:
     def fx_description(self, s):
         act = active_effects(s)
         if not act:
-            return "Effetti disattivati" if not s.fx_enabled else \
-                "Effetti attivi ma nessuno abilitato (o tutti a zero)"
+            base = ("Effetti disattivati" if not s.fx_enabled else
+                    "Effetti attivi ma nessuno abilitato (o tutti a zero)")
+            return base + ("; volume finale a −0,3 dB" if s.normalize else "")
         parts = []
         if "stereo" in act:
             parts.append(f"stereo {round(s.fx_width * 100)}%")
         if "calore" in act:
             parts.append(f"calore {round(s.fx_warmth * 100)}%")
+        if "comp" in act:
+            parts.append(f"compressore {round(s.fx_comp * 100)}%")
         if "eq" in act:
             parts.append("EQ " + " ".join((f"{g:+.1f}" if g else "0").replace(".", ",")
                                           for g in s.fx_eq) + " dB")
-        return "Effetti attivi: " + ", ".join(parts)
+        txt = "Effetti attivi: " + ", ".join(parts)
+        return txt + ("; volume finale a −0,3 dB" if s.normalize else "")
 
     def _on_var_change(self):
         self._fx_labels()

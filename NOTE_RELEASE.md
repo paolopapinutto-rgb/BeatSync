@@ -10,6 +10,8 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
 ### Novità della 0.7.1
+- **Volume finale a −0,3 dB** (scheda Export): il brano viene alzato o abbassato tutto allo stesso modo finché il picco è a −0,3 dB, anche con gli effetti spenti.
+- **Compressore** leggero negli effetti, con la sua casella: al massimo 6 dB sui colpi più forti, attacco e rilascio morbidi, il picco resta dov'era.
 - Le impostazioni generali (formato, bit, modalità, limite, effetti…) restano anche chiudendo BeatSync: un brano mai aperto prima parte da quelle usate l'ultima volta.
 
 ### Novità della 0.7

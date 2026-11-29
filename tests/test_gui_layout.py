@@ -295,9 +295,13 @@ def test_folder_effects_play_export_and_memory(tmp_path, monkeypatch, env):
         app.v_eq_on.set(True)
         app.v_eq[2].set(4.2)                # passi di 0,5 dB → 4,0
         app.v_eq[4].set(-2.6)               # → −2,5
+        app.v_comp_on.set(True)
+        app.v_comp.set(40.0)
+        app.v_norm.set(True)
         _pump(root, lambda: t.settings.fx_eq_on and app._settings_after is None, at_least=0.6)
         assert t.settings.fx_enabled and not t.settings.fx_width_on and t.settings.fx_warmth_on
         assert t.settings.fx_eq == (0.0, 0.0, 4.0, 0.0, -2.5)
+        assert t.settings.fx_comp_on and t.settings.fx_comp == 0.4 and t.settings.normalize
         assert app.v_eq_lbl[2].get() == "+4,0 dB" and app.v_eq_lbl[4].get() == "-2,5 dB"
         assert n["analyze"] == 2, "cambiare gli effetti non deve rianalizzare"
         mem = json.loads((folder / ".beatsync_memoria.json").read_text("utf-8"))
@@ -327,6 +331,8 @@ def test_folder_effects_play_export_and_memory(tmp_path, monkeypatch, env):
         rep = json.loads((tmp_path / "out" / "brano_sync_report.json").read_text("utf-8"))
         assert rep["effetti"]["equalizzazione_db"]["Bassi 80 Hz"] == 3.0
         assert rep["effetti"]["ampiezza_stereo_pct"] is None
+        assert rep["effetti"]["compressore_pct"] == 40
+        assert rep["effetti"]["volume_finale_a_meno_0_3_db"] is True
         # sposta un battito: la correzione va in memoria
         t.move_beat(4, float(t.analysis.beats[4]) + 0.015)
         moved = float(t.analysis.beats[4])

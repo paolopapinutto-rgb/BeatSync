@@ -9,8 +9,14 @@ finti, quindi nessun artefatto:
 - Equalizzazione: 5 bande (80 Hz, 250 Hz, 1 kHz, 3,5 kHz, 10 kHz), ±6 dB.
 - Ogni effetto si attiva e disattiva per conto suo; "Effetti attivi" li accende
   e spegne tutti insieme.
-- Protezione: se il risultato supera 0 dB, il volume viene abbassato in modo
+- Compressore: leggero (2:1, ginocchio morbido, al massimo 6 dB di riduzione,
+  attacco e rilascio morbidi), poi il picco torna dov'era: il brano non cambia
+  volume, solo i colpi più forti si avvicinano al resto.
+- Protezione: se il risultato supera −0,3 dB, il volume viene abbassato in modo
   uniforme (niente limiter, niente distorsione).
+- Volume finale a −0,3 dB (casella a parte, vale anche con gli effetti spenti):
+  tutto il brano viene alzato o abbassato in modo uniforme finché il picco è a
+  −0,3 dBFS.
 """
 import numpy as np
 from scipy import signal
@@ -105,6 +111,55 @@ def equalizer(x, sr, gains_db):
     return y
 
 
+CEILING_DB = -0.3
+COMP_MAX_GR_DB = 6.0
+
+
+def compressor(x, sr, amount, block_ms=5.0, attack_ms=10.0, release_ms=150.0):
+    """Compressore leggero e "trasparente". amount 0..1 sceglie la soglia (da 2 a 14 dB
+    sotto il picco del brano); rapporto 2:1, ginocchio di 6 dB, riduzione massima 6 dB.
+    Il guadagno si calcola a blocchi di 5 ms (canali collegati, così l'immagine
+    stereo non si sposta), si ammorbidisce con attacco e rilascio, anticipato di un
+    tempo di attacco (si lavora sul file intero, quindi si può guardare avanti) e
+    interpolato campione per campione. Alla fine il picco torna quello di prima."""
+    if amount <= 0 or len(x) == 0:
+        return x
+    y = x.astype(np.float64)
+    a = np.abs(y) if y.ndim == 1 else np.max(np.abs(y), axis=1)
+    peak = float(a.max())
+    if peak <= 0:
+        return x
+    hop = max(1, int(sr * block_ms / 1000))
+    nb = int(np.ceil(len(a) / hop))
+    pad = np.zeros(nb * hop)
+    pad[:len(a)] = a
+    lvl = 20 * np.log10(pad.reshape(nb, hop).max(axis=1) + 1e-9)
+    thr = 20 * np.log10(peak) - (2.0 + 12.0 * float(np.clip(amount, 0, 1)))
+    knee, ratio = 6.0, 2.0
+    over = lvl - thr
+    gr = np.where(over <= -knee / 2, 0.0,
+                  np.where(over >= knee / 2, over * (1 - 1 / ratio),
+                           (1 - 1 / ratio) * (over + knee / 2) ** 2 / (2 * knee)))
+    gr = np.minimum(gr, COMP_MAX_GR_DB)
+    # attacco/rilascio sui blocchi (pochi valori: un ciclo è veloce)
+    ka = np.exp(-block_ms / attack_ms)
+    kr = np.exp(-block_ms / release_ms)
+    sm = np.empty_like(gr)
+    g = float(gr[0])                  # parte già al livello giusto (niente "buco" iniziale)
+    for i, v in enumerate(gr):
+        g = ka * g + (1 - ka) * v if v > g else kr * g + (1 - kr) * v
+        sm[i] = g
+    look = max(1, int(round(attack_ms / block_ms)))
+    sm = np.concatenate([sm[look:], np.repeat(sm[-1:], look)])     # anticipo
+    centers = np.arange(nb) * hop + hop / 2
+    gain = 10 ** (-np.interp(np.arange(len(a)), centers, sm) / 20)
+    y = y * (gain if y.ndim == 1 else gain[:, None])
+    new_peak = float(np.max(np.abs(y)))
+    if new_peak > 0:
+        y *= peak / new_peak
+    return y
+
+
 def active_effects(settings):
     """Nomi degli effetti che verranno applicati (vuoto = nessuno)."""
     if not getattr(settings, "fx_enabled", False):
@@ -116,13 +171,17 @@ def active_effects(settings):
         out.append("calore")
     if getattr(settings, "fx_eq_on", False) and any(abs(v) >= 0.05 for v in getattr(settings, "fx_eq", [])):
         out.append("eq")
+    if getattr(settings, "fx_comp_on", False) and getattr(settings, "fx_comp", 0) > 0:
+        out.append("comp")
     return out
 
 
 def apply(x, sr, settings):
-    """Applica gli effetti attivi. Restituisce (audio float32, guadagno applicato dB)."""
+    """Applica gli effetti attivi e, se scelto, porta il picco a −0,3 dB.
+    Restituisce (audio float32, guadagno di volume applicato in dB)."""
     act = active_effects(settings)
-    if not act:
+    norm = bool(getattr(settings, "normalize", False))
+    if not act and not norm:
         return x, 0.0
     y = x
     if "eq" in act:
@@ -131,10 +190,12 @@ def apply(x, sr, settings):
         y = stereo_width(y, sr, settings.fx_width)
     if "calore" in act:
         y = warmth(y, sr, settings.fx_warmth)
+    if "comp" in act:
+        y = compressor(y, sr, settings.fx_comp)
     peak = float(np.max(np.abs(y))) if len(y) else 0.0
-    ceiling = 10 ** (-0.3 / 20)                     # −0,3 dBFS
+    ceiling = 10 ** (CEILING_DB / 20)               # −0,3 dBFS
     gain_db = 0.0
-    if peak > ceiling:
+    if peak > 0 and (peak > ceiling or norm):
         g = ceiling / peak
         y = y * g
         gain_db = 20 * np.log10(g)

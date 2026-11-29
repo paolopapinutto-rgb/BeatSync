@@ -49,6 +49,9 @@ class Settings:
     fx_warmth: float = 0.4       # 0..1
     fx_eq_on: bool = False       # equalizzazione attiva
     fx_eq: tuple = (0.0, 0.0, 0.0, 0.0, 0.0)   # dB per banda (80, 250, 1k, 3,5k, 10k Hz)
+    fx_comp_on: bool = False     # compressore leggero attivo
+    fx_comp: float = 0.3         # 0..1 quantità di compressione
+    normalize: bool = False      # volume finale: picco a −0,3 dB (anche senza effetti)
 
     def copy(self):
         return copy.deepcopy(self)
@@ -86,7 +89,7 @@ class Settings:
 # campi che richiedono una nuova analisi quando cambiano
 ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm")
 FX_FIELDS = ("fx_enabled", "fx_width_on", "fx_width", "fx_warmth_on", "fx_warmth",
-             "fx_eq_on", "fx_eq")
+             "fx_eq_on", "fx_eq", "fx_comp_on", "fx_comp", "normalize")
 
 
 def click_track(n, sr, times, accents, gain=0.45):
@@ -518,8 +521,10 @@ class Track:
                            "calore_pct": round(s.fx_warmth * 100) if "calore" in act else None,
                            "equalizzazione_db": ({lab: g for (_, _, lab), g in zip(effects.EQ_BANDS, s.fx_eq)}
                                                  if "eq" in act else None),
-                           "volume_ridotto_db": round(fx_gain, 2)}
-                          if act else "disattivati")
+                           "compressore_pct": round(s.fx_comp * 100) if "comp" in act else None,
+                           "volume_finale_a_meno_0_3_db": bool(s.normalize),
+                           "volume_cambiato_db": round(fx_gain, 2)}
+                          if (act or s.normalize) else "disattivati")
         if s.report:
             save_report(rep, base + "_report.json")
             save_plot(p, base + "_battute.png", stem)

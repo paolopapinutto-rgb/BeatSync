@@ -7,7 +7,7 @@ In prova (ramo beta-engine, beta solo per Paolo):
 - Griglia scritta nel database di Engine DJ: da confermare su Engine DJ vero prima di
   portarla in main.
 
-Richiesto da Paolo (29/11/2026):
+Richiesto da Paolo (29/11/2026) – FATTO sul ramo effetti-0.7.1:
 - **Gain finale a 0 dB**: opzione per portare il volume finale al massimo senza
   distorcere (normalizzazione del picco a **−0,3 dBFS**, deciso da Paolo il 29/11/2026:
   margine per lettori e MP3).
