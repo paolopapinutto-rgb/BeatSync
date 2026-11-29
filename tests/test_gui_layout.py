@@ -212,6 +212,8 @@ def test_window_resizable_everything_visible(tmp_path, monkeypatch, env):
         assert root.resizable() == (True, True)
         _open_folder(app, root, folder, monkeypatch, gui)
         app._show_update("v9.9", "https://example.invalid")      # anche il pulsante aggiornamento
+        _pump(root, lambda: "min_h_corretta" in app.size_info or app._refine_tries >= 50,
+              timeout=10, at_least=0.5)
         mw, mh = root.minsize()
         print("misura minima", mw, mh, app.size_info)
         # misure "logiche": con lo schermo ingrandito (125%, 150%) tutto scala insieme
