@@ -6,12 +6,12 @@ manuali. L'interfaccia chiama solo questi metodi.
 import copy
 import os
 import time
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, fields
 
 import numpy as np
 
-from . import djgrid, effects
-from .analysis import analyze
+from . import djgrid, effects, memoria
+from .analysis import Analysis, analyze
 from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_tags
 from .report import make_report, save_plot, save_report
 from .warp import (VARISPEED_MAX, build_plan, out_bar_starts, out_beat_times, render,
@@ -42,17 +42,51 @@ class Settings:
     sections: bool = True        # rileva i cambi di tempo voluti (più sezioni)
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
-    fx_enabled: bool = False     # effetti Stereo + Calore
+    fx_enabled: bool = False     # interruttore generale degli effetti
+    fx_width_on: bool = True     # ampiezza stereo attiva
     fx_width: float = 1.3        # 1.0 = originale
+    fx_warmth_on: bool = True    # calore attivo
     fx_warmth: float = 0.4       # 0..1
+    fx_eq_on: bool = False       # equalizzazione attiva
+    fx_eq: tuple = (0.0, 0.0, 0.0, 0.0, 0.0)   # dB per banda (80, 250, 1k, 3,5k, 10k Hz)
 
     def copy(self):
         return copy.deepcopy(self)
 
+    def to_dict(self):
+        d = asdict(self)
+        d["fx_eq"] = [float(v) for v in self.fx_eq]
+        return d
+
+    @classmethod
+    def from_dict(cls, d, base=None):
+        """Impostazioni salvate → Settings; i campi mancanti o strani restano quelli di base."""
+        s = (base or cls()).copy()
+        for f in fields(cls):
+            if f.name not in d:
+                continue
+            old, v = getattr(s, f.name), d[f.name]
+            try:
+                if f.name == "fx_eq":
+                    v = tuple(float(x) for x in (list(v) + [0.0] * 5)[:5])
+                elif isinstance(old, bool):
+                    v = bool(v)
+                elif isinstance(old, int):
+                    v = int(v)
+                elif isinstance(old, float):
+                    v = float(v)
+                elif isinstance(old, str):
+                    v = str(v)
+            except (TypeError, ValueError):
+                continue
+            setattr(s, f.name, v)
+        return s
+
 
 # campi che richiedono una nuova analisi quando cambiano
 ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm")
-FX_FIELDS = ("fx_enabled", "fx_width", "fx_warmth")
+FX_FIELDS = ("fx_enabled", "fx_width_on", "fx_width", "fx_warmth_on", "fx_warmth",
+             "fx_eq_on", "fx_eq")
 
 
 def click_track(n, sr, times, accents, gain=0.45):
@@ -104,6 +138,7 @@ class Track:
         self.edit_version = 0          # cresce a ogni correzione manuale dei battiti
         self._beats_auto = None        # battiti dell'analisi, per annullare le correzioni
         self._single_edit = False      # almeno un battito spostato da solo
+        self.from_memory = False       # analisi ripresa dal file di memoria
 
     # ------------------------------------------------------------ stato
     @property
@@ -144,7 +179,88 @@ class Track:
         self._single_edit = False
         self.edit_version += 1
         self.error = None
+        self.from_memory = False
         self.replan()
+        self.remember()
+
+    # ------------------------------------------------------------ memoria
+    def memory_entry(self):
+        an = self.analysis
+        e = {"impostazioni": self.settings.to_dict()}
+        if an is not None:
+            e["analisi"] = {
+                "sr": int(an.sr), "bpb": int(an.bpb),
+                "tempo_estimate": float(an.tempo_estimate),
+                "beats": memoria.arr(an.beats), "beats_refined": memoria.bools(an.beats_refined),
+                "downbeat_phase": int(an.downbeat_phase),
+                "downbeat_confidence": float(an.downbeat_confidence),
+                "phase_scores": [float(v) for v in an.phase_scores],
+            }
+            e["correzioni"] = {
+                "downbeat_a_mano": bool(self.manual_downbeat),
+                "battiti_singoli": bool(self._single_edit),
+                "battiti_originali": (None if self._beats_auto is None else
+                                      [memoria.arr(self._beats_auto[0]),
+                                       memoria.bools(self._beats_auto[1])]),
+            }
+        return e
+
+    def remember(self):
+        """Salva analisi, correzioni e impostazioni nel file di memoria della cartella."""
+        if not self.analyzed:
+            return None
+        try:
+            return memoria.save(self.path, self.memory_entry())
+        except Exception:  # noqa: BLE001  la memoria non deve mai fermare il lavoro
+            return None
+
+    def restore(self):
+        """Riprende l'analisi dal file di memoria, se il brano non è cambiato.
+        Restituisce True se non serve rianalizzare."""
+        e = memoria.load(self.path)
+        if not e or "analisi" not in e:
+            return False
+        try:
+            a = e["analisi"]
+            settings = Settings.from_dict(e.get("impostazioni", {}), self.settings)
+            beats = np.asarray(a["beats"], dtype=np.float64)
+            refined = np.asarray(a["beats_refined"], dtype=bool)
+            if len(beats) < 2 or len(refined) != len(beats) or int(a["bpb"]) != settings.bpb:
+                return False
+            an = Analysis(sr=int(a["sr"]), bpb=int(a["bpb"]),
+                          tempo_estimate=float(a["tempo_estimate"]),
+                          beats=beats, beats_refined=refined,
+                          downbeat_phase=int(a["downbeat_phase"]) % int(a["bpb"]),
+                          downbeat_confidence=float(a["downbeat_confidence"]),
+                          phase_scores=list(a.get("phase_scores", [])))
+            c = e.get("correzioni", {})
+            orig = c.get("battiti_originali")
+            beats_auto = None
+            if orig:
+                beats_auto = (np.asarray(orig[0], dtype=np.float64),
+                              np.asarray(orig[1], dtype=bool))
+                if len(beats_auto[0]) != len(beats_auto[1]):
+                    beats_auto = None
+            self.load()
+            old = (self.settings, self.analysis, self._beats_auto, self._single_edit,
+                   self.manual_downbeat)
+            self.settings, self.analysis = settings, an
+            self._beats_auto = beats_auto
+            self._single_edit = bool(c.get("battiti_singoli", False)) and beats_auto is not None
+            self.manual_downbeat = bool(c.get("downbeat_a_mano", False))
+            try:
+                self.replan()
+            except Exception:  # noqa: BLE001
+                (self.settings, self.analysis, self._beats_auto, self._single_edit,
+                 self.manual_downbeat) = old
+                self.plan = None
+                return False
+        except (KeyError, TypeError, ValueError, IndexError):
+            return False
+        self.edit_version += 1
+        self.error = None
+        self.from_memory = True
+        return True
 
     def replan(self):
         """Ricalcola la griglia (veloce, senza rianalizzare)."""
@@ -167,7 +283,14 @@ class Track:
         self.settings = new.copy()
         if self.analyzed and not need:
             self.replan()
+            self.remember()
         return need and self.loaded
+
+    def set_fx(self, new):
+        """Cambiano solo gli effetti: niente nuova griglia, si salvano e basta."""
+        self.settings = new.copy()
+        self.exported_to = None
+        self.remember()
 
     # ------------------------------------------------------------ correzioni
     def set_downbeat_near(self, t):
@@ -179,6 +302,7 @@ class Track:
         an.downbeat_phase = i % an.bpb
         self.manual_downbeat = True
         self.replan()
+        self.remember()
 
     # ------------------------------------------------------------ battiti a mano
     @property
@@ -206,6 +330,7 @@ class Track:
         self._single_edit = True
         self.edit_version += 1
         self.replan()
+        self.remember()
 
     def shift_beats_from(self, i, delta):
         """Sposta di delta secondi il battito i e tutti quelli dopo."""
@@ -222,6 +347,7 @@ class Track:
             self.analysis.beats_refined = self.analysis.beats_refined[keep]
         self.edit_version += 1
         self.replan()
+        self.remember()
 
     def reset_beats(self):
         if self._beats_auto is None:
@@ -231,6 +357,7 @@ class Track:
         self._single_edit = False
         self.edit_version += 1
         self.replan()
+        self.remember()
 
     def shift_downbeat(self, n):
         if not self.analyzed:
@@ -239,6 +366,7 @@ class Track:
         an.downbeat_phase = (an.downbeat_phase + n) % an.bpb
         self.manual_downbeat = True
         self.replan()
+        self.remember()
 
     def scale_tempo(self, factor):
         """Corregge un BPM letto doppio (factor=0.5) o dimezzato (factor=2)."""
@@ -385,10 +513,13 @@ class Track:
         rep = make_report(self.path, path_out, self.analysis, p,
                           self.preview_engine, time.time() - t0)
         rep["downbeat_corretto_a_mano"] = self.manual_downbeat
-        rep["effetti"] = ({"ampiezza_stereo_pct": round(s.fx_width * 100),
-                           "calore_pct": round(s.fx_warmth * 100),
+        act = effects.active_effects(s)
+        rep["effetti"] = ({"ampiezza_stereo_pct": round(s.fx_width * 100) if "stereo" in act else None,
+                           "calore_pct": round(s.fx_warmth * 100) if "calore" in act else None,
+                           "equalizzazione_db": ({lab: g for (_, _, lab), g in zip(effects.EQ_BANDS, s.fx_eq)}
+                                                 if "eq" in act else None),
                            "volume_ridotto_db": round(fx_gain, 2)}
-                          if s.fx_enabled else "disattivati")
+                          if act else "disattivati")
         if s.report:
             save_report(rep, base + "_report.json")
             save_plot(p, base + "_battute.png", stem)

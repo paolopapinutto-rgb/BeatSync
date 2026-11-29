@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 import numpy as np
 
 from .audio_io import AUDIO_EXT, find_tool
+from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
 from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, Settings, Track
 from .warp import resolve_engine, rubberband_available
@@ -65,6 +66,154 @@ def fmt_time(t):
     return f"{sign}{int(t // 60)}:{t % 60:04.1f}"
 
 
+class FlowBar(ttk.Frame):
+    """Barra strumenti che va a capo: con la finestra stretta i pulsanti passano
+    sulla riga sotto invece di sparire fuori dal bordo."""
+
+    def __init__(self, parent, pad=(8, 6), gap=6, **kw):
+        super().__init__(parent, **kw)
+        self.pad, self.gap = pad, gap
+        self.items = []            # (widget, spazio prima, è_separatore)
+        self._last = None
+        self.bind("<Configure>", lambda e: self.relayout())
+
+    def add(self, w, before=None, sep=False):
+        self.items.append((w, self.gap if before is None else before, sep))
+        return w
+
+    def separator(self):
+        s = ttk.Separator(self, orient="vertical")
+        return self.add(s, before=10, sep=True)
+
+    def relayout(self, force=False):
+        width = self.winfo_width()
+        if width <= 1:
+            width = self.winfo_reqwidth()
+        if not force and self._last == width:
+            return
+        self._last = width
+        px, py = self.pad
+        rows, row, x = [], [], px
+        for w, before, sep in self.items:
+            if getattr(w, "_flow_hidden", False):
+                continue
+            ww = 1 if sep else w.winfo_reqwidth()
+            space = before if row else 0
+            if sep and not row:
+                continue                       # niente separatore a inizio riga
+            if row and x + space + ww + (10 if sep else 0) > width - px:
+                while row and row[-1][2]:
+                    row.pop()                  # né separatore a fine riga
+                rows.append(row)
+                row, x, space = [], px, 0
+                if sep:
+                    continue
+            row.append((w, x + space, sep, ww))
+            x += space + ww + (10 if sep else 0)
+        while row and row[-1][2]:
+            row.pop()
+        if row:
+            rows.append(row)
+        y = py
+        shown = set()
+        for row in rows:
+            h = max([w.winfo_reqheight() for w, _, sep, _ in row if not sep] or [24])
+            for w, xx, sep, ww in row:
+                if sep:
+                    w.place(x=xx, y=y + 2, width=1, height=h - 4)
+                else:
+                    w.place(x=xx, y=y + (h - w.winfo_reqheight()) // 2)
+                shown.add(w)
+            y += h + 4
+        for w, _, _ in self.items:
+            if w not in shown:
+                w.place_forget()
+        total = max(y - 4 + py, 10)
+        if abs(int(self.cget("height") or 0) - total) > 0:
+            self.configure(height=total)
+
+    def show(self, w, visible=True):
+        w._flow_hidden = not visible
+        self.relayout(force=True)
+
+
+class ScrollFrame(ttk.Frame):
+    """Contenitore con barra di scorrimento verticale, che compare solo se serve.
+    I controlli vanno messi in `self.inner`."""
+
+    def __init__(self, parent, bg, **kw):
+        super().__init__(parent, **kw)
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0, width=10, height=10)
+        self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.inner = ttk.Frame(self.canvas)
+        self._win = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self._bar_on = False
+        self.inner.bind("<Configure>", lambda e: self._update())
+        self.canvas.bind("<Configure>", lambda e: self._update())
+        self.bind("<Enter>", lambda e: self._wheel_bind(True))
+        self.bind("<Leave>", lambda e: self._maybe_unbind())
+
+    @property
+    def needs_scroll(self):
+        return self.inner.winfo_reqheight() > self.canvas.winfo_height() + 1
+
+    def _update(self):
+        self.canvas.itemconfigure(self._win, width=self.canvas.winfo_width())
+        h = self.inner.winfo_reqheight()
+        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), h))
+        need = self.needs_scroll
+        if need and not self._bar_on:
+            self.bar.pack(side="right", fill="y", before=self.canvas)
+            self._bar_on = True
+        elif not need and self._bar_on:
+            self.bar.pack_forget()
+            self._bar_on = False
+            self.canvas.yview_moveto(0)
+
+    def _wheel_bind(self, on):
+        root = self.winfo_toplevel()
+        if on:
+            root.bind_all("<MouseWheel>", self._wheel, add=False)
+            root.bind_all("<Button-4>", lambda e: self._scroll(-1), add=False)
+            root.bind_all("<Button-5>", lambda e: self._scroll(1), add=False)
+        else:
+            for k in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                root.unbind_all(k)
+
+    def _maybe_unbind(self):
+        try:
+            x, y = self.winfo_pointerxy()
+            w = self.winfo_containing(x, y)
+        except (tk.TclError, KeyError):
+            w = None
+        while w is not None:
+            if w is self:
+                return                     # ancora dentro (sopra un controllo interno)
+            w = w.master
+        self._wheel_bind(False)
+
+    def _wheel(self, e):
+        d = e.delta
+        if sys.platform == "darwin":
+            self._scroll(-1 if d > 0 else 1)
+        else:
+            self._scroll(-int(d / 120) or (-1 if d > 0 else 1))
+
+    def _scroll(self, n):
+        if self.needs_scroll:
+            self.canvas.yview_scroll(n, "units")
+
+    def see(self, widget):
+        """Fa scorrere fino a rendere visibile `widget` (contenuto in inner)."""
+        if not self.needs_scroll:
+            return
+        y = widget.winfo_rooty() - self.inner.winfo_rooty()
+        h = max(1, self.inner.winfo_reqheight())
+        self.canvas.yview_moveto(max(0.0, (y - 10) / h))
+
+
 # ------------------------------------------------------------------ app
 class App:
     def __init__(self, root):
@@ -105,7 +254,9 @@ class App:
         except Exception:
             sw, sh = 1920, 1080
         w, h = self.px(1360), self.px(840)
-        root.minsize(min(self.px(1000), sw - 40), min(self.px(640), sh - 80))
+        # finestra ridimensionabile; sotto questa misura qualche pulsante non starebbe più
+        root.resizable(True, True)
+        root.minsize(min(self.px(780), sw - 40), min(self.px(540), sh - 80))
         if w > sw - 40 or h > sh - 80:
             root.geometry(f"{sw - 40}x{sh - 80}+10+10")
             if WIN:
@@ -190,45 +341,49 @@ class App:
     # ============================================================ layout
     def _build(self):
         r = self.root
-        # ---------------- barra strumenti
-        tb = ttk.Frame(r, padding=(8, 6))
+        # ---------------- barra strumenti (va a capo se la finestra è stretta)
+        tb = FlowBar(r, height=self.px(40))
         tb.pack(side="top", fill="x")
-        ttk.Button(tb, text="📂  Apri brani", command=self.open_files,
-                   style="Accent.TButton").pack(side="left")
-        ttk.Button(tb, text="Apri cartella", command=self.open_folder).pack(side="left", padx=(6, 0))
-        ttk.Button(tb, text="Rimuovi", command=self.remove_track).pack(side="left", padx=(6, 0))
-        self._sep(tb)
-        self.btn_play = ttk.Button(tb, text="▶  Ascolta", width=11, command=self.toggle_play)
-        self.btn_play.pack(side="left")
+        self.toolbar = tb
+        A = tb.add
+        A(ttk.Button(tb, text="📂  Apri brani", command=self.open_files,
+                     style="Accent.TButton"))
+        A(ttk.Button(tb, text="Apri cartella", command=self.open_folder))
+        A(ttk.Button(tb, text="Rimuovi", command=self.remove_track))
+        tb.separator()
+        self.btn_play = A(ttk.Button(tb, text="▶  Ascolta", width=11, command=self.toggle_play))
         self.v_fx = tk.BooleanVar(value=False)
         self.v_metro = tk.BooleanVar(value=False)
-        ttk.Checkbutton(tb, text="✨ Effetti", variable=self.v_fx,
-                        style="Toolbutton").pack(side="left", padx=(8, 0))
-        ttk.Checkbutton(tb, text="Metronomo", variable=self.v_metro,
-                        command=self._metro_changed).pack(side="left", padx=(8, 0))
+        A(ttk.Checkbutton(tb, text="✨ Effetti", variable=self.v_fx, style="Toolbutton"), before=8)
+        A(ttk.Checkbutton(tb, text="Metronomo", variable=self.v_metro,
+                          command=self._metro_changed), before=8)
         self.v_follow = tk.BooleanVar(value=True)
-        ttk.Checkbutton(tb, text="Segui", variable=self.v_follow).pack(side="left", padx=(6, 0))
-        self._sep(tb)
+        A(ttk.Checkbutton(tb, text="Segui", variable=self.v_follow))
+        tb.separator()
         self.v_synced = tk.BooleanVar(value=False)
-        ttk.Radiobutton(tb, text="Originale", value=False, variable=self.v_synced,
-                        style="Toolbutton", command=self._view_changed).pack(side="left")
-        ttk.Radiobutton(tb, text="Sincronizzato", value=True, variable=self.v_synced,
-                        style="Toolbutton", command=self._view_changed).pack(side="left")
-        self._sep(tb)
-        ttk.Button(tb, text="－", width=3, command=lambda: self.zoom(1.6)).pack(side="left")
-        ttk.Button(tb, text="＋", width=3, command=lambda: self.zoom(1 / 1.6)).pack(side="left", padx=(4, 0))
-        ttk.Button(tb, text="8 battute", command=self.zoom_bars).pack(side="left", padx=(4, 0))
-        ttk.Button(tb, text="Tutto", command=self.zoom_all).pack(side="left", padx=(4, 0))
-        self._sep(tb)
-        ttk.Button(tb, text="💾  Esporta", command=self.export_current,
-                   style="Accent.TButton").pack(side="left")
-        ttk.Button(tb, text="Esporta tutti", command=self.export_all).pack(side="left", padx=(6, 0))
-        ttk.Button(tb, text="?", width=3, command=self.show_help).pack(side="right")
-        self.btn_update = ttk.Button(tb, text="", style="Accent.TButton")   # nuova versione
+        A(ttk.Radiobutton(tb, text="Originale", value=False, variable=self.v_synced,
+                          style="Toolbutton", command=self._view_changed))
+        A(ttk.Radiobutton(tb, text="Sincronizzato", value=True, variable=self.v_synced,
+                          style="Toolbutton", command=self._view_changed), before=0)
+        tb.separator()
+        A(ttk.Button(tb, text="－", width=3, command=lambda: self.zoom(1.6)))
+        A(ttk.Button(tb, text="＋", width=3, command=lambda: self.zoom(1 / 1.6)), before=4)
+        A(ttk.Button(tb, text="8 battute", command=self.zoom_bars), before=4)
+        A(ttk.Button(tb, text="Tutto", command=self.zoom_all), before=4)
+        tb.separator()
+        A(ttk.Button(tb, text="💾  Esporta", command=self.export_current,
+                     style="Accent.TButton"))
+        A(ttk.Button(tb, text="Esporta tutti", command=self.export_all))
+        A(ttk.Button(tb, text="?", width=3, command=self.show_help))
+        self.btn_update = A(ttk.Button(tb, text="", style="Accent.TButton"))   # nuova versione
+        self.btn_update._flow_hidden = True
+        st = ttk.Frame(tb)
+        self.progress = ttk.Progressbar(st, mode="indeterminate", length=self.px(120))
+        self.progress.pack(side="left")
         self.v_status = tk.StringVar(value="")
-        ttk.Label(tb, textvariable=self.v_status, style="Dim.TLabel").pack(side="right", padx=8)
-        self.progress = ttk.Progressbar(tb, mode="indeterminate", length=120)
-        self.progress.pack(side="right")
+        ttk.Label(st, textvariable=self.v_status, style="Dim.TLabel", width=34,
+                  anchor="w").pack(side="left", padx=(8, 0))
+        A(st, before=12)
 
         # ---------------- corpo: lista | centro | impostazioni
         body = ttk.Frame(r, style="Bg.TFrame")
@@ -237,6 +392,7 @@ class App:
         left = ttk.Frame(body, padding=(8, 4, 4, 8), width=self.px(240))
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
+        self.left = left
         ttk.Label(left, text="BRANI", style="Dim.TLabel").pack(anchor="w", pady=(0, 4))
         self.lst = tk.Listbox(left, bg=C["panel2"], fg=C["fg"], selectbackground=C["sel"],
                               selectforeground="#ffffff", highlightthickness=0, bd=0,
@@ -249,11 +405,14 @@ class App:
         right = ttk.Frame(body, padding=(4, 4, 8, 8))
         right.pack(side="right", fill="y")
         self._build_settings(right)
-        # larghezza = quella richiesta dal contenuto (con margine), poi bloccata
+        # larghezza = quella richiesta dal contenuto (con margine e barra di
+        # scorrimento), poi bloccata; l'altezza segue la finestra e i pannelli scorrono
         r.update_idletasks()
-        need = max(self.px(310), right.winfo_reqwidth() + self.px(12))
+        inner_w = max(t.inner.winfo_reqwidth() for t in self.tabs)
+        need = max(self.px(310), inner_w + self.px(40))
         right.configure(width=need)
         right.pack_propagate(False)
+        self.right = right
 
         center = ttk.Frame(body, style="Bg.TFrame", padding=(4, 4))
         center.pack(side="left", fill="both", expand=True)
@@ -270,15 +429,39 @@ class App:
 
         self.ov = tk.Canvas(center, height=self.px(54), bg=C["panel"], highlightthickness=0)
         self.ov.pack(fill="x", pady=(6, 4))
-        self.wave = tk.Canvas(center, bg=C["panel"], highlightthickness=0, cursor="crosshair")
-        self.wave.pack(fill="both", expand=True)
-        ttk.Label(center, text="STRETCH PER BATTUTA  (clic su una barra per andarci · rosso = oltre il limite)",
-                  style="Sub.TLabel", font=F_SMALL).pack(anchor="w", pady=(6, 2))
-        self.sc = tk.Canvas(center, height=self.px(110), bg=C["panel"], highlightthickness=0)
-        self.sc.pack(fill="x")
+        # dal basso: registro, stretch per battuta, poi la forma d'onda prende il resto
+        # (così con la finestra bassa si accorcia la forma d'onda, non spariscono i pannelli)
         self.log = tk.Text(center, height=5, bg=C["panel"], fg=C["dim"], bd=0,
                            highlightthickness=0, font=F_MONO, wrap="word", state="disabled")
-        self.log.pack(fill="x", pady=(6, 0))
+        self.log.pack(side="bottom", fill="x", pady=(6, 0))
+        self.sc = tk.Canvas(center, height=self.px(110), bg=C["panel"], highlightthickness=0)
+        self.sc.pack(side="bottom", fill="x")
+        self.sc_lbl = ttk.Label(center, text="STRETCH PER BATTUTA  (clic su una barra per andarci "
+                                             "· rosso = oltre il limite)",
+                                style="Sub.TLabel", font=F_SMALL)
+        self.sc_lbl.pack(side="bottom", anchor="w", pady=(6, 2))
+        self.wave = tk.Canvas(center, bg=C["panel"], highlightthickness=0, cursor="crosshair",
+                              height=self.px(80))
+        self.wave.pack(fill="both", expand=True)
+        self._compact = None
+        r.bind("<Configure>", self._on_resize, add=True)
+
+    def _on_resize(self, e=None):
+        """Finestra ridimensionata: lista brani più stretta e pannelli bassi più corti
+        quando lo spazio è poco, così tutto resta a vista."""
+        if e is not None and e.widget is not self.root:
+            return
+        w, h = self.root.winfo_width(), self.root.winfo_height()
+        if w <= 1:
+            return
+        lw = int(min(self.px(240), max(self.px(150), w * 0.19)))
+        if abs(int(self.left.cget("width")) - lw) > 2:
+            self.left.configure(width=lw)
+        compact = h < self.px(700)
+        if compact != self._compact:
+            self._compact = compact
+            self.sc.configure(height=self.px(64 if compact else 110))
+            self.log.configure(height=3 if compact else 5)
 
     def px(self, n):
         """Pixel adattati al ridimensionamento dello schermo di Windows."""
@@ -306,15 +489,19 @@ class App:
         self.v_sections = tk.BooleanVar(value=True)
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
+        self.v_width_on = tk.BooleanVar(value=True)
+        self.v_warm_on = tk.BooleanVar(value=True)
+        self.v_eq_on = tk.BooleanVar(value=False)
+        self.v_eq = [tk.DoubleVar(value=0.0) for _ in EQ_BANDS]
 
         nb = ttk.Notebook(p)
         nb.pack(fill="both", expand=True)
-        tab_grid = ttk.Frame(nb, padding=(0, 6, 0, 0))
-        tab_sound = ttk.Frame(nb, padding=(0, 6, 0, 0))
-        tab_info = ttk.Frame(nb, padding=(0, 6, 0, 0))
-        nb.add(tab_grid, text="Griglia")
-        nb.add(tab_sound, text="Suono")
-        nb.add(tab_info, text="Analisi")
+        # ogni scheda scorre se la finestra è troppo bassa per mostrarla tutta
+        self.tabs = [ScrollFrame(nb, bg=C["panel"], padding=(0, 6, 0, 0)) for _ in range(3)]
+        for t, name in zip(self.tabs, ("Griglia", "Suono", "Analisi")):
+            nb.add(t, text=name)
+            t.inner.configure(padding=(0, 0, 4, 0))
+        tab_grid, tab_sound, tab_info = (t.inner for t in self.tabs)
         self.nb = nb
 
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
@@ -376,27 +563,52 @@ class App:
         self.v_range = tk.StringVar(value=f"ricerca BPM {DEFAULT_MIN_BPM:g}–{DEFAULT_MAX_BPM:g}")
         ttk.Label(c, textvariable=self.v_range, style="Dim.TLabel").pack(anchor="w", pady=(2, 0))
 
-        fx = ttk.Labelframe(tab_sound, text="Effetti: Stereo + Calore", padding=8)
+        fx = ttk.Labelframe(tab_sound, text="Effetti", padding=8)
         fx.pack(fill="x")
         ttk.Checkbutton(fx, text="Effetti attivi", variable=self.v_fx,
-                        style="Toolbutton").pack(fill="x", pady=(0, 8))
-        ttk.Label(fx, text="Ampiezza stereo").pack(anchor="w")
-        rw = ttk.Frame(fx)
-        rw.pack(fill="x")
-        ttk.Scale(rw, from_=100, to=160, variable=self.v_width,
-                  orient="horizontal").pack(side="left", fill="x", expand=True)
+                        style="Toolbutton").pack(fill="x", pady=(0, 2))
+        ttk.Label(fx, text="Accende e spegne tutti gli effetti abilitati qui sotto.",
+                  style="Dim.TLabel", wraplength=self.px(270), justify="left").pack(anchor="w",
+                                                                                   pady=(0, 6))
+
+        def slider(parent, var, lo, hi, lbl_var, width=6):
+            row = ttk.Frame(parent)
+            row.pack(fill="x")
+            sc = ttk.Scale(row, from_=lo, to=hi, variable=var, orient="horizontal")
+            sc.pack(side="left", fill="x", expand=True)
+            ttk.Label(row, textvariable=lbl_var, width=width, anchor="e").pack(side="right")
+            return sc
+
+        ttk.Checkbutton(fx, text="Ampiezza stereo", variable=self.v_width_on).pack(anchor="w")
         self.v_width_lbl = tk.StringVar(value="130%")
-        ttk.Label(rw, textvariable=self.v_width_lbl, width=5, anchor="e").pack(side="right")
-        ttk.Label(fx, text="Calore").pack(anchor="w", pady=(6, 0))
-        rc = ttk.Frame(fx)
-        rc.pack(fill="x")
-        ttk.Scale(rc, from_=0, to=100, variable=self.v_warm,
-                  orient="horizontal").pack(side="left", fill="x", expand=True)
+        self.sc_width = slider(fx, self.v_width, 100, 160, self.v_width_lbl)
+        ttk.Checkbutton(fx, text="Calore", variable=self.v_warm_on).pack(anchor="w", pady=(8, 0))
         self.v_warm_lbl = tk.StringVar(value="40%")
-        ttk.Label(rc, textvariable=self.v_warm_lbl, width=5, anchor="e").pack(side="right")
+        self.sc_warm = slider(fx, self.v_warm, 0, 100, self.v_warm_lbl)
+
+        req = ttk.Frame(fx)
+        req.pack(fill="x", pady=(8, 0))
+        ttk.Checkbutton(req, text="Equalizzazione", variable=self.v_eq_on).pack(side="left")
+        ttk.Button(req, text="Azzera", command=self.reset_eq).pack(side="right")
+        self.v_eq_lbl = [tk.StringVar(value="0,0 dB") for _ in EQ_BANDS]
+        self.sc_eq = []
+        grid = ttk.Frame(fx)
+        grid.pack(fill="x", pady=(2, 0))
+        grid.columnconfigure(1, weight=1)
+        for i, ((_f0, _k, lab), var, lv) in enumerate(zip(EQ_BANDS, self.v_eq, self.v_eq_lbl)):
+            ttk.Label(grid, text=lab, style="Dim.TLabel").grid(row=i, column=0, sticky="w",
+                                                               padx=(0, 6))
+            sc = ttk.Scale(grid, from_=-EQ_MAX_DB, to=EQ_MAX_DB, variable=var,
+                           orient="horizontal")
+            sc.grid(row=i, column=1, sticky="ew", pady=1)
+            sc.bind("<Double-Button-1>", lambda e, v=var: v.set(0.0))   # doppio clic = 0 dB
+            ttk.Label(grid, textvariable=lv, width=8, anchor="e").grid(row=i, column=2, sticky="e")
+            self.sc_eq.append(sc)
+
         self.v_fx_note = tk.StringVar(value="")
         ttk.Label(fx, text="Solo filtri a fase zero: niente distorsione né artefatti. "
-                           "I bassi restano al centro, compatibile in mono.",
+                           "I bassi restano al centro, compatibile in mono. "
+                           "Doppio clic su un cursore dell'equalizzatore lo riporta a 0 dB.",
                   style="Dim.TLabel", wraplength=self.px(270), justify="left").pack(anchor="w", pady=(6, 0))
         ttk.Label(fx, textvariable=self.v_fx_note, style="Warn.TLabel",
                   wraplength=self.px(270), justify="left").pack(anchor="w")
@@ -444,7 +656,8 @@ class App:
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
                   self.v_format, self.v_pitch, self.v_sections,
-                  self.v_fx, self.v_width, self.v_warm):
+                  self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
+                  self.v_eq_on, *self.v_eq):
             v.trace_add("write", lambda *a: self._on_var_change())
 
     # ============================================================ eventi
@@ -480,6 +693,11 @@ class App:
             r.bind(k, self._key(lambda: self.zoom(1.6)))
         r.bind("<Home>", self._key(lambda: self._goto(0.0)))
         r.bind("<Tab>", self._key(self._toggle_view))
+        # la rotella sopra un menu a tendina o un campo numerico fa scorrere il pannello
+        # invece di cambiare il valore per sbaglio
+        for cls in ("TCombobox", "TSpinbox"):
+            for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                r.bind_class(cls, ev, lambda e: None)
         r.bind("<Control-o>", lambda e: self.open_files())
         r.bind("<Control-s>", lambda e: self.export_current())
         r.protocol("WM_DELETE_WINDOW", self._quit)
@@ -563,7 +781,7 @@ class App:
         import webbrowser
         self.btn_update.config(text=f"⬆ Nuova versione {tag}",
                                command=lambda: webbrowser.open(url))
-        self.btn_update.pack(side="right", padx=(0, 6))
+        self.toolbar.show(self.btn_update)
         self._log(f"È disponibile BeatSync {tag}: {url}")
 
     def _set_batch(self, done, total):
@@ -676,6 +894,11 @@ class App:
                 t.peaks_orig = Peaks(t.audio, t.sr)
                 self._post("refresh")
             n = f" {self._an_done + 1}/{self._an_total}" if self._an_total > 1 else ""
+            if first_time and t.restore():
+                # già analizzato in passato e il file non è cambiato: niente nuova analisi
+                self._an_done += 1
+                self._post("progress", self._an_done, self._an_total)
+                return t
             self._post("status", f"Analizzo{n} {t.name}…")
             try:
                 t.analyze()
@@ -690,7 +913,10 @@ class App:
 
         def done(tr):
             p = tr.plan
-            self._log(f"{tr.name}: {p.bpm_raw_median:.2f} BPM → {p.bpm_target:g} BPM, "
+            if tr.from_memory and tr is self.cur:
+                self._load_vars(tr.settings)      # impostazioni e correzioni salvate
+            src = " (dalla memoria, senza rianalizzare)" if tr.from_memory else ""
+            self._log(f"{tr.name}{src}: {p.bpm_raw_median:.2f} BPM → {p.bpm_target:g} BPM, "
                       f"{len(p.bar_src_durations)} battute, stretch "
                       f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
             for w in p.warnings:
@@ -772,6 +998,11 @@ class App:
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
             self.v_warm.set(round(s.fx_warmth * 100))
+            self.v_width_on.set(s.fx_width_on)
+            self.v_warm_on.set(s.fx_warmth_on)
+            self.v_eq_on.set(s.fx_eq_on)
+            for var, g in zip(self.v_eq, s.fx_eq):
+                var.set(float(g))
             self._fx_labels()
             self.v_range.set(f"ricerca BPM {s.min_bpm:g}–{s.max_bpm:g}")
         finally:
@@ -816,14 +1047,45 @@ class App:
             s.fx_warmth = round(min(100.0, max(0.0, float(self.v_warm.get())))) / 100.0
         except (ValueError, tk.TclError):
             pass
+        s.fx_width_on = bool(self.v_width_on.get())
+        s.fx_warmth_on = bool(self.v_warm_on.get())
+        s.fx_eq_on = bool(self.v_eq_on.get())
+        try:
+            # passi di 0,5 dB, da −6 a +6
+            s.fx_eq = tuple(round(min(EQ_MAX_DB, max(-EQ_MAX_DB, float(v.get()))) * 2) / 2
+                            for v in self.v_eq)
+        except (ValueError, tk.TclError):
+            pass
         return s
 
     def _fx_labels(self):
         try:
             self.v_width_lbl.set(f"{round(float(self.v_width.get()))}%")
             self.v_warm_lbl.set(f"{round(float(self.v_warm.get()))}%")
+            for var, lv in zip(self.v_eq, self.v_eq_lbl):
+                g = round(float(var.get()) * 2) / 2
+                lv.set(("+" if g > 0 else "") + f"{g:.1f} dB".replace(".", ","))
         except (ValueError, tk.TclError, AttributeError):
             pass
+
+    def reset_eq(self):
+        for var in self.v_eq:
+            var.set(0.0)
+
+    def fx_description(self, s):
+        act = active_effects(s)
+        if not act:
+            return "Effetti disattivati" if not s.fx_enabled else \
+                "Effetti attivi ma nessuno abilitato (o tutti a zero)"
+        parts = []
+        if "stereo" in act:
+            parts.append(f"stereo {round(s.fx_width * 100)}%")
+        if "calore" in act:
+            parts.append(f"calore {round(s.fx_warmth * 100)}%")
+        if "eq" in act:
+            parts.append("EQ " + " ".join((f"{g:+.1f}" if g else "0").replace(".", ",")
+                                          for g in s.fx_eq) + " dB")
+        return "Effetti attivi: " + ", ".join(parts)
 
     def _on_var_change(self):
         self._fx_labels()
@@ -841,10 +1103,8 @@ class App:
         if not t:
             return
         if t.only_fx_changed(s):
-            t.settings = s.copy()
-            t.exported_to = None
-            self._log("Effetti " + (f"attivi: stereo {round(s.fx_width * 100)}%, calore "
-                                    f"{round(s.fx_warmth * 100)}%" if s.fx_enabled else "disattivati"))
+            t.set_fx(s)
+            self._log(self.fx_description(s))
             self._restart_if_playing()
             self.refresh_info()
             return

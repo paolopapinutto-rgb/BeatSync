@@ -20,6 +20,14 @@ from . import djgrid, effects
 from .wavtags import write_wav
 
 
+def _parse_eq(text):
+    """'0,2,0,-1,1' -> (0, 2, 0, -1, 1): dB per banda (80, 250, 1k, 3,5k, 10k Hz)."""
+    if not text:
+        return (0.0,) * 5
+    vals = [float(v) for v in text.replace(";", ",").split(",") if v.strip()]
+    return tuple((vals + [0.0] * 5)[:5])
+
+
 def process(path_in, path_out, args, log=print):
     t0 = time.time()
     audio, sr = load_audio(path_in)
@@ -40,7 +48,9 @@ def process(path_in, path_out, args, log=print):
     if args.fx:
         from types import SimpleNamespace
         out, _ = effects.apply(out, sr, SimpleNamespace(
-            fx_enabled=True, fx_width=args.width / 100.0, fx_warmth=args.warmth / 100.0))
+            fx_enabled=True, fx_width_on=True, fx_width=args.width / 100.0,
+            fx_warmth_on=True, fx_warmth=args.warmth / 100.0,
+            fx_eq_on=bool(args.eq), fx_eq=_parse_eq(args.eq)))
 
     bars = (out_bar_starts(plan) * sr).round().astype(np.int64)
     bars = bars[(bars >= 0) & (bars < plan.out_len)]
@@ -111,9 +121,10 @@ def build_parser():
     p.add_argument("--engine", choices=["auto", "rubberband", "wsola"], default="auto",
                    help="auto = trasparente (il brano resta identico all'originale salvo "
                         "piccoli tagli); rubberband; wsola")
-    p.add_argument("--fx", action="store_true", help="attiva gli effetti Stereo + Calore")
+    p.add_argument("--fx", action="store_true", help="attiva gli effetti (Stereo, Calore ed eventuale --eq)")
     p.add_argument("--width", type=float, default=130, help="ampiezza stereo %% (100-160)")
     p.add_argument("--warmth", type=float, default=40, help="calore %% (0-100)")
+    p.add_argument("--eq", default="", help="equalizzazione in dB per 80,250,1k,3.5k,10k Hz, es. 0,2,0,-1,1 (attiva con --fx)")
     p.add_argument("--bits", type=int, choices=[16, 24, 32], default=24)
     p.add_argument("--format", choices=list(OUT_FORMATS), default="wav",
                    help="formato del file in uscita (default wav; aiff/flac/mp3 richiedono ffmpeg)")
