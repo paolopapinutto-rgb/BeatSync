@@ -31,6 +31,9 @@ jobs:
         env:
           BEATSYNC_SHOTS: shots
         run: xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest tests -q -rs
+      - name: Screenshot nel registro
+        if: always()
+        run: python tests/stampa_screenshot.py shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -66,6 +69,11 @@ jobs:
         run: |
           python -m pip install pytest
           PATH="$PWD/bin:$PATH" python -m pytest tests -q -rs
+
+      - name: Screenshot nel registro
+        if: always()
+        shell: bash
+        run: python tests/stampa_screenshot.py shots
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -104,6 +112,8 @@ jobs:
           New-Item -ItemType Directory -Force pacchetto/BeatSync/bin | Out-Null
           Copy-Item LEGGIMI.txt pacchetto/BeatSync/
           Copy-Item docs/BeatSync_Guida.pdf pacchetto/BeatSync/
+          Set-Content -Path pacchetto/BeatSync/VERSIONE.txt -Value "BeatSync $env:BS_VERSION" -Encoding ascii
+          if (-not (Test-Path pacchetto/BeatSync/BeatSync.exe)) { throw "BeatSync.exe mancante" }
           Compress-Archive -Path pacchetto/* -DestinationPath BeatSync_Windows.zip -Force
 
       - name: Installer
@@ -165,6 +175,10 @@ jobs:
         run: |
           python -m pip install pytest
           PATH="$PWD/bin:$PATH" python -m pytest tests -q -rs
+
+      - name: Screenshot nel registro
+        if: always()
+        run: python tests/stampa_screenshot.py shots
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -251,3 +265,29 @@ jobs:
             pacchetti/*.zip
             pacchetti/*.exe
             docs/BeatSync_Guida.pdf
+
+      - name: Verifica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="${{ inputs.versione || github.ref_name }}"
+          gh release view "$T" --json assets --jq '.assets[] | "\(.name) \(.size)"' | tee elenco.txt
+          for f in BeatSync_Windows_Setup.exe BeatSync_Windows.zip BeatSync_Mac_Intel.zip \
+                   BeatSync_Mac_AppleSilicon.zip BeatSync_Guida.pdf; do
+            grep -q "^$f " elenco.txt || { echo "Manca $f"; exit 1; }
+          done
+          gh release download "$T" -p BeatSync_Windows.zip -D verifica
+          python3 - "$T" <<'PY'
+          import sys, zipfile
+          tag = sys.argv[1].lstrip("v")
+          z = zipfile.ZipFile("verifica/BeatSync_Windows.zip")
+          names = {n.replace("\\", "/"): n for n in z.namelist()}
+          for need in ("BeatSync/BeatSync.exe", "BeatSync/BeatSync_Guida.pdf", "BeatSync/LEGGIMI.txt",
+                       "BeatSync/VERSIONE.txt"):
+              if need not in names:
+                  sys.exit("Nello zip manca " + need)
+          v = z.read(names["BeatSync/VERSIONE.txt"]).decode().strip()
+          print("Nello zip:", v, "-", len(names), "file")
+          if v not in ("BeatSync " + tag, "BeatSync " + tag + ".0"):
+              sys.exit("Versione sbagliata nello zip: " + v)
+          PY

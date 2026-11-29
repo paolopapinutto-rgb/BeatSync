@@ -16,8 +16,7 @@ from beatsync.wavtags import write_wav  # noqa: E402
 
 @pytest.fixture()
 def src(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "cache"))
+    monkeypatch.setattr(memoria, "fallback_dir", lambda: str(tmp_path / "cache"))
     monkeypatch.delenv("BEATSYNC_NO_MEMORY", raising=False)
     audio, sr, _ = synth.live(bars=12)
     p = tmp_path / "musica" / "prova.wav"
@@ -36,6 +35,13 @@ def count(monkeypatch):
         return real(*a, **k)
     monkeypatch.setattr(session, "analyze", counting)
     return n
+
+
+def _overwrite(path, text):
+    """Riscrive il file di memoria a mano (su Windows è nascosto: si toglie prima)."""
+    if os.path.exists(path):
+        os.remove(path)
+    path.write_text(text, "utf-8")
 
 
 def _open(path):
@@ -63,7 +69,7 @@ def test_second_open_does_not_analyze(src, count):
 
 
 def test_whole_folder_reopened(tmp_path, monkeypatch, count):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(memoria, "fallback_dir", lambda: str(tmp_path / "cache"))
     d = tmp_path / "cartella"
     d.mkdir()
     for i in range(3):
@@ -141,14 +147,14 @@ def test_effect_settings_saved_and_loaded(src, count):
 def test_corrupted_memory_no_crash(src, count):
     _open(src)
     mem = src.parent / memoria.FILE_NAME
-    mem.write_text("{ questo non è json", "utf-8")
+    _overwrite(mem, "{ questo non è json")
     t = _open(src)                                 # nessun errore: si rianalizza
     assert count["analyze"] == 2 and not t.from_memory
     assert json.loads(mem.read_text("utf-8"))["brani"]["prova.wav"]
     # voce con dati sbagliati
     data = json.loads(mem.read_text("utf-8"))
     data["brani"]["prova.wav"]["analisi"]["beats"] = "rotto"
-    mem.write_text(json.dumps(data), "utf-8")
+    _overwrite(mem, json.dumps(data))
     t = _open(src)
     assert count["analyze"] == 3 and not t.from_memory
 
