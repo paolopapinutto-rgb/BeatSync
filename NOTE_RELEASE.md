@@ -9,6 +9,9 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.7.1
+- Le impostazioni generali (formato, bit, modalità, limite, effetti…) restano anche chiudendo BeatSync: un brano mai aperto prima parte da quelle usate l'ultima volta.
+
 ### Novità della 0.7
 - **Equalizzazione** a 5 bande (Bassi 80 Hz, Medio-bassi 250 Hz, Medi 1 kHz, Medio-alti 3,5 kHz, Alti 10 kHz, da −6 a +6 dB) nella scheda Effetti.
 - Ampiezza stereo, Calore ed Equalizzazione hanno ognuno la sua casella per abilitarli; «Effetti» li accende e spegne tutti insieme.

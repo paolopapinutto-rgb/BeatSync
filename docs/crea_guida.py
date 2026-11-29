@@ -226,7 +226,9 @@ s += note("<b>Memoria delle analisi.</b> BeatSync ricorda i brani già analizzat
 
 s += [P("4. Impostazioni", h2),
       P("Le modifiche si applicano subito: grafico, valori e anteprima si aggiornano da soli. Ogni brano ricorda le "
-        "sue impostazioni, e un brano aperto dopo parte da quelle che stai usando."),
+        "sue impostazioni, e un brano aperto dopo parte da quelle che stai usando. Queste impostazioni generali "
+        "restano anche chiudendo BeatSync (file impostazioni.json in %LOCALAPPDATA%\\BeatSync su Windows, "
+        "~/BeatSync su Mac)."),
       table([["Impostazione", "Cosa fa", "Consiglio"],
              ["Per battuta / Per battito", "Per battuta: allinea l'inizio di ogni battuta e lascia il groove del "
               "batterista dentro la battuta. Per battito: allinea ogni battito, tutto quantizzato.",
