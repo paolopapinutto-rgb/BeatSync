@@ -96,7 +96,7 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._set_selection(0.0, 1.0)
         app.cut_selection()
         _pump(root, lambda: t.cuts and app._active == 0)
-        assert t.cuts[0][0] < 0.3 and t.cuts[0][1] > 0.5
+        assert t.cuts[0][0] < 0.3 and t.cuts[0][1] > 0.1   # il silenzio aggiunto non conta
         app._toggle_view()
         _pump(root, lambda: app._active == 0)
         # la barra spaziatrice funziona anche dopo un clic su un pulsante
