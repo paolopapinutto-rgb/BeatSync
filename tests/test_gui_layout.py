@@ -110,6 +110,18 @@ def _grab(box):
         return None
 
 
+def _grab_in_window(root, box):
+    """Zona `box` (coordinate dello schermo) ritagliata da uno screenshot della finestra
+    intera: sul Mac la cattura di una zona piccola non è affidabile."""
+    wb = _box(root)
+    img = _grab(wb)
+    if img is None:
+        return None
+    k = img.width / max(1, root.winfo_width())          # schermi Retina: pixel doppi
+    return img.crop(tuple(int(round((v - o) * k)) for v, o in
+                          zip(box, (wb[0], wb[1], wb[0], wb[1]))))
+
+
 def _looks_empty(img):
     """True se la zona è di un solo colore (niente disegnato)."""
     from PIL import ImageStat
@@ -200,7 +212,7 @@ def _check_layout(root, app, label):
             problems.append(f"{label}: la scheda {i} non sta intera nella finestra "
                             f"({tab.inner.winfo_reqheight()} px di contenuto, "
                             f"{tab.view.winfo_height()} px a disposizione)")
-        img = _grab(view)
+        img = _grab_in_window(root, view)
         if img is not None and _looks_empty(img):
             problems.append(f"{label}: la scheda {i} sembra vuota (niente disegnato)")
         for c in _controls(tab.inner):
