@@ -50,3 +50,26 @@ def test_tempo_change_keeps_grid(track, tmp_path):
     y, sr = load_audio(out)
     expected = track.plan.base_plan.out_len * (track.plan.base_plan.bpm_target / 130.0)
     assert abs(len(y) - expected) < sr * 0.05
+
+
+@pytest.mark.skipif(find_tool("ffmpeg") is None, reason="serve ffmpeg")
+@pytest.mark.parametrize("kind", ["info", "id3"])
+@pytest.mark.parametrize("fmt", ["wav", "mp3"])
+def test_tags_from_wav_source(track, tmp_path, kind, fmt):
+    """Titolo, artista e album di un WAV (tag INFO o ID3) arrivano nel file esportato."""
+    import subprocess
+    from beatsync.audio_io import read_tags
+    src = tmp_path / f"con_tag_{kind}.wav"
+    extra = ["-write_id3v2", "1"] if kind == "id3" else []
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", "-i", track.path, "-c", "copy", *extra,
+                    "-metadata", "title=Titolo prova", "-metadata", "artist=Artista prova",
+                    "-metadata", "album=Album prova", str(src)], check=True)
+    s = Settings()
+    s.out_format = fmt
+    s.report = False
+    t = Track(str(src), s)
+    out, _ = t.export(str(tmp_path / f"uscita_{kind}.{fmt}"))
+    tags = read_tags(out)
+    assert tags.get("title") == "Titolo prova"
+    assert tags.get("artist") == "Artista prova"
+    assert tags.get("album") == "Album prova"
