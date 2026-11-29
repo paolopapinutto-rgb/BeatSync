@@ -684,11 +684,11 @@ class App:
         ttk.Label(e, text="(anche con gli effetti spenti)", style="Dim.TLabel").grid(
             row=9, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Griglia in Engine DJ (beta)", variable=self.v_enginedj).grid(
-            row=10, column=0, sticky="w", pady=(6, 0))
-        ttk.Button(e, text="Aggiorna", command=self.engine_update_all).grid(
-            row=10, column=1, sticky="e", pady=(6, 0))
+            row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
         ttk.Label(e, text="Chiudi prima Engine DJ.", style="Dim.TLabel").grid(
-            row=11, column=0, columnspan=2, sticky="w")
+            row=11, column=0, sticky="w")
+        ttk.Button(e, text="Aggiorna", command=self.engine_update_all).grid(
+            row=11, column=1, sticky="e", pady=(2, 0))
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
