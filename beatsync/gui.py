@@ -516,7 +516,9 @@ class App:
         """Quando la finestra è a schermo si misura lo spazio vero delle schede e si
         corregge l'altezza minima: la scheda più alta deve stare intera."""
         r = self.root
+        self._refine_pending = False
         try:
+            r.update_idletasks()
             sel = self.nb.index(self.nb.select())
             tab = self.tabs[sel]
             if not r.winfo_ismapped() or tab.view.winfo_height() <= 1:
@@ -552,6 +554,9 @@ class App:
             self._compact = compact
             self.sc.configure(height=self.px(64 if compact else 110))
             self.log.configure(height=3 if compact else 5)
+        if getattr(self, "min_size", None) and not getattr(self, "_refine_pending", False):
+            self._refine_pending = True
+            self.root.after_idle(self._refine_minsize)
 
     def px(self, n):
         """Pixel adattati al ridimensionamento dello schermo di Windows."""
@@ -873,6 +878,7 @@ class App:
         self.btn_update.config(text=f"⬆ Nuova versione {tag}",
                                command=lambda: webbrowser.open(url))
         self.toolbar.show(self.btn_update)
+        self.root.after_idle(self._refine_minsize)     # la barra può avere una riga in più
         self._log(f"È disponibile BeatSync {tag}: {url}")
 
     def _set_batch(self, done, total):
