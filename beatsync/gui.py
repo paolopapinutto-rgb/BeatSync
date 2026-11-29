@@ -150,12 +150,13 @@ class FlowBar(ttk.Frame):
 
 
 class ScrollFrame(ttk.Frame):
-    """Contenitore con barra di scorrimento verticale, che compare solo se serve.
-    I controlli vanno messi in `self.inner`.
+    """Scheda delle impostazioni. Normalmente è un riquadro qualsiasi (i controlli
+    in `self.inner`, disposti come sempre): la finestra ha una misura minima che fa
+    stare intera ogni scheda. Solo se lo schermo è troppo piccolo il contenuto
+    diventa scorrevole, con la barra a destra e la rotella del mouse.
 
-    Niente canvas: il contenuto è un riquadro spostato in su o in giù dentro una
-    "finestrella" che lo ritaglia. Così funziona uguale su Windows, Mac e Linux
-    (sul Mac i controlli dentro un canvas a volte non vengono disegnati)."""
+    Niente canvas e, finché non serve, niente spostamenti del contenuto: sul Mac i
+    controlli dentro un canvas o spostati con place a volte non vengono disegnati."""
 
     STEP = 30                       # pixel per scatto della rotella
 
@@ -165,9 +166,9 @@ class ScrollFrame(ttk.Frame):
         self.bar = ttk.Scrollbar(self, orient="vertical", command=self._yview)
         self.view.pack(side="left", fill="both", expand=True)
         self.inner = ttk.Frame(self.view)
-        self.inner.place(x=0, y=0, relwidth=1.0)
+        self.inner.pack(fill="both", expand=True)
+        self.scrolling = False
         self._off = 0
-        self._bar_on = False
         self._updating = False
         self.inner.bind("<Configure>", lambda e: self._update())
         self.view.bind("<Configure>", lambda e: self._update())
@@ -188,19 +189,27 @@ class ScrollFrame(ttk.Frame):
             if vh <= 1:
                 return
             need = ch > vh + 1
-            if need and not self._bar_on:
+            if need and not self.scrolling:
+                self.scrolling = True
+                self.inner.pack_forget()
+                self.inner.place(x=0, y=0, relwidth=1.0, height=ch)
                 self.bar.pack(side="right", fill="y", before=self.view)
-                self._bar_on = True
-            elif not need and self._bar_on:
+            elif not need and self.scrolling:
+                self.scrolling = False
+                self._off = 0
+                self.inner.place_forget()
                 self.bar.pack_forget()
-                self._bar_on = False
-            self._off = int(min(max(0, self._off), max(0, ch - vh)))
-            self.inner.place_configure(y=-self._off, height=ch)
-            self.bar.set(self._off / ch, min(1.0, (self._off + vh) / ch))
+                self.inner.pack(fill="both", expand=True)
+            if self.scrolling:
+                self._off = int(min(max(0, self._off), max(0, ch - vh)))
+                self.inner.place_configure(y=-self._off, height=ch)
+                self.bar.set(self._off / ch, min(1.0, (self._off + vh) / ch))
         finally:
             self._updating = False
 
     def _yview(self, *args):
+        if not self.scrolling:
+            return
         ch = max(1, self.inner.winfo_reqheight())
         vh = max(1, self.view.winfo_height())
         if args and args[0] == "moveto":

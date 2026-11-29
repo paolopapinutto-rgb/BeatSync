@@ -27,6 +27,18 @@ CONTROLS = (ttk.Button, ttk.Checkbutton, ttk.Radiobutton, ttk.Scale, ttk.Combobo
             ttk.Spinbox)
 
 
+def _tk():
+    """Crea la finestra; sui server Windows dei test Tk a volte non riesce a leggere
+    i suoi file al primo colpo (antivirus): si riprova."""
+    for i in range(4):
+        try:
+            return tk.Tk()
+        except tk.TclError:
+            if i == 3:
+                raise
+            time.sleep(2)
+
+
 def _pump(root, until=lambda: True, timeout=120, at_least=0.0):
     t0 = time.time()
     while not until() or time.time() - t0 < at_least:
@@ -149,7 +161,7 @@ def env(tmp_path, monkeypatch):
 
 
 def _new_app(gui):
-    root = tk.Tk()
+    root = _tk()
     app = gui.App(root)
     app.player = FakePlayer()
     _pump(root)

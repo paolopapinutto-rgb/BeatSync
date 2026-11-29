@@ -13,6 +13,18 @@ needs_display = pytest.mark.skipif(
     sys.platform.startswith("linux") and not os.environ.get("DISPLAY"), reason="nessun display")
 
 
+def _tk():
+    """Crea la finestra; sui server Windows dei test Tk a volte non riesce a leggere
+    i suoi file al primo colpo (antivirus): si riprova."""
+    for i in range(4):
+        try:
+            return tk.Tk()
+        except tk.TclError:
+            if i == 3:
+                raise
+            time.sleep(2)
+
+
 def _pump(root, until, timeout=90):
     t0 = time.time()
     while not until():
@@ -34,7 +46,7 @@ def test_window_analyze_export(tmp_path, monkeypatch):
     src = tmp_path / "prova.wav"
     write_wav(str(src), audio, sr, bits=16)
 
-    root = tk.Tk()
+    root = _tk()
     try:
         app = gui.App(root)
         _pump(root, lambda: True)
