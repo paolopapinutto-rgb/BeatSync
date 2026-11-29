@@ -150,14 +150,24 @@ class FlowBar(ttk.Frame):
 
 
 class TabFrame(ttk.Frame):
-    """Scheda delle impostazioni: un riquadro semplice, come nella 0.6 (sul Mac i
-    contenitori scorrevoli a volte non vengono disegnati). La finestra ha una misura
-    minima calcolata in modo che ogni scheda stia intera."""
+    """Scheda delle impostazioni: un riquadro semplice, come nella 0.6. La finestra ha
+    una misura minima calcolata in modo che ogni scheda stia intera."""
 
     def __init__(self, parent, **kw):
         super().__init__(parent, **kw)
         self.inner = self
         self.view = self
+
+    def repaint(self):
+        """Tk sul Mac non ridisegna una scheda riaperta dopo che la finestra ha cambiato
+        misura (resta vuota). Cambiare i margini di un pixel e rimetterli la ridisegna."""
+        try:
+            pad = self.cget("padding")
+            self.configure(padding=(1, 7, 4, 0))
+            self.update_idletasks()
+            self.configure(padding=pad)
+        except tk.TclError:
+            pass
 
     @property
     def needs_scroll(self):
@@ -425,6 +435,13 @@ class App:
                               inner_w=[t.inner.winfo_reqwidth() for t in self.tabs],
                               inner_h=[t.inner.winfo_reqheight() for t in self.tabs])
 
+    def _repaint_tab(self):
+        try:
+            tab = self.tabs[self.nb.index(self.nb.select())]
+        except (tk.TclError, IndexError):
+            return
+        self.root.after_idle(tab.repaint)
+
     def _refine_minsize(self):
         """Quando la finestra è a schermo si misura lo spazio vero delle schede e si
         corregge l'altezza minima: la scheda più alta deve stare intera."""
@@ -520,6 +537,8 @@ class App:
             nb.add(t, text=name)
         tab_grid, tab_fix, tab_sound, tab_export, tab_info = (t.inner for t in self.tabs)
         self.nb = nb
+        if sys.platform == "darwin":
+            nb.bind("<<NotebookTabChanged>>", lambda e: self._repaint_tab(), add=True)
 
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
         g.pack(fill="x")
