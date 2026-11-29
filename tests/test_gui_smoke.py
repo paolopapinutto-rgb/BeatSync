@@ -3,6 +3,7 @@ import os
 import sys
 import time
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -71,6 +72,33 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._wave_release(ev2)
         assert t.edit_version > v
         app.reset_beats()
+        # seleziona trascinando tra due battiti e taglia (come in un editor audio)
+        app.zoom_bars(at_start=True)
+        root.update()
+        b = t.analysis.beats
+        xa = int(round(float(app._t2x(np.array([(b[1] + b[2]) / 2]), w)[0])))
+        xb = int(round(float(app._t2x(np.array([(b[5] + b[6]) / 2]), w)[0])))
+        d0 = t.duration
+        app._wave_click(type("E", (), {"x": xa, "y": 10}))
+        app._wave_drag(type("E", (), {"x": xb, "y": 10}))
+        app._wave_release(type("E", (), {"x": xb, "y": 10}))
+        assert app.sel and app.sel[1] - app.sel[0] > 1.0
+        app.cut_selection()
+        _pump(root, lambda: t.cuts and app._active == 0)
+        assert t.duration < d0 - 1.0 and t.plan is not None and app.sel is None
+        assert "1 taglio" in app.v_cuts.get()
+        app.undo_cut()
+        _pump(root, lambda: not t.cuts and app._active == 0)
+        assert abs(t.duration - d0) < 1e-6
+        # e l'inizio, anche dalla vista Sincronizzato
+        app._toggle_view()
+        _pump(root, lambda: app._active == 0)
+        app._set_selection(0.0, 1.0)
+        app.cut_selection()
+        _pump(root, lambda: t.cuts and app._active == 0)
+        assert t.cuts[0][0] < 0.3 and t.cuts[0][1] > 0.5
+        app._toggle_view()
+        _pump(root, lambda: app._active == 0)
         # la barra spaziatrice funziona anche dopo un clic su un pulsante
         app.btn_play.focus_set()
         root.update()
