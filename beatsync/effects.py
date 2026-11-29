@@ -1,4 +1,4 @@
-"""Effetti "puliti": ampiezza stereo e calore.
+"""Effetti "puliti": ampiezza stereo, calore ed equalizzazione.
 
 Solo filtri lineari a fase zero, senza distorsione, compressione o riverberi
 finti, quindi nessun artefatto:
@@ -6,6 +6,9 @@ finti, quindi nessun artefatto:
   i bassi invariati (al centro), così il suono resta solido e compatibile in mono.
 - Calore: leggero rinforzo dei bassi caldi (~120 Hz) e lieve ammorbidimento
   degli acuti più duri (~8 kHz).
+- Equalizzazione: 5 bande (80 Hz, 250 Hz, 1 kHz, 3,5 kHz, 10 kHz), ±6 dB.
+- Ogni effetto si attiva e disattiva per conto suo; "Effetti attivi" li accende
+  e spegne tutti insieme.
 - Protezione: se il risultato supera 0 dB, il volume viene abbassato in modo
   uniforme (niente limiter, niente distorsione).
 """
@@ -35,6 +38,27 @@ def _shelf_sos(kind, f0, gain_db, sr, slope=0.7):
         a1 = 2 * ((A - 1) - (A + 1) * cosw)
         a2 = (A + 1) - (A - 1) * cosw - sq
     return np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]])
+
+
+def _peak_sos(f0, gain_db, sr, q=1.0):
+    """Filtro a campana RBJ come sezione SOS."""
+    A = 10 ** (gain_db / 40.0)
+    w0 = 2 * np.pi * f0 / sr
+    alpha = np.sin(w0) / (2 * q)
+    cosw = np.cos(w0)
+    b0, b1, b2 = 1 + alpha * A, -2 * cosw, 1 - alpha * A
+    a0, a1, a2 = 1 + alpha / A, -2 * cosw, 1 - alpha / A
+    return np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]])
+
+
+EQ_BANDS = [            # (frequenza Hz, tipo, etichetta)
+    (80.0, "low", "Bassi 80 Hz"),
+    (250.0, "peak", "Medio-bassi 250 Hz"),
+    (1000.0, "peak", "Medi 1 kHz"),
+    (3500.0, "peak", "Medio-alti 3,5 kHz"),
+    (10000.0, "high", "Alti 10 kHz"),
+]
+EQ_MAX_DB = 6.0
 
 
 def _zero_phase(sos, x):
@@ -67,12 +91,46 @@ def warmth(x, sr, amount):
     return y
 
 
-def apply(x, sr, settings):
-    """Applica gli effetti se attivi. Restituisce (audio float32, guadagno applicato dB)."""
+def equalizer(x, sr, gains_db):
+    """gains_db: 5 valori in dB (uno per banda di EQ_BANDS), da −6 a +6."""
+    g = [float(np.clip(v, -EQ_MAX_DB, EQ_MAX_DB)) for v in (list(gains_db) + [0.0] * 5)[:5]]
+    if all(abs(v) < 0.05 for v in g):
+        return x
+    y = x.astype(np.float64)
+    for (f0, kind, _), gain in zip(EQ_BANDS, g):
+        if abs(gain) < 0.05 or f0 >= 0.45 * sr:
+            continue
+        sos = _peak_sos(f0, gain / 2, sr) if kind == "peak" else _shelf_sos(kind, f0, gain / 2, sr)
+        y = _zero_phase(sos, y)
+    return y
+
+
+def active_effects(settings):
+    """Nomi degli effetti che verranno applicati (vuoto = nessuno)."""
     if not getattr(settings, "fx_enabled", False):
+        return []
+    out = []
+    if getattr(settings, "fx_width_on", True) and abs(settings.fx_width - 1.0) > 1e-6:
+        out.append("stereo")
+    if getattr(settings, "fx_warmth_on", True) and settings.fx_warmth > 0:
+        out.append("calore")
+    if getattr(settings, "fx_eq_on", False) and any(abs(v) >= 0.05 for v in getattr(settings, "fx_eq", [])):
+        out.append("eq")
+    return out
+
+
+def apply(x, sr, settings):
+    """Applica gli effetti attivi. Restituisce (audio float32, guadagno applicato dB)."""
+    act = active_effects(settings)
+    if not act:
         return x, 0.0
-    y = stereo_width(x, sr, settings.fx_width)
-    y = warmth(y, sr, settings.fx_warmth)
+    y = x
+    if "eq" in act:
+        y = equalizer(y, sr, settings.fx_eq)
+    if "stereo" in act:
+        y = stereo_width(y, sr, settings.fx_width)
+    if "calore" in act:
+        y = warmth(y, sr, settings.fx_warmth)
     peak = float(np.max(np.abs(y))) if len(y) else 0.0
     ceiling = 10 ** (-0.3 / 20)                     # −0,3 dBFS
     gain_db = 0.0

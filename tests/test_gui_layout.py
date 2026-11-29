@@ -1,0 +1,279 @@
+"""Finestra ridimensionabile e memoria delle analisi dalla finestra (serve un display, es. xvfb-run).
+
+- a ogni misura (minima, 800x600, 1024x700, 1360x840) tutti i pulsanti della barra e
+  tutti i controlli delle schede devono essere dentro la finestra (le schede possono
+  scorrere: si controlla che ogni controllo si possa raggiungere);
+- apri cartella → analisi → effetti con EQ → play/pausa → esporta;
+- riaprendo la stessa cartella non si rianalizza e tornano le impostazioni.
+
+Con BEATSYNC_SHOTS=cartella salva anche gli screenshot di ogni misura.
+"""
+import json
+import os
+import sys
+import time
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+tk = pytest.importorskip("tkinter")
+from tkinter import ttk  # noqa: E402
+
+needs_display = pytest.mark.skipif(
+    sys.platform.startswith("linux") and not os.environ.get("DISPLAY"), reason="nessun display")
+
+CONTROLS = (ttk.Button, ttk.Checkbutton, ttk.Radiobutton, ttk.Scale, ttk.Combobox,
+            ttk.Spinbox)
+
+
+def _pump(root, until=lambda: True, timeout=120, at_least=0.0):
+    t0 = time.time()
+    while not until() or time.time() - t0 < at_least:
+        root.update()
+        time.sleep(0.02)
+        if time.time() - t0 > timeout:
+            raise TimeoutError
+    root.update()
+
+
+def _box(w):
+    x, y = w.winfo_rootx(), w.winfo_rooty()
+    return x, y, x + w.winfo_width(), y + w.winfo_height()
+
+
+def _inside(w, box, tol=1):
+    x0, y0, x1, y1 = _box(w)
+    return (w.winfo_ismapped() and w.winfo_viewable() and w.winfo_width() > 2
+            and w.winfo_height() > 2 and x0 >= box[0] - tol and y0 >= box[1] - tol
+            and x1 <= box[2] + tol and y1 <= box[3] + tol)
+
+
+def _controls(w):
+    out = []
+    for c in w.winfo_children():
+        if isinstance(c, CONTROLS):
+            out.append(c)
+        out += _controls(c)
+    return out
+
+
+def _name(w):
+    try:
+        return f"{w.winfo_class()} «{w.cget('text')}»"
+    except tk.TclError:
+        return w.winfo_class()
+
+
+class FakePlayer:
+    available = True
+
+    def __init__(self):
+        self.playing = False
+        self.started = []
+        self._pos = None
+
+    def play(self, y, sr, start=0.0):
+        self.playing, self._pos = True, start + 1.25
+        self.started.append((len(y), sr, start))
+
+    def stop(self):
+        self.playing = False
+
+    def position(self):
+        return self._pos if self.playing else None
+
+
+def _shot(root, name):
+    d = os.environ.get("BEATSYNC_SHOTS")
+    if not d:
+        return
+    try:
+        from PIL import ImageGrab
+        os.makedirs(d, exist_ok=True)
+        root.update()
+        ImageGrab.grab(bbox=_box(root)).save(os.path.join(d, name))
+    except Exception as e:  # noqa: BLE001  lo screenshot è solo un aiuto
+        print("screenshot non riuscito:", e)
+
+
+def _make_folder(path, n=2):
+    import synth
+    from beatsync.wavtags import write_wav
+    path.mkdir()
+    for i in range(n):
+        audio, sr, _ = synth.live(bars=10, seed=i + 1)
+        write_wav(str(path / f"Brano di prova numero {i + 1}.wav"), audio, sr, bits=16)
+    return path
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    from beatsync import gui, session
+    monkeypatch.setenv("BEATSYNC_NO_UPDATE", "1")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("BEATSYNC_NO_MEMORY", raising=False)
+    for f in ("showinfo", "showwarning", "showerror"):
+        monkeypatch.setattr(gui.messagebox, f, lambda *a, **k: None)
+    monkeypatch.setattr(gui.messagebox, "askyesno", lambda *a, **k: True)
+    n = {"analyze": 0}
+    real = session.analyze
+
+    def counting(*a, **k):
+        n["analyze"] += 1
+        return real(*a, **k)
+    monkeypatch.setattr(session, "analyze", counting)
+    return gui, n
+
+
+def _new_app(gui):
+    root = tk.Tk()
+    app = gui.App(root)
+    app.player = FakePlayer()
+    _pump(root)
+    return root, app
+
+
+def _open_folder(app, root, folder, monkeypatch, gui):
+    monkeypatch.setattr(gui.filedialog, "askdirectory", lambda **k: str(folder))
+    app.open_folder()
+    _pump(root, lambda: app.tracks and all(t.plan is not None for t in app.tracks)
+          and app._active == 0)
+
+
+def _check_layout(root, app, label):
+    problems = []
+    win = _box(root)
+    for w, _before, sep in app.toolbar.items:
+        if sep or getattr(w, "_flow_hidden", False):
+            continue
+        targets = [w] + [c for c in _controls(w)]
+        for c in targets:
+            if isinstance(c, CONTROLS + (ttk.Frame,)) and not _inside(c, win):
+                problems.append(f"{label}: barra, {_name(c)} fuori dalla finestra {_box(c)}")
+    for wdg, what in ((app.wave, "forma d'onda"), (app.sc, "stretch per battuta"),
+                      (app.log, "registro"), (app.lst, "lista brani"), (app.ov, "panoramica")):
+        if not _inside(wdg, win):
+            problems.append(f"{label}: {what} fuori dalla finestra {_box(wdg)}")
+    if app.wave.winfo_height() < 40:
+        problems.append(f"{label}: forma d'onda troppo bassa ({app.wave.winfo_height()} px)")
+    for i, tab in enumerate(app.tabs):
+        app.nb.select(i)
+        _pump(root, at_least=0.15)
+        view = _box(tab.canvas)
+        for c in _controls(tab.inner):
+            tab.see(c)
+            _pump(root)
+            if not (_inside(c, view, tol=2) and _inside(c, win)):
+                problems.append(f"{label}: scheda {i}, {_name(c)} non raggiungibile "
+                                f"{_box(c)} (vista {view})")
+        tab.canvas.yview_moveto(0)
+    app.nb.select(0)
+    _pump(root)
+    return problems
+
+
+@needs_display
+def test_window_resizable_everything_visible(tmp_path, monkeypatch, env):
+    gui, _n = env
+    folder = _make_folder(tmp_path / "musica", n=1)
+    root, app = _new_app(gui)
+    try:
+        assert root.resizable() == (True, True)
+        _open_folder(app, root, folder, monkeypatch, gui)
+        app._show_update("v9.9", "https://example.invalid")      # anche il pulsante aggiornamento
+        mw, mh = root.minsize()
+        assert mw <= 800 and mh <= 600, "la misura minima deve permettere 800x600"
+        problems = []
+        for w, h in [(mw, mh), (800, 600), (1024, 700), (1360, 840)]:
+            root.geometry(f"{w}x{h}+0+0")
+            _pump(root, at_least=0.4)
+            assert abs(root.winfo_width() - w) <= 2 and abs(root.winfo_height() - h) <= 2
+            app.nb.select(1)
+            _pump(root, at_least=0.2)
+            _shot(root, f"finestra_{w}x{h}_suono.png")
+            app.nb.select(0)
+            _pump(root, at_least=0.2)
+            _shot(root, f"finestra_{w}x{h}_griglia.png")
+            problems += _check_layout(root, app, f"{w}x{h}")
+        assert not problems, "\n".join(problems)
+        # più piccola della misura minima non si può
+        root.geometry("400x300+0+0")
+        _pump(root, at_least=0.3)
+        assert root.winfo_width() >= mw - 2 and root.winfo_height() >= mh - 2
+    finally:
+        root.destroy()
+
+
+@needs_display
+def test_folder_effects_play_export_and_memory(tmp_path, monkeypatch, env):
+    gui, n = env
+    folder = _make_folder(tmp_path / "musica", n=2)
+    root, app = _new_app(gui)
+    try:
+        _open_folder(app, root, folder, monkeypatch, gui)
+        assert len(app.tracks) == 2 and n["analyze"] == 2
+        t = app.tracks[0]
+        app.select(t)
+        _pump(root)
+        # effetti: generale + EQ, stereo spento
+        app.v_fx.set(True)
+        app.v_width_on.set(False)
+        app.v_eq_on.set(True)
+        app.v_eq[2].set(4.2)                # passi di 0,5 dB → 4,0
+        app.v_eq[4].set(-2.6)               # → −2,5
+        _pump(root, lambda: t.settings.fx_eq_on and app._settings_after is None, at_least=0.6)
+        assert t.settings.fx_enabled and not t.settings.fx_width_on and t.settings.fx_warmth_on
+        assert t.settings.fx_eq == (0.0, 0.0, 4.0, 0.0, -2.5)
+        assert app.v_eq_lbl[2].get() == "+4,0 dB" and app.v_eq_lbl[4].get() == "-2,5 dB"
+        assert n["analyze"] == 2, "cambiare gli effetti non deve rianalizzare"
+        mem = json.loads((folder / ".beatsync_memoria.json").read_text("utf-8"))
+        assert mem["brani"][t.name]["impostazioni"]["fx_eq"] == [0.0, 0.0, 4.0, 0.0, -2.5]
+        # play / pausa (motore audio finto): la pausa ricorda la posizione
+        app.toggle_play()
+        _pump(root, lambda: app.player.playing and app._active == 0)
+        assert app.btn_play.cget("text").startswith("■")
+        app.toggle_play()
+        _pump(root)
+        assert not app.player.playing and abs(app.cursor - 1.25) < 1e-6
+        app.toggle_play()
+        _pump(root, lambda: app.player.playing and app._active == 0)
+        assert abs(app.player.started[-1][2] - 1.25) < 1e-6
+        app.toggle_play()
+        # Azzera EQ
+        app.reset_eq()
+        _pump(root, lambda: app._settings_after is None, at_least=0.6)
+        assert t.settings.fx_eq == (0.0,) * 5
+        app.v_eq[0].set(3.0)
+        _pump(root, lambda: app._settings_after is None, at_least=0.6)
+        # esporta con effetti attivi
+        out = tmp_path / "out" / "brano_sync.wav"
+        out.parent.mkdir()
+        app._export([(t, str(out))])
+        _pump(root, lambda: out.exists() and app._active == 0)
+        rep = json.loads((tmp_path / "out" / "brano_sync_report.json").read_text("utf-8"))
+        assert rep["effetti"]["equalizzazione_db"]["Bassi 80 Hz"] == 3.0
+        assert rep["effetti"]["ampiezza_stereo_pct"] is None
+        # sposta un battito: la correzione va in memoria
+        t.move_beat(4, float(t.analysis.beats[4]) + 0.015)
+        moved = float(t.analysis.beats[4])
+    finally:
+        root.destroy()
+
+    # ------------------------------------------- riapertura: niente nuova analisi
+    root, app = _new_app(gui)
+    try:
+        _open_folder(app, root, folder, monkeypatch, gui)
+        assert n["analyze"] == 2, "riaprendo la cartella i brani non vanno rianalizzati"
+        assert all(x.from_memory for x in app.tracks)
+        t = next(x for x in app.tracks if x.name.endswith("1.wav"))
+        app.select(t)
+        _pump(root)
+        assert t.settings.fx_eq == (3.0, 0.0, 0.0, 0.0, 0.0) and t.settings.fx_enabled
+        assert abs(float(t.analysis.beats[4]) - moved) < 1e-9 and t.beats_edited
+        assert app.v_fx.get() and app.v_eq_on.get() and not app.v_width_on.get()
+        assert abs(app.v_eq[0].get() - 3.0) < 1e-9
+        log = app.log.get("1.0", "end")
+        assert "dalla memoria" in log
+    finally:
+        root.destroy()
