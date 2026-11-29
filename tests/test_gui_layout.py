@@ -167,14 +167,14 @@ def _check_layout(root, app, label):
     for i, tab in enumerate(app.tabs):
         app.nb.select(i)
         _pump(root, at_least=0.15)
-        view = _box(tab.canvas)
+        view = _box(tab.view)
         for c in _controls(tab.inner):
             tab.see(c)
             _pump(root)
             if not (_inside(c, view, tol=2) and _inside(c, win)):
                 problems.append(f"{label}: scheda {i}, {_name(c)} non raggiungibile "
                                 f"{_why(c)} (vista {view}, finestra {win})")
-        tab.canvas.yview_moveto(0)
+        tab._yview("moveto", 0)
     app.nb.select(0)
     _pump(root)
     return problems
