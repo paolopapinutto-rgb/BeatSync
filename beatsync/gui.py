@@ -149,129 +149,20 @@ class FlowBar(ttk.Frame):
         self.relayout(force=True)
 
 
-class ScrollFrame(ttk.Frame):
-    """Scheda delle impostazioni. Normalmente è un riquadro qualsiasi (i controlli
-    in `self.inner`, disposti come sempre): la finestra ha una misura minima che fa
-    stare intera ogni scheda. Solo se lo schermo è troppo piccolo il contenuto
-    diventa scorrevole, con la barra a destra e la rotella del mouse.
+class TabFrame(ttk.Frame):
+    """Scheda delle impostazioni: un riquadro semplice, come nella 0.6 (sul Mac i
+    contenitori scorrevoli a volte non vengono disegnati). La finestra ha una misura
+    minima calcolata in modo che ogni scheda stia intera."""
 
-    Niente canvas e, finché non serve, niente spostamenti del contenuto: sul Mac i
-    controlli dentro un canvas o spostati con place a volte non vengono disegnati."""
-
-    STEP = 30                       # pixel per scatto della rotella
-
-    def __init__(self, parent, bg=None, **kw):
+    def __init__(self, parent, **kw):
         super().__init__(parent, **kw)
-        self.view = ttk.Frame(self)
-        self.bar = ttk.Scrollbar(self, orient="vertical", command=self._yview)
-        self.view.pack(side="left", fill="both", expand=True)
-        self.inner = ttk.Frame(self.view)
-        self.inner.pack(fill="both", expand=True)
-        self.scrolling = False
-        self._off = 0
-        self._updating = False
-        self.inner.bind("<Configure>", lambda e: self._update())
-        self.view.bind("<Configure>", lambda e: self._update())
-        self.bind("<Enter>", lambda e: self._wheel_bind(True))
-        self.bind("<Leave>", lambda e: self._maybe_unbind())
+        self.inner = self
+        self.view = self
 
     @property
     def needs_scroll(self):
-        return self.inner.winfo_reqheight() > self.view.winfo_height() + 1
-
-    def _update(self):
-        if self._updating:
-            return
-        self._updating = True
-        try:
-            ch = max(1, self.inner.winfo_reqheight())
-            vh = self.view.winfo_height()
-            if vh <= 1:
-                return
-            need = ch > vh + 1
-            if need and not self.scrolling:
-                self.scrolling = True
-                self.inner.pack_forget()
-                self.inner.place(x=0, y=0, relwidth=1.0, height=ch)
-                self.bar.pack(side="right", fill="y", before=self.view)
-            elif not need and self.scrolling:
-                self.scrolling = False
-                self._off = 0
-                self.inner.place_forget()
-                self.bar.pack_forget()
-                self.inner.pack(fill="both", expand=True)
-            if self.scrolling:
-                self._off = int(min(max(0, self._off), max(0, ch - vh)))
-                self.inner.place_configure(y=-self._off, height=ch)
-                self.bar.set(self._off / ch, min(1.0, (self._off + vh) / ch))
-        finally:
-            self._updating = False
-
-    def refresh(self):
-        """Ridispone il contenuto (lo toglie e lo rimette). Sul Mac, Tk a volte non
-        ridisegna una scheda che era nascosta mentre la finestra cambiava misura."""
-        if self.scrolling:
-            info = self.inner.place_info()
-            self.inner.place_forget()
-            self.inner.place(**{k: info[k] for k in ("x", "y", "relwidth", "height") if k in info})
-        else:
-            self.inner.pack_forget()
-            self.inner.pack(fill="both", expand=True)
-        self._update()
-
-    def _yview(self, *args):
-        if not self.scrolling:
-            return
-        ch = max(1, self.inner.winfo_reqheight())
-        vh = max(1, self.view.winfo_height())
-        if args and args[0] == "moveto":
-            self._off = float(args[1]) * ch
-        elif args and args[0] == "scroll":
-            n = int(args[1])
-            self._off += n * (self.STEP if args[2] == "units" else int(vh * 0.9))
-        self._update()
-
-    def _wheel_bind(self, on):
-        root = self.winfo_toplevel()
-        if on:
-            root.bind_all("<MouseWheel>", self._wheel, add=False)
-            root.bind_all("<Button-4>", lambda e: self._scroll(-1), add=False)
-            root.bind_all("<Button-5>", lambda e: self._scroll(1), add=False)
-        else:
-            for k in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                root.unbind_all(k)
-
-    def _maybe_unbind(self):
-        try:
-            x, y = self.winfo_pointerxy()
-            w = self.winfo_containing(x, y)
-        except (tk.TclError, KeyError):
-            w = None
-        while w is not None:
-            if w is self:
-                return                     # ancora dentro (sopra un controllo interno)
-            w = w.master
-        self._wheel_bind(False)
-
-    def _wheel(self, e):
-        d = e.delta
-        if sys.platform == "darwin":
-            self._scroll(-1 if d > 0 else 1)
-        else:
-            self._scroll(-int(d / 120) or (-1 if d > 0 else 1))
-
-    def _scroll(self, n):
-        if self.needs_scroll:
-            self._yview("scroll", n, "units")
-
-    def see(self, widget):
-        """Fa scorrere fino a rendere visibile `widget` (contenuto in inner)."""
-        if not self.needs_scroll:
-            return
-        self.inner.update_idletasks()
-        y = widget.winfo_rooty() - self.inner.winfo_rooty()
-        self._off = y - 10
-        self._update()
+        """True se il contenuto non sta nello spazio della scheda (non deve succedere)."""
+        return self.winfo_reqheight() > self.winfo_height() + 1
 
 
 # ------------------------------------------------------------------ app
@@ -517,10 +408,10 @@ class App:
         left_min = self.px(150)
         right_w = int(self.right.cget("width"))
         min_w = max(self.px(780), left_min + right_w + self.px(260))
-        tabs_h = max(t.inner.winfo_reqheight() for t in self.tabs)
-        # intestazione delle schede e bordi del Notebook, margini della scheda e del pannello
-        header = max(self.px(24), self.nb.winfo_reqheight() - max(t.winfo_reqheight() for t in self.tabs))
-        body_h = max(tabs_h + 2 + 6 + header + 12 + self.px(6), self.px(380))
+        tabs_h = max(t.winfo_reqheight() for t in self.tabs)
+        # intestazione delle schede e bordi del Notebook, margini del pannello
+        header = max(self.px(24), self.nb.winfo_reqheight() - tabs_h)
+        body_h = max(tabs_h + header + 12 + self.px(6), self.px(380))
         min_h = self.toolbar.height_for(min_w) + body_h
         min_w, min_h = min(min_w, sw - 40), min(min_h, sh - 80)
         r.minsize(min_w, min_h)
@@ -533,23 +424,12 @@ class App:
                               inner_w=[t.inner.winfo_reqwidth() for t in self.tabs],
                               inner_h=[t.inner.winfo_reqheight() for t in self.tabs])
 
-    def _refresh_tab(self):
-        """Sul Mac si ridispone la scheda appena aperta (vedi ScrollFrame.refresh)."""
-        if sys.platform != "darwin":
-            return
-        try:
-            tab = self.tabs[self.nb.index(self.nb.select())]
-        except (tk.TclError, IndexError, AttributeError):
-            return
-        self.root.after_idle(tab.refresh)
-
     def _refine_minsize(self):
         """Quando la finestra è a schermo si misura lo spazio vero delle schede e si
         corregge l'altezza minima: la scheda più alta deve stare intera."""
         r = self.root
         self._refine_pending = False
         try:
-            r.update_idletasks()
             sel = self.nb.index(self.nb.select())
             tab = self.tabs[sel]
             if not r.winfo_ismapped() or tab.view.winfo_height() <= 1:
@@ -560,8 +440,8 @@ class App:
             min_w, min_h = self.min_size
             overhead = r.winfo_height() - tab.view.winfo_height()
             overhead += self.toolbar.height_for(min_w) - self.toolbar.winfo_height()
-            tabs_h = max(t.inner.winfo_reqheight() for t in self.tabs)
-            need = min(max(tabs_h + 2 + overhead, self.px(380)), self._sh - 80)
+            tabs_h = max(t.winfo_reqheight() for t in self.tabs)
+            need = min(max(tabs_h + 1 + overhead, self.px(380)), self._sh - 80)
             if need != min_h:
                 self.min_size = (min_w, need)
                 r.minsize(min_w, need)
@@ -588,10 +468,6 @@ class App:
         if getattr(self, "min_size", None) and not getattr(self, "_refine_pending", False):
             self._refine_pending = True
             self.root.after_idle(self._refine_minsize)
-        if sys.platform == "darwin":
-            if getattr(self, "_mac_refresh", None):
-                self.root.after_cancel(self._mac_refresh)
-            self._mac_refresh = self.root.after(150, self._refresh_tab)
 
     def px(self, n):
         """Pixel adattati al ridimensionamento dello schermo di Windows."""
@@ -629,13 +505,11 @@ class App:
         # schede corte, così ognuna sta intera nella finestra anche alla misura minima
         # (e se lo schermo è davvero piccolo, scorrono)
         names = ("Griglia", "Correzioni", "Effetti", "Export", "Analisi")
-        self.tabs = [ScrollFrame(nb, bg=C["panel"], padding=(0, 6, 0, 0)) for _ in names]
+        self.tabs = [TabFrame(nb, padding=(0, 6, 4, 0)) for _ in names]
         for t, name in zip(self.tabs, names):
             nb.add(t, text=name)
-            t.inner.configure(padding=(0, 0, 4, 0))
         tab_grid, tab_fix, tab_sound, tab_export, tab_info = (t.inner for t in self.tabs)
         self.nb = nb
-        nb.bind("<<NotebookTabChanged>>", lambda e: self._refresh_tab())
 
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
         g.pack(fill="x")
@@ -825,11 +699,6 @@ class App:
             r.bind(k, self._key(lambda: self.zoom(1.6)))
         r.bind("<Home>", self._key(lambda: self._goto(0.0)))
         r.bind("<Tab>", self._key(self._toggle_view))
-        # la rotella sopra un menu a tendina o un campo numerico fa scorrere il pannello
-        # invece di cambiare il valore per sbaglio
-        for cls in ("TCombobox", "TSpinbox"):
-            for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                r.bind_class(cls, ev, lambda e: None)
         r.bind("<Control-o>", lambda e: self.open_files())
         r.bind("<Control-s>", lambda e: self.export_current())
         r.protocol("WM_DELETE_WINDOW", self._quit)
