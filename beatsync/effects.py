@@ -124,16 +124,22 @@ def compressor(x, sr, amount, block_ms=5.0, attack_ms=10.0, release_ms=150.0):
     interpolato campione per campione. Alla fine il picco torna quello di prima."""
     if amount <= 0 or len(x) == 0:
         return x
-    y = x.astype(np.float64)
-    a = np.abs(y) if y.ndim == 1 else np.max(np.abs(y), axis=1)
-    peak = float(a.max())
+    n = len(x)
+    hop = max(1, int(sr * block_ms / 1000))
+    nb = int(np.ceil(n / hop))
+    # picco per blocco senza copie inutili (canali collegati)
+    a = np.zeros(nb * hop, np.float32)
+    if x.ndim == 1:
+        a[:n] = np.abs(x)
+    else:
+        a[:n] = np.abs(x[:, 0])
+        for c in range(1, x.shape[1]):
+            np.maximum(a[:n], np.abs(x[:, c]), out=a[:n])
+    blk = a.reshape(nb, hop).max(axis=1).astype(np.float64)
+    peak = float(blk.max())
     if peak <= 0:
         return x
-    hop = max(1, int(sr * block_ms / 1000))
-    nb = int(np.ceil(len(a) / hop))
-    pad = np.zeros(nb * hop)
-    pad[:len(a)] = a
-    lvl = 20 * np.log10(pad.reshape(nb, hop).max(axis=1) + 1e-9)
+    lvl = 20 * np.log10(blk + 1e-9)
     thr = 20 * np.log10(peak) - (2.0 + 12.0 * float(np.clip(amount, 0, 1)))
     knee, ratio = 6.0, 2.0
     over = lvl - thr
@@ -151,12 +157,17 @@ def compressor(x, sr, amount, block_ms=5.0, attack_ms=10.0, release_ms=150.0):
         sm[i] = g
     look = max(1, int(round(attack_ms / block_ms)))
     sm = np.concatenate([sm[look:], np.repeat(sm[-1:], look)])     # anticipo
-    centers = np.arange(nb) * hop + hop / 2
-    gain = 10 ** (-np.interp(np.arange(len(a)), centers, sm) / 20)
-    y = y * (gain if y.ndim == 1 else gain[:, None])
-    new_peak = float(np.max(np.abs(y)))
+    # guadagno lineare per blocco, interpolato a rampa dentro ogni blocco (float32, senza
+    # cicli né interp su milioni di campioni: veloce anche sui computer lenti)
+    g_blk = 10 ** (-sm / 20)
+    g_blk = np.concatenate([g_blk[:1], (g_blk[:-1] + g_blk[1:]) / 2]).astype(np.float32)
+    g_next = np.append(g_blk[1:], g_blk[-1])
+    ramp = (np.arange(hop, dtype=np.float32) / hop)[None, :]
+    gain = (g_blk[:, None] + (g_next - g_blk)[:, None] * ramp).ravel()[:n]
+    y = x.astype(np.float32) * (gain if x.ndim == 1 else gain[:, None])
+    new_peak = max(float(y.max()), -float(y.min()))
     if new_peak > 0:
-        y *= peak / new_peak
+        y *= np.float32(peak / new_peak)
     return y
 
 
