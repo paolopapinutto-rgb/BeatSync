@@ -169,6 +169,10 @@ jobs:
           chmod +x bin/ffmpeg
           bin/ffmpeg -hide_banner -version | head -1
 
+      - name: Esperimento schede (temporaneo)
+        continue-on-error: true
+        run: python tests/esperimento_schede.py
+
       - name: Test su Mac
         env:
           BEATSYNC_SHOTS: shots
