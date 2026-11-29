@@ -70,6 +70,8 @@ questi.
 
 ## Novità della 0.7.1
 
+- **Volume finale a −0,3 dB** (scheda Export, anche senza effetti) e **compressore**
+  leggero negli effetti (2:1, ginocchio morbido, massimo 6 dB, picco invariato).
 - Le impostazioni generali restano tra un avvio e l'altro: file `impostazioni.json` in
   `%LOCALAPPDATA%\BeatSync` (Windows) o `~/BeatSync` (Mac), cartella diversa con
   `BEATSYNC_CONFIG_DIR`.

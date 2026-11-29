@@ -1,0 +1,42 @@
+BEATSYNC – VERSIONE BETA: GRIGLIA IN ENGINE DJ
+================================================
+
+Questa è una versione di prova (BETA), solo per Mac con chip Apple (M1, M2, M3, M4…).
+La funzione nuova scrive la griglia di BeatSync DENTRO il database di Engine DJ.
+È stata provata sugli schemi del database di Engine DJ dalla 2.0 alla 5.0, ma non
+ancora su una libreria vera: usala con prudenza.
+
+ATTENZIONE AL FILE DI SALVATAGGIO DI ENGINE DJ
+----------------------------------------------
+Engine DJ salva tutta la tua libreria (griglie, cue, loop, playlist) nel file
+
+    Engine Library/Database2/m.db
+
+(nella cartella Musica, e sui dischi esterni alla radice del disco).
+Se quel file si rovina, perdi il lavoro fatto in Engine DJ. Per non correre rischi:
+
+1. PRIMA DI USARE LA BETA fai una copia di tutta la cartella «Engine Library»
+   (per esempio sul Desktop o su un altro disco). È la tua garanzia.
+2. CHIUDI SEMPRE ENGINE DJ prima di premere «Aggiorna Engine DJ».
+   BeatSync si rifiuta di scrivere se vede Engine DJ aperto, ma controlla anche tu.
+3. Prova prima con UN SOLO BRANO e controlla in Engine DJ che la griglia sia giusta
+   (l'«1» sul primo battito della battuta, griglia allineata fino alla fine).
+4. Non usare la beta mentre un altro programma sta lavorando sulla libreria di
+   Engine DJ (Rekordbox import, Lexicon, Rekordcloud, sincronizzazioni cloud...).
+5. Se la libreria è su una chiavetta o un disco esterno, espellilo correttamente.
+
+COPIA DI SICUREZZA AUTOMATICA
+-----------------------------
+Prima della prima modifica BeatSync salva da solo una copia del database accanto
+all'originale:  m.db.beatsync_backup_AAAAMMGG_HHMMSS
+Per tornare indietro: chiudi Engine DJ, rinomina m.db (es. m.db.vecchio) e rinomina
+la copia di sicurezza in m.db.
+
+COME SI USA
+-----------
+1. In BeatSync, scheda Export: attiva «Griglia in Engine DJ (beta)» ed esporta.
+2. Aggiungi il file esportato a Engine DJ e lascialo analizzare.
+3. Chiudi Engine DJ.
+4. In BeatSync premi «Aggiorna Engine DJ».
+
+Se qualcosa non torna, rimetti la copia e segnala cosa hai visto.

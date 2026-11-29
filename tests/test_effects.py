@@ -135,3 +135,81 @@ def test_old_settings_object_still_works():
     """Un oggetto impostazioni senza i nuovi campi (come nella 0.6) applica stereo + calore."""
     old = SimpleNamespace(fx_enabled=True, fx_width=1.3, fx_warmth=0.4)
     assert effects.active_effects(old) == ["stereo", "calore"]
+
+
+# ------------------------------------------------------------ compressore e volume finale
+def _drums(sec=8.0, stereo=True, seed=3):
+    """Colpi forti e parte di fondo più bassa: il caso in cui il compressore lavora."""
+    rng = np.random.default_rng(seed)
+    n = int(sec * SR)
+    t = np.arange(n) / SR
+    y = 0.12 * np.sin(2 * np.pi * 220 * t) + 0.02 * rng.standard_normal(n)
+    for k in range(int(sec * 2)):
+        p = int(k * SR / 2)
+        m = min(n - p, int(0.08 * SR))
+        y[p:p + m] += 0.85 * np.exp(-np.arange(m) / (0.02 * SR)) * np.sin(2 * np.pi * 60 * np.arange(m) / SR)
+    y = y.astype(np.float32)
+    return np.stack([y, y * 0.9], axis=1) if stereo else y
+
+
+def _crest_db(x):
+    m = x if x.ndim == 1 else x.mean(axis=1)
+    return 20 * np.log10(np.max(np.abs(m)) / np.sqrt(np.mean(m.astype(np.float64) ** 2)))
+
+
+@pytest.mark.parametrize("stereo", [True, False])
+def test_compressor_gentle(stereo):
+    x = _drums(stereo=stereo)
+    y = effects.compressor(x, SR, 0.5)
+    assert y.shape == x.shape and np.all(np.isfinite(y))
+    assert np.isclose(np.max(np.abs(y)), np.max(np.abs(x)), rtol=1e-6)    # picco invariato
+    d = _crest_db(x) - _crest_db(y)
+    assert 0.5 < d <= effects.COMP_MAX_GR_DB + 0.5, d                     # leggero, ma lavora
+    # più quantità = più compressione, sempre entro il massimo
+    assert _crest_db(effects.compressor(x, SR, 1.0)) <= _crest_db(y) + 1e-6
+
+
+def test_compressor_off_and_quiet_signal():
+    x = _drums()
+    assert effects.compressor(x, SR, 0.0) is x
+    s = _fx(fx_enabled=True, fx_width_on=False, fx_warmth_on=False, fx_comp_on=False, fx_comp=0.8)
+    y, g = effects.apply(x, SR, s)
+    assert y is x and g == 0.0
+    # sinusoide costante: niente sopra la soglia relativa → quasi identica
+    sine = _sine(440, amp=0.5)
+    out = effects.compressor(sine, SR, 0.3)
+    assert np.allclose(out, sine, atol=1e-3)
+
+
+def test_compressor_fast_on_long_track():
+    import time
+    x = np.tile(_drums(sec=10.0), (24, 1))           # 4 minuti stereo
+    t0 = time.time()
+    effects.compressor(x, SR, 0.4)
+    assert time.time() - t0 < 6.0
+
+
+@pytest.mark.parametrize("amp", [0.1, 0.5, 0.99])
+def test_normalize_to_minus_0_3(amp):
+    x = _sine(1000, amp=amp)
+    y, g = effects.apply(x, SR, _fx(fx_enabled=False, normalize=True))   # anche con effetti spenti
+    peak_db = 20 * np.log10(np.max(np.abs(y)))
+    assert abs(peak_db - (-0.3)) < 0.01
+    assert abs(g - (-0.3 - 20 * np.log10(amp))) < 0.01
+    # solo volume: la forma d'onda è la stessa
+    assert np.allclose(y / np.max(np.abs(y)), x / np.max(np.abs(x)), atol=1e-5)
+
+
+def test_normalize_after_effects_and_report_order():
+    x = _drums()
+    s = _fx(fx_enabled=True, fx_width_on=True, fx_warmth_on=True, fx_comp_on=True, fx_comp=0.4,
+            normalize=True)
+    assert effects.active_effects(s) == ["stereo", "calore", "comp"]
+    y, _ = effects.apply(x, SR, s)
+    assert abs(20 * np.log10(np.max(np.abs(y))) + 0.3) < 0.01
+
+
+def test_everything_off_is_identical():
+    x = _drums()
+    y, g = effects.apply(x, SR, Settings())
+    assert y is x and g == 0.0
