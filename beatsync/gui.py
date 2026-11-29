@@ -15,6 +15,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
 
+from . import config
 from .audio_io import AUDIO_EXT, find_tool
 from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
@@ -185,7 +186,8 @@ class App:
 
         self.tracks = []
         self.cur = None
-        self.defaults = Settings()
+        self.defaults = config.load_defaults(Settings)   # ricordate dall'ultima volta
+        self._save_after = None
         self.view = [0.0, 10.0]
         self.cursor = 0.0
         self.follow = True
@@ -229,6 +231,7 @@ class App:
             root.geometry(f"{w}x{h}")
         self._style()
         self._build()
+        self._load_vars(self.defaults)            # il pannello parte dalle impostazioni salvate
         self._fit_minsize(sw, sh)
         self._bind()
         threading.Thread(target=self._worker, daemon=True).start()
@@ -757,8 +760,21 @@ class App:
         self._log("ERRORE: " + str(val))
         print(msg, file=sys.stderr)
 
+    def _schedule_save_defaults(self):
+        """Salva le impostazioni generali poco dopo l'ultima modifica (non a ogni scatto)."""
+        if self._save_after:
+            self.root.after_cancel(self._save_after)
+        self._save_after = self.root.after(1500, self._save_defaults)
+
+    def _save_defaults(self):
+        self._save_after = None
+        config.save_defaults(self.defaults)
+
     def _quit(self):
         self.player.stop()
+        if self._save_after:
+            self.root.after_cancel(self._save_after)
+            self._save_defaults()
         self.root.destroy()
 
     # ============================================================ lavori in background
@@ -1131,6 +1147,7 @@ class App:
         t = self.cur
         s = self._read_vars(t.settings if t else self.defaults)
         self.defaults = s.copy()
+        self._schedule_save_defaults()
         if not t:
             return
         if t.only_fx_changed(s):

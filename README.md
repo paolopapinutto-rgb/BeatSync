@@ -68,6 +68,12 @@ questi.
 3. Alla fine **BeatSync.app** è nella cartella superiore, e puoi trascinarla
    in Applicazioni.
 
+## Novità della 0.7.1
+
+- Le impostazioni generali restano tra un avvio e l'altro: file `impostazioni.json` in
+  `%LOCALAPPDATA%\BeatSync` (Windows) o `~/BeatSync` (Mac), cartella diversa con
+  `BEATSYNC_CONFIG_DIR`.
+
 ## Novità della 0.7
 
 - **Equalizzazione** a 5 bande (80 Hz, 250 Hz, 1 kHz, 3,5 kHz, 10 kHz, ±6 dB) nella

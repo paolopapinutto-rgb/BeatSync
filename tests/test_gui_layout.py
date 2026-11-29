@@ -350,3 +350,23 @@ def test_folder_effects_play_export_and_memory(tmp_path, monkeypatch, env):
         assert "dalla memoria" in log
     finally:
         root.destroy()
+
+
+@needs_display
+def test_general_settings_remembered(tmp_path, monkeypatch, env):
+    gui, _n = env
+    root, app = _new_app(gui)
+    try:
+        assert app.v_format.get() == "WAV"
+        app.v_format.set("FLAC")
+        app.v_maxs.set("6")
+        _pump(root, lambda: app.defaults.out_format == "flac" and app._settings_after is None,
+              at_least=0.6)
+    finally:
+        app._quit()                 # chiudendo si salvano
+    root, app = _new_app(gui)
+    try:
+        assert app.defaults.out_format == "flac" and app.defaults.max_stretch == 6.0
+        assert app.v_format.get() == "FLAC" and app.v_maxs.get() == "6"
+    finally:
+        root.destroy()
