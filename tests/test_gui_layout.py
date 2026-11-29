@@ -49,6 +49,11 @@ def _inside(w, box, tol=1):
             and x1 <= box[2] + tol and y1 <= box[3] + tol)
 
 
+def _why(w):
+    return (f"{_box(w)} mapped={w.winfo_ismapped()} viewable={w.winfo_viewable()} "
+            f"{w.winfo_width()}x{w.winfo_height()}")
+
+
 def _controls(w):
     out = []
     for c in w.winfo_children():
@@ -111,7 +116,8 @@ def _make_folder(path, n=2):
 def env(tmp_path, monkeypatch):
     from beatsync import gui, session
     monkeypatch.setenv("BEATSYNC_NO_UPDATE", "1")
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    from beatsync import memoria
+    monkeypatch.setattr(memoria, "fallback_dir", lambda: str(tmp_path / "cache"))
     monkeypatch.delenv("BEATSYNC_NO_MEMORY", raising=False)
     for f in ("showinfo", "showwarning", "showerror"):
         monkeypatch.setattr(gui.messagebox, f, lambda *a, **k: None)
@@ -150,7 +156,8 @@ def _check_layout(root, app, label):
         targets = [w] + [c for c in _controls(w)]
         for c in targets:
             if isinstance(c, CONTROLS + (ttk.Frame,)) and not _inside(c, win):
-                problems.append(f"{label}: barra, {_name(c)} fuori dalla finestra {_box(c)}")
+                problems.append(f"{label}: barra, {_name(c)} fuori dalla finestra {_why(c)} "
+                                f"(finestra {win})")
     for wdg, what in ((app.wave, "forma d'onda"), (app.sc, "stretch per battuta"),
                       (app.log, "registro"), (app.lst, "lista brani"), (app.ov, "panoramica")):
         if not _inside(wdg, win):
@@ -166,7 +173,7 @@ def _check_layout(root, app, label):
             _pump(root)
             if not (_inside(c, view, tol=2) and _inside(c, win)):
                 problems.append(f"{label}: scheda {i}, {_name(c)} non raggiungibile "
-                                f"{_box(c)} (vista {view})")
+                                f"{_why(c)} (vista {view}, finestra {win})")
         tab.canvas.yview_moveto(0)
     app.nb.select(0)
     _pump(root)
@@ -186,8 +193,19 @@ def test_window_resizable_everything_visible(tmp_path, monkeypatch, env):
         # misure "logiche": con lo schermo ingrandito (125%, 150%) tutto scala insieme
         assert mw <= app.px(800) and mh <= app.px(600), "la misura minima deve permettere 800x600"
         problems = []
-        for w, h in [(mw, mh)] + [(app.px(a), app.px(b)) for a, b in
-                                  [(800, 600), (1024, 700), (1360, 840)]]:
+        try:
+            root.state("normal")            # su schermi piccoli Windows la apre massimizzata
+        except tk.TclError:
+            pass
+        # solo le misure che stanno nello schermo (i server dei test hanno schermi
+        # piccoli, 1024x768: le misure grandi le prova Linux con lo schermo virtuale)
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        sizes = [(mw, mh)] + [(app.px(a), app.px(b)) for a, b in
+                              [(800, 600), (1024, 700), (1360, 840)]]
+        sizes = [(w, h) for w, h in sizes if w <= sw and h <= sh - 90]
+        assert sizes, f"schermo troppo piccolo per il test: {sw}x{sh}"
+        print("schermo", sw, sh, "misure provate", sizes)
+        for w, h in sizes:
             root.geometry(f"{w}x{h}+0+0")
             _pump(root, at_least=0.4)
             assert abs(root.winfo_width() - w) <= 2 and abs(root.winfo_height() - h) <= 2
