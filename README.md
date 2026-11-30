@@ -29,6 +29,10 @@ Cosa trovi nella finestra:
   sola.
 - **Correzioni**: per spostare l'«1» fai tasto destro sul colpo giusto oppure
   usa ◀ ▶. Se il BPM è letto doppio o dimezzato usa ÷2 / ×2.
+- **Seleziona e taglia**, come in un editor audio: trascina sulla forma d'onda per
+  selezionare un tratto (Maiusc+clic allunga la selezione), poi **✂ Taglia** o Canc.
+  Serve per esempio a togliere l'inizio. Ctrl+Z annulla l'ultimo taglio; in
+  Correzioni c'è anche «Annulla tutti». Il file originale non viene toccato.
 - **Esporta** salva il brano selezionato. **Esporta tutti** salva tutta la
   lista.
 
@@ -78,6 +82,10 @@ questi.
 
 ## Novità della 0.7.1
 
+- **Seleziona e taglia** come in un editor audio, in tutte e due le viste: trascina
+  sulla forma d'onda e premi **✂ Taglia** (o Canc). Dove i pezzi si uniscono c'è una
+  dissolvenza di 8 ms, quindi niente clic. Dopo il taglio il brano viene rianalizzato.
+  Ctrl+Z annulla l'ultimo taglio. I tagli restano nella memoria del brano.
 - **Volume finale a −0,3 dB** (scheda Export, anche senza effetti) e **compressore**
   leggero negli effetti (2:1, ginocchio morbido, massimo 6 dB, picco invariato).
 - Le impostazioni generali restano tra un avvio e l'altro: file `impostazioni.json` in

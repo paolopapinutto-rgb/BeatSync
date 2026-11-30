@@ -200,7 +200,9 @@ class App:
         self._pending_keys = set()
         self._active = 0
         self._batch = None              # (fatti, totale) per la barra di avanzamento
-        self._drag = None               # battito che si sta trascinando
+        self._drag = None               # battito che si sta trascinando, o selezione
+        self.sel = None                 # tratto selezionato (inizio, fine) in s, nella vista
+        self.sel_synced = False         # la selezione è nella vista Sincronizzato
         self._an_done = self._an_total = 0
         self._loading_vars = False
         self._settings_after = None
@@ -335,6 +337,8 @@ class App:
         A(ttk.Button(tb, text="＋", width=3, command=lambda: self.zoom(1 / 1.6)), before=4)
         A(ttk.Button(tb, text="8 battute", command=self.zoom_bars), before=4)
         A(ttk.Button(tb, text="Tutto", command=self.zoom_all), before=4)
+        tb.separator()
+        A(ttk.Button(tb, text="✂  Taglia", command=self.cut_selection))
         tb.separator()
         A(ttk.Button(tb, text="💾  Esporta", command=self.export_current,
                      style="Accent.TButton"))
@@ -615,7 +619,17 @@ class App:
         ttk.Button(r2, text="×2", width=3, command=lambda: self.scale_tempo(2.0)).pack(side="right", padx=(0, 4))
         ttk.Button(r2, text="÷2", width=3, command=lambda: self.scale_tempo(0.5)).pack(side="right", padx=(0, 4))
         self.v_range = tk.StringVar(value=f"ricerca BPM {DEFAULT_MIN_BPM:g}–{DEFAULT_MAX_BPM:g}")
-        ttk.Label(c, textvariable=self.v_range, style="Dim.TLabel").pack(anchor="w", pady=(2, 0))
+        ttk.Label(c, textvariable=self.v_range, style="Dim.TLabel").pack(anchor="w", pady=(2, 6))
+        r3 = ttk.Frame(c)
+        r3.pack(fill="x")
+        ttk.Label(r3, text="Tagli").pack(side="left")
+        ttk.Button(r3, text="Annulla tutti", command=lambda: self.undo_cut(True)).pack(side="right")
+        ttk.Button(r3, text="↶", width=3, command=self.undo_cut).pack(side="right", padx=(0, 4))
+        self.v_cuts = tk.StringVar(value="nessun taglio")
+        ttk.Label(c, textvariable=self.v_cuts, style="Dim.TLabel").pack(anchor="w", pady=(2, 0))
+        ttk.Label(c, text="Trascina sulla forma d'onda per selezionare (Maiusc+clic allunga), "
+                          "poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo taglio.",
+                  style="Dim.TLabel", wraplength=self.px(250), justify="left").pack(anchor="w", pady=(2, 0))
 
         fx = ttk.Labelframe(tab_sound, text="Effetti", padding=8)
         fx.pack(fill="x")
@@ -756,6 +770,12 @@ class App:
         r.bind("<Tab>", self._key(self._toggle_view))
         r.bind("<Control-o>", lambda e: self.open_files())
         r.bind("<Control-s>", lambda e: self.export_current())
+        for k in ("<Delete>", "<BackSpace>", "<KP_Delete>"):
+            r.bind(k, self._key(self.cut_selection))
+        r.bind("<Control-z>", self._key(self.undo_cut))
+        if sys.platform == "darwin":
+            r.bind("<Command-z>", self._key(self.undo_cut))
+        r.bind("<Escape>", self._key(self.clear_selection))
         r.protocol("WM_DELETE_WINDOW", self._quit)
 
     def _typing(self):
@@ -964,7 +984,11 @@ class App:
                 t.peaks_orig = Peaks(t.audio, t.sr)
                 self._post("refresh")
             n = f" {self._an_done + 1}/{self._an_total}" if self._an_total > 1 else ""
-            if first_time and t.restore():
+            restored = first_time and t.restore()
+            if t.cuts:                     # tagli ripresi dalla memoria: forma d'onda nuova
+                t.peaks_orig = Peaks(t.audio, t.sr)
+                self._post("refresh")
+            if restored:
                 # già analizzato in passato e il file non è cambiato: niente nuova analisi
                 self._an_done += 1
                 self._post("progress", self._an_done, self._an_total)
@@ -1037,6 +1061,7 @@ class App:
         if self.player.playing:
             self.stop_play()
         self.cur = t
+        self.sel = None
         self._load_vars(t.settings)
         self.cursor = 0.0
         if t.analyzed:
@@ -1299,6 +1324,10 @@ class App:
             c = self._map_time(t, (self.view[0] + self.view[1]) / 2, synced)
             self.view = [c - span / 2, c + span / 2]
             self.cursor = self._map_time(t, self.cursor, synced)
+            if self.sel and self.sel_synced != synced:
+                self.sel = (self._map_time(t, self.sel[0], synced),
+                            self._map_time(t, self.sel[1], synced))
+                self.sel_synced = synced
             self._clamp_view()
             if synced:
                 self.ensure_preview(t)
@@ -1399,6 +1428,12 @@ class App:
     def _wave_drag(self, e):
         if not self._drag:
             return
+        if self._drag.get("sel"):
+            self._drag["x"] = e.x
+            if abs(e.x - self._drag["x0"]) >= 3:
+                self._set_selection(self._drag["t0"], self._x2t(e.x))
+                self._draw_selection()
+            return
         h = max(1, self.wave.winfo_height())
         self.wave.delete("dragline")
         self.wave.create_line(e.x, 0, e.x, h, fill="#ff8c1a", width=2, dash=(4, 2), tags="dragline")
@@ -1407,6 +1442,17 @@ class App:
     def _wave_release(self, e):
         d, self._drag = self._drag, None
         self.wave.delete("dragline")
+        if d and d.get("sel"):
+            if abs(d["x"] - d["x0"]) < 3:          # solo un clic: niente selezione
+                if self.sel:
+                    self.sel = None
+                    self.redraw()
+            else:
+                self._set_selection(d["t0"], self._x2t(e.x))
+                self.cursor = max(0.0, self.sel[0])
+                self._sel_status()
+                self.redraw()
+            return
         if not d or abs(d.get("x", d["x0"]) - d["x0"]) < 2:
             return
         t = self.cur
@@ -1430,10 +1476,124 @@ class App:
             # (con Maiusc: quel battito e tutti quelli dopo)
             self._drag = {"i": i, "x0": e.x, "x": e.x, "shift": shift}
             return
-        self.cursor = max(0.0, self._x2t(e.x))
+        tm = self._x2t(e.x)
+        if shift:
+            # Maiusc+clic: selezione dal punto di ascolto (o dalla selezione) fin qui
+            a = self.sel[0] if self.sel and tm > self.sel[0] else self.cursor
+            if self.sel and tm < self.sel[0]:
+                a = self.sel[1]
+            self._set_selection(a, tm)
+            self._sel_status()
+            self.redraw()
+            return
+        # trascinando su un punto vuoto si seleziona un tratto, come in un editor audio
+        self._drag = {"sel": True, "x0": e.x, "x": e.x, "t0": tm}
+        self.cursor = max(0.0, tm)
         if self.player.playing:
             self.start_play()
         self.redraw()
+
+    # ============================================================ selezione e tagli
+    def _set_selection(self, a, b):
+        dur = self._dur()
+        a, b = sorted((float(a), float(b)))
+        self.sel = (max(0.0, a), min(dur, b))
+        self.sel_synced = bool(self.v_synced.get())
+
+    def clear_selection(self):
+        if self.sel:
+            self.sel = None
+            self.v_status.set("")
+            self.redraw()
+
+    def _sel_status(self):
+        if self.sel:
+            a, b = self.sel
+            self.v_status.set(f"Selezione {fmt_time(a)} – {fmt_time(b)} ({b - a:.2f} s)".replace(".", ",")
+                              + " · Canc = taglia")
+
+    def _draw_selection(self):
+        c = self.wave
+        c.delete("sel")
+        if not self.sel or self.sel_synced != bool(self.v_synced.get()):
+            return
+        w, h = c.winfo_width(), c.winfo_height()
+        x0, x1 = self._t2x(self.sel[0], w), self._t2x(self.sel[1], w)
+        if x1 < 0 or x0 > w:
+            return
+        top, bot = self.px(22) - 6, h - self.px(20)
+        c.create_rectangle(x0, top, x1, bot, fill=C["sel"], stipple="gray50", outline="",
+                           tags="sel")
+        for x in (x0, x1):
+            c.create_line(x, top, x, bot, fill=C["accent"], width=1, tags="sel")
+
+    def cut_selection(self):
+        t = self.cur
+        if not (t and t.loaded):
+            return
+        if not self.sel or self.sel[1] - self.sel[0] < 0.01:
+            self.v_status.set("Prima seleziona un tratto: trascina sulla forma d'onda")
+            return
+        a, b = self.sel
+        if self.sel_synced:                 # nella vista Sincronizzato: tempi del brano originale
+            a, b = self._map_time(t, a, False), self._map_time(t, b, False)
+        if b - a >= t.duration - 2.0:
+            self.v_status.set("Non puoi tagliare tutto il brano")
+            return
+        if self.play_track is t and self.player.playing:
+            self.stop_play()
+        self.sel = None
+        at_end = b >= t.duration - 0.005
+
+        def job():
+            if not t.cut(a, b):
+                return None
+            t.peaks_orig = Peaks(t.audio, t.sr)
+            return t
+
+        def done(tr):
+            if tr is None:
+                self.v_status.set("Tratto troppo corto: niente da tagliare")
+                return
+            where = "all'inizio" if a <= 0.005 else ("alla fine" if at_end else f"a {fmt_time(a)}")
+            self._log(f"Tagliati {b - a:.2f} s {where}".replace(".", ",") + " (Ctrl+Z per annullare)")
+            self._after_cut(tr, a)
+        self.submit(f"Taglio {t.name}…", job, done, key=("cut", id(t)))
+
+    def undo_cut(self, all_cuts=False):
+        t = self.cur
+        if not (t and t.loaded and t.cuts):
+            self.v_status.set("Nessun taglio da annullare")
+            return
+        if self.play_track is t and self.player.playing:
+            self.stop_play()
+        self.sel = None
+        a = 0.0 if all_cuts else t.cuts[-1][0]
+
+        def job():
+            t.undo_cut(all_cuts)
+            t.peaks_orig = Peaks(t.audio, t.sr)
+            return t
+
+        def done(tr):
+            self._log("Tutti i tagli annullati" if all_cuts else "Ultimo taglio annullato")
+            self._after_cut(tr, a)
+        self.submit(f"Annullo il taglio di {t.name}…", job, done, key=("cut", id(t)))
+
+    def _after_cut(self, tr, a):
+        if tr is not self.cur:
+            self.refresh_all()
+            return
+        synced = bool(self.v_synced.get())
+        tm = self._map_time(tr, a, True) if synced else a
+        self.cursor = max(0.0, tm)
+        span = self.view[1] - self.view[0]
+        if not (self.view[0] <= tm <= self.view[1]):
+            self.view = [tm - span * 0.3, tm + span * 0.7]
+        self._clamp_view()
+        self.refresh_all()
+        if synced:
+            self.ensure_preview(tr)
 
     def _wave_right(self, e):
         t = self.cur
@@ -1631,7 +1791,8 @@ class App:
             p = t.plan
             mode = "per battuta" if p.mode == "bar" else "per battito"
             self.v_sub.set(f"{fmt_time(t.duration)} · {t.sr} Hz · allineamento {mode}"
-                           + (" · «1» corretto a mano" if t.manual_downbeat else ""))
+                           + (" · «1» corretto a mano" if t.manual_downbeat else "")
+                           + (" · tagliato" if t.cuts else ""))
         else:
             self.v_sub.set("Analisi in corso…" if t.loaded else "Caricamento…")
         if t.plan is not None:
@@ -1649,6 +1810,10 @@ class App:
                 v.set("")
         self.v_warn.set("\n".join("⚠ " + w for w in t.plan.warnings) if t.plan is not None else "")
         self.v_range.set(f"ricerca BPM {t.settings.min_bpm:g}–{t.settings.max_bpm:g}")
+        n = len(t.cuts)
+        self.v_cuts.set("nessun taglio" if not n else
+                        (f"{n} {'taglio' if n == 1 else 'tagli'}, {t.cut_seconds:.1f} s tolti"
+                         ).replace(".", ","))
         mono = t.loaded and t.audio.shape[1] < 2
         self.v_fx_note.set("File mono: l'ampiezza stereo non ha effetto." if mono else "")
 
@@ -1740,6 +1905,8 @@ class App:
             c.create_text(x + 2, bot + 3, anchor="nw", fill=C["dim"], font=F_SMALL,
                           text=fmt_time(tm))
             k += 1
+
+        self._draw_selection()
 
         # cursore di partenza + testina
         xc = self._t2x(self.cursor, w)
@@ -1848,6 +2015,8 @@ class App:
             "3. Passa a «Sincronizzato» per vedere e ascoltare il risultato.\n"
             "   Attiva «Metronomo» per verificare a orecchio.\n"
             "4. «Esporta»: salva il WAV a tempo fisso con BPM e marker.\n\n"
+            "Tagliare un tratto (per esempio l'inizio): trascina sulla forma d'onda per\n"
+            "selezionarlo, poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo taglio.\n\n"
             "Mouse: clic = punto di ascolto · rotellina = scorri · Ctrl+rotellina = zoom\n"
             "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab = cambia vista\n"
             "Ctrl+O = apri · Ctrl+S = esporta"))

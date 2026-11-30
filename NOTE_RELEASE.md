@@ -13,6 +13,9 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 - **«1» con l'AI** (scheda Griglia, spento di default): l'«1» di ogni battuta lo sceglie il modello Beat This! (Università di Linz, licenza MIT). Trova l'«1» giusto anche nei brani che iniziano con un levare. Gira tutto sul computer, senza internet; i battiti restano quelli dell'analisi normale. Sui Mac serve macOS 11 o più recente.
 
 ### Novità della 0.7.1
+- **Seleziona e taglia**, come in un editor audio: trascina sulla forma d'onda per selezionare un tratto (per esempio l'inizio) e premi **✂ Taglia** nella barra in alto, oppure Canc. Maiusc+clic allunga la selezione, Esc la toglie.
+- Dove i due pezzi si uniscono c'è una dissolvenza brevissima, quindi non si sente nessun clic. Dopo il taglio il brano viene rianalizzato da solo.
+- **Ctrl+Z** annulla l'ultimo taglio; nella scheda Correzioni c'è anche «Annulla tutti». Il file originale non viene mai modificato e i tagli restano ricordati quando riapri il brano.
 - **Volume finale a −0,3 dB** (scheda Export): il brano viene alzato o abbassato tutto allo stesso modo finché il picco è a −0,3 dB, anche con gli effetti spenti.
 - **Compressore** leggero negli effetti, con la sua casella: al massimo 6 dB sui colpi più forti, attacco e rilascio morbidi, il picco resta dov'era.
 - Le impostazioni generali (formato, bit, modalità, limite, effetti…) restano anche chiudendo BeatSync: un brano mai aperto prima parte da quelle usate l'ultima volta.
