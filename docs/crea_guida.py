@@ -288,7 +288,7 @@ s += [P("5. Come BeatSync corregge il tempo", h2),
              ["Brano già a tempo fisso (elettronica, brani suonati col click)",
               "Lo riconosce perché tutti i battiti stanno su una retta, a meno di pochi millisecondi di errore di "
               "misura. Non taglia niente: ricampiona tutto il brano in una volta sola per portarlo al BPM finale. "
-              "La differenza è al massimo dello 0,3%, cioè pochi centesimi di semitono, che non si sentono. "
+              "La differenza è al massimo dell’1% (per un brano arrotondato al BPM intero di solito 5–7 centesimi di semitono): non si sente. "
               "Nella scheda Analisi compare «Tempo originale: già fisso»."],
              ["Brano suonato dal vivo",
               "Copia l'originale campione per campione e interviene solo quando lo scarto dalla griglia supera "
