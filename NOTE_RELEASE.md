@@ -10,6 +10,8 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
 ### Novità della 0.8.1
+- La barra del titolo mostra la versione: «BeatSync 0.8.1 – Griglia e Sincronizzazione».
+- Nuovo pulsante **ⓘ Info** nella barra in alto: cos'è BeatSync, il link alla pagina GitHub (codice, aggiornamenti e guida) e i crediti.
 - **Suono più fedele**: i brani già a tempo fisso vengono ricampionati fino all'1% (prima solo fino allo 0,3%) e i brani suonati dal vivo che variano di poco (entro il 3%) vengono ricampionati a velocità variabile, battuta per battuta. In entrambi i casi niente tagli né dissolvenze; l'intonazione si sposta di pochi centesimi di semitono, che non si sentono. Le cuciture restano solo per i brani che variano di più.
 
 ### Novità della 0.8

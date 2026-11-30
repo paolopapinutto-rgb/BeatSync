@@ -53,6 +53,29 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         _pump(root, lambda: True)
         from beatsync import __version__
         assert root.title() == f"BeatSync {__version__} – Griglia e Sincronizzazione"
+        # finestra «ⓘ Info»: testo, link a GitHub, firma; il link apre il browser
+        opened = []
+        import webbrowser
+        monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url))
+        w = app.show_about()
+        _pump(root, lambda: True)
+        texts = []
+
+        def walk(x):
+            for c in x.winfo_children():
+                if isinstance(c, gui.tk.Label):
+                    texts.append(c.cget("text"))
+                walk(c)
+        walk(w)
+        joined = "\n".join(texts)
+        assert f"BeatSync {__version__}" in joined and "Realizzato da AudioLab" in joined
+        link = [c for c in w.winfo_children()[0].winfo_children()
+                if isinstance(c, gui.tk.Label) and "github.com" in c.cget("text")][0]
+        link.event_generate("<Button-1>")
+        _pump(root, lambda: True)
+        assert opened == ["https://github.com/paolopapinutto-rgb/BeatSync"]
+        assert app.show_about() is w                      # una sola finestra alla volta
+        w.destroy()
         app.add_paths([str(src)])
         _pump(root, lambda: app.tracks and app.tracks[0].plan is not None and app._active == 0)
         t = app.tracks[0]
