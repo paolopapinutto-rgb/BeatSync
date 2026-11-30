@@ -74,6 +74,8 @@ questi.
 
 ## Novità della 0.8
 
+- **↶ Annulla** nella barra (annulla l'ultimo taglio) e **◐ Tema** chiaro/scuro (chiaro grigio
+  stile Windows 98; la scelta resta in `impostazioni.json`).
 - **«1» con l'AI** (`--ai`, casella nella scheda Griglia, spenta di default): modello
   Beat This! (JKU Linz, MIT) in ONNX, ricavato in compilazione dal checkpoint ufficiale
   (`scripts/esporta_modello_ai.py`). Sceglie solo la fase dell'«1» sui battiti
