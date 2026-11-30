@@ -17,16 +17,53 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    name: Test
+  # modello AI per il «1»: ricavato dal checkpoint ufficiale di Beat This! (MIT)
+  modello:
+    name: Modello AI
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: |
+            beatsync/models/beat_this_small0.onnx
+            beatsync/models/beat_this_small0.json
+          key: beat-this-small0-${{ hashFiles('scripts/esporta_modello_ai.py', 'beatsync/ai.py') }}
+      - uses: actions/setup-python@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.12"
+      - name: Ricava il modello ufficiale
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "beat_this @ git+https://github.com/CPJKU/beat_this" onnx onnxruntime numpy scipy soxr einops rotary-embedding-torch
+          python scripts/esporta_modello_ai.py
+      - run: cat beatsync/models/beat_this_small0.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modello_ai
+          path: |
+            beatsync/models/beat_this_small0.onnx
+            beatsync/models/beat_this_small0.json
+
+  test:
+    name: Test
+    needs: modello
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: modello_ai
+          path: beatsync/models
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb
-      - run: python -m pip install --upgrade pip pytest -r requirements.txt
+      - run: python -m pip install --upgrade pip pytest onnxruntime -r requirements.txt
       - name: Test (con finestra su schermo virtuale)
         env:
           BEATSYNC_SHOTS: shots
@@ -47,13 +84,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: modello_ai
+          path: beatsync/models
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Librerie
-        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg -r requirements.txt
+        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg onnxruntime -r requirements.txt
 
       - name: ffmpeg statico
         shell: bash
@@ -102,7 +143,7 @@ jobs:
 
       # cartella invece di un file unico: parte subito, senza scompattarsi a ogni avvio
       - name: Crea BeatSync (cartella)
-        run: python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." beatsync_app.py
+        run: python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." --add-data "beatsync/models;beatsync/models" --exclude-module sympy beatsync_app.py
 
       - name: Pacchetto portatile
         shell: pwsh
@@ -146,6 +187,10 @@ jobs:
             label: AppleSilicon
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: modello_ai
+          path: beatsync/models
 
       - uses: actions/setup-python@v5
         with:
@@ -161,6 +206,14 @@ jobs:
             --python-version 3.12 -d wheels -r requirements.txt
           python -m pip install --no-index --find-links wheels -r requirements.txt
           ls wheels
+          # motore AI: la versione più recente che funziona da macOS 11 (Intel e Apple
+          # Silicon). Sui Mac più vecchi l'AI non si carica e BeatSync la nasconde.
+          if [ "$(uname -m)" = arm64 ]; then APLAT=macosx_11_0_arm64; else APLAT=macosx_11_0_x86_64; fi
+          python -m pip download --only-binary=:all: --no-deps --platform "$APLAT" --implementation cp \
+            --python-version 3.12 -d wheels_ai "onnxruntime==1.19.2"
+          python -m pip install --no-deps wheels_ai/*.whl
+          python -m pip install coloredlogs flatbuffers packaging protobuf
+          python -c "import onnxruntime; print('onnxruntime', onnxruntime.__version__)"
 
       - name: ffmpeg statico
         run: |
@@ -205,7 +258,8 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --windowed --name BeatSync \
             --icon beatsync.icns --osx-bundle-identifier it.beatsync.app \
-            --add-binary "bin/ffmpeg:." beatsync_app.py
+            --add-binary "bin/ffmpeg:." --add-data "beatsync/models:beatsync/models" \
+            --exclude-module sympy beatsync_app.py
 
       - name: Verifica versione minima di macOS
         run: |

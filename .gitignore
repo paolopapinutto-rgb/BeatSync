@@ -13,3 +13,7 @@ bin/
 *_report.json
 *_battute.png
 .DS_Store
+
+# modello AI: lo ricava la compilazione dal checkpoint ufficiale
+beatsync/models/*.onnx
+beatsync/models/*.json
