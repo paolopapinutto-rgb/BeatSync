@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.7 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.8 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.7, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.8, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -166,7 +166,9 @@ s += [P("2. La finestra", h2),
               "Effetti, passare dalla vista Originale a quella Sincronizzata, zoom, esportare. «?» apre la guida rapida. "
               "Quando esce una versione nuova compare il pulsante «⬆ Nuova versione»; la barra di avanzamento "
               "mostra quanti brani sono stati analizzati o esportati. La finestra si può allargare e stringere: "
-              "se è stretta i pulsanti vanno a capo su più righe, così restano tutti a vista."],
+              "se è stretta i pulsanti vanno a capo su più righe, così restano tutti a vista. <b>✂ Taglia</b> e "
+              "<b>↶ Annulla</b> tagliano il tratto selezionato e annullano l'ultimo taglio; <b>◐ Tema</b> passa dal "
+              "tema scuro a quello chiaro, grigio come Windows 98, e viceversa (la scelta resta)."],
              ["Lista brani", "Tutti i brani aperti. Simboli: ● pronto · ⚠ con avvisi · ✓ esportato · ✗ errore · … in "
               "analisi. A destra del nome c'è il BPM finale."],
              ["Titolo e BPM", "Nome del brano, durata, modalità e, in grande, il BPM finale."],
@@ -179,7 +181,8 @@ s += [P("2. La finestra", h2),
               "sono tutte uguali e vicinissime allo zero."],
              ["Scheda Griglia", "Modalità, battiti per battuta, BPM, arrotondamento, limite, intro, mediana/media "
               "(capitolo 4)."],
-             ["Scheda Correzioni", "Spostare l'«1», annullare i battiti spostati a mano, BPM doppio o dimezzato."],
+             ["Scheda Correzioni", "Spostare l'«1», annullare i battiti spostati a mano, BPM doppio o dimezzato, "
+              "tagli («↶» e «Annulla tutti»)."],
              ["Scheda Effetti", "Interruttore generale, poi Ampiezza stereo, Calore, Compressore ed Equalizzazione a 5 bande, "
               "ognuno con la sua casella per abilitarlo."],
              ["Scheda Export", "Formato e bit, motore di stretch, marker, copia con metronomo, report, griglia DJ, "
@@ -207,6 +210,11 @@ s += steps([
     ("Passa alla vista Sincronizzata", "Clicca <b>Sincronizzato</b> (o premi Tab): BeatSync crea l'anteprima del "
      "risultato. Le linee gialle diventano equidistanti e i colpi ci cadono sopra. Col metronomo deve restare "
      "agganciato dall'inizio alla fine, senza salti."),
+    ("Togli quello che non serve (se vuoi)", "Trascina sulla forma d'onda per selezionare un tratto, per esempio "
+     "un'intro vuota o un finale troppo lungo, e premi <b>✂ Taglia</b> (o Canc). La griglia si ricalcola da sola. "
+     "<b>↶ Annulla</b> nella barra (o Ctrl+Z) annulla l'ultimo taglio, uno alla volta; «Annulla tutti» nella scheda "
+     "Correzioni li toglie tutti. Esc toglie la selezione. Il file originale non viene mai toccato e i tagli "
+     "vengono ricordati alla riapertura."),
     ("Esporta", "<b>Esporta</b> (Ctrl+S) salva il brano selezionato e ti chiede dove. <b>Esporta tutti</b> salva "
      "tutta la lista, nella cartella di ogni originale oppure in una cartella che scegli."),
 ])
@@ -331,6 +339,8 @@ s += note("Il file originale non viene mai modificato. Nel software audio impost
 s += [P("8. Comandi rapidi", h2),
       KeepTogether(table([["Comando", "Azione"],
              ["Clic sulla forma d'onda", "Sceglie il punto da cui parte l'ascolto"],
+             ["Trascina su un punto vuoto", "Seleziona un tratto (Maiusc+clic allunga la selezione)"],
+             ["Canc / Ctrl+Z / Esc", "Taglia la selezione / annulla l'ultimo taglio / toglie la selezione"],
              ["Trascina una linea della griglia", "Sposta quel battito (vista Originale); con Maiusc anche i successivi"],
              ["Tasto destro", "Imposta qui l'«1» (solo nella vista Originale)"],
              ["Rotellina / Ctrl + rotellina", "Scorre / zoom attorno al puntatore"],

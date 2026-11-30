@@ -10,6 +10,8 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
 ### Novità della 0.8
+- **↶ Annulla** nella barra in alto, accanto a ✂ Taglia: annulla l'ultimo taglio (si attiva solo quando c'è un taglio).
+- **◐ Tema**: passa dal tema scuro a quello chiaro, grigio come Windows 98 (pulsanti in rilievo, campi bianchi), al volo; la scelta resta.
 - **«1» con l'AI** (scheda Griglia, spento di default): l'«1» di ogni battuta lo sceglie il modello Beat This! (Università di Linz, licenza MIT). Trova l'«1» giusto anche nei brani che iniziano con un levare. Gira tutto sul computer, senza internet; i battiti restano quelli dell'analisi normale. Sui Mac serve macOS 11 o più recente.
 
 ### Novità della 0.7.1
