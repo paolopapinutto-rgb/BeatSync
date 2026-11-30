@@ -1,326 +1,76 @@
+# RAMO DI PROVA "prova-ai" – NON UNIRE A main.
+# Ricava i modelli ONNX ufficiali di Beat This! e prova il motore ONNX su tutti i sistemi.
 name: Compila BeatSync
 
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       versione:
-        description: "Versione da pubblicare in Releases (es. v0.5). Vuoto = solo compilazione"
+        description: "non usato su questo ramo"
         required: false
         default: ""
-  release:
-    types: [published]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  test:
-    name: Test
+  converti:
+    name: Modelli ufficiali → ONNX
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb
-      - run: python -m pip install --upgrade pip pytest -r requirements.txt
-      - name: Test (con finestra su schermo virtuale)
-        env:
-          BEATSYNC_SHOTS: shots
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest tests -q -rs
-      - name: Screenshot nel registro
-        if: always()
-        run: python tests/stampa_screenshot.py shots
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Screenshot_Linux
-          path: shots
-          if-no-files-found: ignore
-
-  windows:
-    name: Windows
-    needs: test
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Librerie
-        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg -r requirements.txt
-
-      - name: ffmpeg statico
-        shell: bash
+      - name: Librerie (PyTorch CPU e beat_this ufficiale)
         run: |
-          mkdir -p bin
-          cp "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg.exe
-          bin/ffmpeg.exe -hide_banner -version | head -1
-
-      - name: Test su Windows
-        shell: bash
-        env:
-          BEATSYNC_SHOTS: shots
-        run: |
-          python -m pip install pytest
-          PATH="$PWD/bin:$PATH" python -m pytest tests -q -rs
-
-      - name: Screenshot nel registro
-        if: always()
-        shell: bash
-        run: python tests/stampa_screenshot.py shots
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Screenshot_Windows
-          path: shots
-          if-no-files-found: ignore
-
-      - name: Prova veloce
-        shell: bash
-        run: |
-          python tests/make_test_track.py prova.wav --bars 8
-          python -m beatsync prova.wav -o prova_sync.wav --no-report
-
-      - name: Versione
-        shell: bash
-        run: |
-          V="${{ inputs.versione || github.ref_name }}"
-          V="${V#v}"
-          if [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-            sed -i "s/^__version__ = .*/__version__ = \"$V\"/" beatsync/__init__.py
-          fi
-          V=$(python -c "import beatsync; print(beatsync.__version__)")
-          echo "BS_VERSION=$V" >> "$GITHUB_ENV"
-          echo "Versione $V"
-
-      # cartella invece di un file unico: parte subito, senza scompattarsi a ogni avvio
-      - name: Crea BeatSync (cartella)
-        run: python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." beatsync_app.py
-
-      - name: Pacchetto portatile
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force pacchetto | Out-Null
-          Copy-Item -Recurse dist/BeatSync pacchetto/BeatSync
-          New-Item -ItemType Directory -Force pacchetto/BeatSync/bin | Out-Null
-          Copy-Item LEGGIMI.txt pacchetto/BeatSync/
-          Copy-Item docs/BeatSync_Guida.pdf pacchetto/BeatSync/
-          Set-Content -Path pacchetto/BeatSync/VERSIONE.txt -Value "BeatSync $env:BS_VERSION" -Encoding ascii
-          if (-not (Test-Path pacchetto/BeatSync/BeatSync.exe)) { throw "BeatSync.exe mancante" }
-          Compress-Archive -Path pacchetto/* -DestinationPath BeatSync_Windows.zip -Force
-
-      - name: Installer
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /Q "/DAppVersion=$env:BS_VERSION" installer\beatsync.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item installer_out/BeatSync_Setup.exe BeatSync_Windows_Setup.exe
-
+          python -m pip install --upgrade pip
+          python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "beat_this @ git+https://github.com/CPJKU/beat_this" onnx onnxruntime numpy scipy soxr einops rotary-embedding-torch
+      - name: Esporta e verifica
+        run: python prova_ai/esporta.py
       - uses: actions/upload-artifact@v4
         with:
-          name: BeatSync_Windows
-          path: |
-            BeatSync_Windows.zip
-            BeatSync_Windows_Setup.exe
+          name: modelli_onnx
+          path: prova_ai/modelli
 
-  mac:
-    name: Mac ${{ matrix.label }}
-    needs: test
+  prova:
+    name: Prova ${{ matrix.label }}
+    needs: converti
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            label: Intel
-          - os: macos-latest
-            label: AppleSilicon
+          - {os: ubuntu-latest, label: Linux, plat: ""}
+          - {os: windows-latest, label: Windows, plat: ""}
+          - {os: macos-15-intel, label: Mac Intel, plat: macosx_10_13_x86_64}
+          - {os: macos-latest, label: Mac Apple Silicon, plat: macosx_12_0_arm64}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      # NumPy e SciPy offrono anche pacchetti che funzionano solo da macOS 14 in su:
-      # si scaricano apposta quelli compatibili con i Mac più vecchi
-      - name: Librerie (compatibili con macOS 10.13+ Intel / 12+ Apple Silicon)
-        run: |
-          python -m pip install --upgrade pip pyinstaller imageio-ffmpeg
-          if [ "$(uname -m)" = arm64 ]; then PLAT=macosx_12_0_arm64; else PLAT=macosx_10_13_x86_64; fi
-          python -m pip download --only-binary=:all: --platform "$PLAT" --implementation cp \
-            --python-version 3.12 -d wheels -r requirements.txt
-          python -m pip install --no-index --find-links wheels -r requirements.txt
-          ls wheels
-
-      - name: ffmpeg statico
-        run: |
-          mkdir -p bin
-          cp "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg
-          chmod +x bin/ffmpeg
-          bin/ffmpeg -hide_banner -version | head -1
-
-      - name: Test su Mac
-        env:
-          BEATSYNC_SHOTS: shots
-        run: |
-          python -m pip install pytest
-          PATH="$PWD/bin:$PATH" python -m pytest tests -q -rs
-
-      - name: Screenshot nel registro
-        if: always()
-        run: python tests/stampa_screenshot.py shots
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Screenshot_Mac_${{ matrix.label }}
-          path: shots
-          if-no-files-found: ignore
-
-      - name: Prova veloce
-        run: |
-          python tests/make_test_track.py prova.wav --bars 8
-          python -m beatsync prova.wav -o prova_sync.wav --no-report
-
-      - name: Versione
-        run: |
-          V="${{ inputs.versione || github.ref_name }}"
-          V="${V#v}"
-          if [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-            sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" beatsync/__init__.py
-          fi
-          python -c "import beatsync; print('Versione', beatsync.__version__)"
-
-      - name: Crea BeatSync.app
-        run: |
-          python -m PyInstaller --noconfirm --clean --windowed --name BeatSync \
-            --icon beatsync.icns --osx-bundle-identifier it.beatsync.app \
-            --add-binary "bin/ffmpeg:." beatsync_app.py
-
-      - name: Verifica versione minima di macOS
-        run: |
-          python - <<'PY'
-          import pathlib, plistlib, re, subprocess, sys
-          app = pathlib.Path("dist/BeatSync.app")
-          worst, who = (0, 0), None
-          for p in app.rglob("*"):
-              if not p.is_file() or p.is_symlink():
-                  continue
-              out = subprocess.run(["otool", "-l", str(p)], capture_output=True, text=True).stdout
-              pat = r"^\s+minos (\d+)\.(\d+)|cmd LC_VERSION_MIN_MACOSX\n\s+cmdsize \d+\n\s+version (\d+)\.(\d+)"
-              for m in re.finditer(pat, out, re.M):
-                  g = [x for x in m.groups() if x is not None]
-                  v = (int(g[0]), int(g[1]))
-                  if v > worst:
-                      worst, who = v, p
-          info = plistlib.load(open(app / "Contents/Info.plist", "rb"))
-          print("Versione minima richiesta dai file:", "%d.%d" % worst, "da", who)
-          print("LSMinimumSystemVersion:", info.get("LSMinimumSystemVersion"))
-          if worst > (13, 0):
-              sys.exit("Errore: l'app richiederebbe macOS %d.%d" % worst)
-          PY
-
-      - name: Pacchetto
-        run: |
-          mkdir -p pacchetto
-          ditto dist/BeatSync.app pacchetto/BeatSync.app
-          cp LEGGIMI_Mac.txt pacchetto/LEGGIMI.txt
-          cp docs/BeatSync_Guida.pdf pacchetto/
-          # versioni beta: avviso dentro lo zip
-          if [ -f AVVISO_BETA.txt ]; then cp AVVISO_BETA.txt "pacchetto/LEGGIMI PRIMA - AVVISO BETA.txt"; fi
-          ditto -c -k --sequesterRsrc pacchetto "BeatSync_Mac_${{ matrix.label }}.zip"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BeatSync_Mac_${{ matrix.label }}
-          path: BeatSync_Mac_${{ matrix.label }}.zip
-
-  release:
-    name: Pubblica la release
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.versione != '')
-    needs: [windows, mac]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: pacchetti
-          pattern: BeatSync_*
-          merge-multiple: true
-      - name: Release normale
-        if: ${{ !contains(inputs.versione, 'beta') }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.versione || github.ref_name }}
-          name: BeatSync ${{ inputs.versione || github.ref_name }}
-          target_commitish: ${{ github.sha }}
-          body_path: NOTE_RELEASE.md
-          files: |
-            pacchetti/*.zip
-            pacchetti/*.exe
-            docs/BeatSync_Guida.pdf
-
-      # beta: pre-release (il controllo aggiornamenti non la vede) solo per Mac Apple Silicon
-      - name: Beta (solo Mac Apple Silicon)
-        if: ${{ contains(inputs.versione, 'beta') }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.versione }}
-          name: BeatSync ${{ inputs.versione }} (BETA, solo Mac Apple Silicon)
-          target_commitish: ${{ github.sha }}
-          prerelease: true
-          body_path: NOTE_BETA.md
-          files: pacchetti/BeatSync_Mac_AppleSilicon.zip
-
-      - name: Verifica la beta
-        if: ${{ contains(inputs.versione, 'beta') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
+          name: modelli_onnx
+          path: prova_ai/modelli
+      - name: onnxruntime per i Mac vecchi (stesso sistema minimo di BeatSync)?
+        if: ${{ matrix.plat != '' }}
+        shell: bash
         run: |
-          T="${{ inputs.versione }}"
-          gh release view "$T" --json isPrerelease,assets --jq '"pre-release: \(.isPrerelease)", (.assets[] | .name)' | tee elenco.txt
-          grep -q "pre-release: true" elenco.txt || { echo "Non è una pre-release"; exit 1; }
-          [ "$(grep -c '\.zip$' elenco.txt)" = 1 ] && grep -q "^BeatSync_Mac_AppleSilicon.zip$" elenco.txt \
-            || { echo "La beta deve avere solo lo zip Apple Silicon"; exit 1; }
-          gh release download "$T" -p BeatSync_Mac_AppleSilicon.zip -D verifica
-          unzip -l verifica/BeatSync_Mac_AppleSilicon.zip | grep "AVVISO BETA" || { echo "Manca l'avviso"; exit 1; }
-          L=$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)
-          echo "Ultima release normale: $L"
-          case "$L" in *beta*) echo "La beta risulta come ultima release!"; exit 1;; esac
-
-      - name: Verifica la release
-        if: ${{ !contains(inputs.versione, 'beta') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          T="${{ inputs.versione || github.ref_name }}"
-          gh release view "$T" --json assets --jq '.assets[] | "\(.name) \(.size)"' | tee elenco.txt
-          for f in BeatSync_Windows_Setup.exe BeatSync_Windows.zip BeatSync_Mac_Intel.zip \
-                   BeatSync_Mac_AppleSilicon.zip BeatSync_Guida.pdf; do
-            grep -q "^$f " elenco.txt || { echo "Manca $f"; exit 1; }
+          python -m pip install --upgrade pip
+          for P in ${{ matrix.plat }} macosx_11_0_x86_64 macosx_11_0_arm64 macosx_13_0_x86_64 macosx_13_0_arm64 macosx_14_0_x86_64 macosx_14_0_arm64; do
+            if python -m pip download --only-binary=:all: --no-deps --platform $P --implementation cp \
+                 --python-version 3.12 -d "w_$P" onnxruntime -q 2>/dev/null; then
+              echo "ONNXRUNTIME_DISPONIBILE $P: $(ls w_$P)"
+            else
+              echo "ONNXRUNTIME_NON_DISPONIBILE $P"
+            fi
           done
-          gh release download "$T" -p BeatSync_Windows.zip -D verifica
-          python3 - "$T" <<'PY'
-          import sys, zipfile
-          tag = sys.argv[1].lstrip("v")
-          z = zipfile.ZipFile("verifica/BeatSync_Windows.zip")
-          names = {n.replace("\\", "/"): n for n in z.namelist()}
-          for need in ("BeatSync/BeatSync.exe", "BeatSync/BeatSync_Guida.pdf", "BeatSync/LEGGIMI.txt",
-                       "BeatSync/VERSIONE.txt"):
-              if need not in names:
-                  sys.exit("Nello zip manca " + need)
-          v = z.read(names["BeatSync/VERSIONE.txt"]).decode().strip()
-          print("Nello zip:", v, "-", len(names), "file")
-          if v not in ("BeatSync " + tag, "BeatSync " + tag + ".0"):
-              sys.exit("Versione sbagliata nello zip: " + v)
-          PY
+      - name: Librerie
+        shell: bash
+        run: python -m pip install --upgrade pip onnxruntime numpy scipy
+      - name: Prova
+        shell: bash
+        run: python prova_ai/valuta.py
