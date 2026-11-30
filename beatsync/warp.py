@@ -635,6 +635,10 @@ def render(audio, sr, plan, engine="auto"):
 
 # ============================================================ ricampionamento
 VARISPEED_MAX = 0.003      # ±0,3% = ±5 centesimi di semitono: non si sente
+# brani già a tempo fisso: fino a ±1% (±17 centesimi, in pratica 5–7 per i brani
+# arrotondati al BPM intero) si ricampiona invece di cucire. Le cuciture a ogni battuta
+# su un brano denso si sentono come una leggera distorsione; il ricampionamento no.
+STEADY_RESAMPLE_MAX = 0.01
 
 
 def linear_ratio(plan):
@@ -732,7 +736,7 @@ def _render_plain(audio, sr, plan, engine="auto"):
     """Restituisce (audio, motore usato). Se Rubber Band fallisce usa il trasparente."""
     if engine in ("auto", "splice", None):
         r = linear_ratio(plan)
-        if r is not None and abs(r - 1.0) <= VARISPEED_MAX:
+        if r is not None and abs(r - 1.0) <= STEADY_RESAMPLE_MAX:
             return varispeed(audio, sr, plan), "splice (ricampionamento: brano già a tempo fisso)"
     if resolve_engine(engine) == "rubberband":
         try:

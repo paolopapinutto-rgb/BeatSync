@@ -116,3 +116,19 @@ if __name__ == "__main__":
                 fails += 1
                 print("FAIL", name, str(e)[:200])
     sys.exit(1 if fails else 0)
+
+
+def test_steady_track_slightly_off_is_resampled_not_spliced():
+    """Brano a tempo fisso a 110,35 BPM portato a 110: niente cuciture (prima ne faceva
+    una a ogni battuta, che sulle tracce dense si sente come distorsione)."""
+    from beatsync import warp
+    from beatsync.session import Settings, make_plan
+    import synth
+    audio, sr, truth = synth.electronic_syncopated(bpm=110.35, bars=16)
+    an = analyze(audio, sr)
+    plan = make_plan(audio, sr, an, Settings())
+    assert plan.steady_tempo and plan.bpm_target == 110
+    warp.splice.last_stats = None
+    y, used = warp.render(audio, sr, plan)
+    assert "ricampionamento" in used and warp.splice.last_stats is None
+    assert len(y) == plan.out_len
