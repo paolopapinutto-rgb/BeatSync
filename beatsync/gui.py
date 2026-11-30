@@ -24,12 +24,31 @@ from .warp import resolve_engine, rubberband_available
 from .waveform import Peaks
 
 # ------------------------------------------------------------------ aspetto
-C = dict(
-    bg="#121419", panel="#1b1e25", panel2="#252a33", line="#2e3440",
-    fg="#e8eaed", dim="#8a93a3", accent="#ff8a3d", accent2="#ffb37a",
-    wave="#4d8dff", wave_low="#ff8a3d", beat="#4a5363", down="#ffd166",
-    play="#ffffff", red="#ff5c5c", green="#3ddc97", sel="#2d5fd3",
-)
+THEMES = {
+    # scuro (quello di sempre)
+    "scuro": dict(
+        bg="#121419", panel="#1b1e25", panel2="#252a33", line="#2e3440",
+        fg="#e8eaed", dim="#8a93a3", accent="#ff8a3d", accent2="#ffb37a",
+        wave="#4d8dff", wave_low="#ff8a3d", beat="#4a5363", down="#ffd166",
+        play="#ffffff", red="#ff5c5c", green="#3ddc97", sel="#2d5fd3",
+        btn="#252a33", btn_active="#2e3440", btn_disabled="#1b1e25", field="#252a33",
+        canvas="#1b1e25", logbg="#1b1e25", bevel_l="#252a33", bevel_d="#1b1e25",
+        border="#2e3440", trough="#252a33", accent_btn="#ff8a3d", accent_fg="#1a1a1a",
+        accent_active="#ffb37a", tab="#252a33", tab_fg="#8a93a3", tab_sel_fg="#ffb37a",
+        sel_fg="#ffffff", frame_label="#ffb37a", big="#ff8a3d", bar="#ff8a3d"),
+    # chiaro, grigio "Windows 98": pulsanti in rilievo, campi bianchi, selezioni blu scuro
+    "chiaro": dict(
+        bg="#c0c0c0", panel="#c0c0c0", panel2="#ffffff", line="#808080",
+        fg="#000000", dim="#404040", accent="#000080", accent2="#000080",
+        wave="#2050c0", wave_low="#d06010", beat="#a8a8a8", down="#c00000",
+        play="#000000", red="#c00000", green="#008000", sel="#000080",
+        btn="#c0c0c0", btn_active="#d4d0c8", btn_disabled="#c0c0c0", field="#ffffff",
+        canvas="#ffffff", logbg="#ffffff", bevel_l="#ffffff", bevel_d="#808080",
+        border="#404040", trough="#dcdcdc", accent_btn="#c0c0c0", accent_fg="#000080",
+        accent_active="#d4d0c8", tab="#c0c0c0", tab_fg="#000000", tab_sel_fg="#000080",
+        sel_fg="#ffffff", frame_label="#000080", big="#000080", bar="#000080"),
+}
+C = dict(THEMES["scuro"])
 WIN = sys.platform.startswith("win")
 FAMILY = "Segoe UI" if WIN else ("Helvetica" if sys.platform == "darwin" else "DejaVu Sans")
 F = (FAMILY, 10)
@@ -231,6 +250,12 @@ class App:
                     pass
         else:
             root.geometry(f"{w}x{h}")
+        self.theme = config.load_value("tema", "scuro")
+        if self.theme not in THEMES:
+            self.theme = "scuro"
+        C.clear()
+        C.update(THEMES[self.theme])
+        root.configure(bg=C["bg"])
         self._style()
         self._build()
         self._load_vars(self.defaults)            # il pannello parte dalle impostazioni salvate
@@ -254,53 +279,58 @@ class App:
         except tk.TclError:
             pass
         st.configure(".", background=C["panel"], foreground=C["fg"], font=F,
-                     fieldbackground=C["panel2"], bordercolor=C["line"],
-                     lightcolor=C["panel2"], darkcolor=C["panel"],
-                     troughcolor=C["panel2"], focuscolor=C["accent"])
+                     fieldbackground=C["field"], bordercolor=C["border"],
+                     lightcolor=C["bevel_l"], darkcolor=C["bevel_d"],
+                     troughcolor=C["trough"], focuscolor=C["accent"])
         st.configure("TFrame", background=C["panel"])
         st.configure("Bg.TFrame", background=C["bg"])
         st.configure("TLabel", background=C["panel"], foreground=C["fg"])
         st.configure("Dim.TLabel", foreground=C["dim"], font=F_SMALL)
-        st.configure("Big.TLabel", foreground=C["accent"], font=F_BIG, background=C["bg"])
-        st.configure("Title.TLabel", font=(FAMILY, 13, "bold"), background=C["bg"])
+        st.configure("Big.TLabel", foreground=C["big"], font=F_BIG, background=C["bg"])
+        st.configure("Title.TLabel", font=(FAMILY, 13, "bold"), background=C["bg"],
+                     foreground=C["fg"])
         st.configure("Sub.TLabel", foreground=C["dim"], background=C["bg"])
         st.configure("Warn.TLabel", foreground=C["red"], font=F_SMALL)
         st.configure("Val.TLabel", font=F_BOLD)
-        st.configure("TLabelframe", background=C["panel"], bordercolor=C["line"])
-        st.configure("TLabelframe.Label", background=C["panel"], foreground=C["accent2"],
+        st.configure("TLabelframe", background=C["panel"], bordercolor=C["border"])
+        st.configure("TLabelframe.Label", background=C["panel"], foreground=C["frame_label"],
                      font=F_BOLD)
-        st.configure("TButton", background=C["panel2"], foreground=C["fg"], padding=(10, 5),
+        st.configure("TButton", background=C["btn"], foreground=C["fg"], padding=(10, 5),
                      borderwidth=1)
-        st.map("TButton", background=[("active", C["line"]), ("disabled", C["panel"])],
-               foreground=[("disabled", C["dim"])])
-        st.configure("Accent.TButton", background=C["accent"], foreground="#1a1a1a",
+        # premuto: rilievo invertito (in chiaro sembra un pulsante di Windows 98 che si abbassa)
+        st.map("TButton", background=[("active", C["btn_active"]), ("disabled", C["btn_disabled"])],
+               foreground=[("disabled", C["dim"])],
+               lightcolor=[("pressed", C["bevel_d"])], darkcolor=[("pressed", C["bevel_l"])])
+        st.configure("Accent.TButton", background=C["accent_btn"], foreground=C["accent_fg"],
                      font=F_BOLD)
-        st.map("Accent.TButton", background=[("active", C["accent2"])])
-        st.configure("TCheckbutton", background=C["panel"], foreground=C["fg"])
+        st.map("Accent.TButton", background=[("active", C["accent_active"])])
+        st.configure("TCheckbutton", background=C["panel"], foreground=C["fg"],
+                     indicatorbackground=C["field"], indicatorforeground=C["fg"])
         st.map("TCheckbutton", background=[("active", C["panel"])])
-        st.configure("TRadiobutton", background=C["panel"], foreground=C["fg"])
+        st.configure("TRadiobutton", background=C["panel"], foreground=C["fg"],
+                     indicatorbackground=C["field"], indicatorforeground=C["fg"])
         st.map("TRadiobutton", background=[("active", C["panel"])])
-        st.configure("Toolbutton", background=C["panel2"], foreground=C["fg"],
+        st.configure("Toolbutton", background=C["btn"], foreground=C["fg"],
                      padding=(12, 5), anchor="center")
-        st.map("Toolbutton", background=[("selected", C["sel"]), ("active", C["line"])],
-               foreground=[("selected", "#ffffff")])
-        st.configure("TCombobox", fieldbackground=C["panel2"], background=C["panel2"],
+        st.map("Toolbutton", background=[("selected", C["sel"]), ("active", C["btn_active"])],
+               foreground=[("selected", C["sel_fg"])])
+        st.configure("TCombobox", fieldbackground=C["field"], background=C["btn"],
                      foreground=C["fg"], arrowcolor=C["fg"])
-        st.map("TCombobox", fieldbackground=[("readonly", C["panel2"])],
+        st.map("TCombobox", fieldbackground=[("readonly", C["field"])],
                foreground=[("readonly", C["fg"])])
-        st.configure("TSpinbox", fieldbackground=C["panel2"], foreground=C["fg"],
-                     arrowcolor=C["fg"], background=C["panel2"])
-        st.configure("TEntry", fieldbackground=C["panel2"], foreground=C["fg"],
+        st.configure("TSpinbox", fieldbackground=C["field"], foreground=C["fg"],
+                     arrowcolor=C["fg"], background=C["btn"])
+        st.configure("TEntry", fieldbackground=C["field"], foreground=C["fg"],
                      insertcolor=C["fg"])
         st.configure("TNotebook", background=C["panel"], borderwidth=0)
-        st.configure("TNotebook.Tab", background=C["panel2"], foreground=C["dim"],
+        st.configure("TNotebook.Tab", background=C["tab"], foreground=C["tab_fg"],
                      padding=(6, 4))
         st.map("TNotebook.Tab", background=[("selected", C["panel"])],
-               foreground=[("selected", C["accent2"])])
-        st.configure("Horizontal.TScale", background=C["panel"], troughcolor=C["panel2"])
-        st.configure("Horizontal.TProgressbar", background=C["accent"],
-                     troughcolor=C["panel2"])
-        self.root.option_add("*TCombobox*Listbox.background", C["panel2"])
+               foreground=[("selected", C["tab_sel_fg"])])
+        st.configure("Horizontal.TScale", background=C["btn"], troughcolor=C["trough"])
+        st.configure("Horizontal.TProgressbar", background=C["bar"],
+                     troughcolor=C["trough"])
+        self.root.option_add("*TCombobox*Listbox.background", C["field"])
         self.root.option_add("*TCombobox*Listbox.foreground", C["fg"])
         self.root.option_add("*TCombobox*Listbox.selectBackground", C["sel"])
         self.root.option_add("*TCombobox*Listbox.font", F)
@@ -346,6 +376,7 @@ class App:
                      style="Accent.TButton"))
         A(ttk.Button(tb, text="Esporta tutti", command=self.export_all))
         A(ttk.Button(tb, text="?", width=3, command=self.show_help))
+        A(ttk.Button(tb, text="◐  Tema", command=self.toggle_theme), before=4)
         self.btn_update = A(ttk.Button(tb, text="", style="Accent.TButton"))   # nuova versione
         self.btn_update._flow_hidden = True
         st = ttk.Frame(tb)
@@ -366,7 +397,7 @@ class App:
         left.pack_propagate(False)
         self.left = left
         ttk.Label(left, text="BRANI", style="Dim.TLabel").pack(anchor="w", pady=(0, 4))
-        self.lst = tk.Listbox(left, bg=C["panel2"], fg=C["fg"], selectbackground=C["sel"],
+        self.lst = tk.Listbox(left, bg=C["field"], fg=C["fg"], selectbackground=C["sel"],
                               selectforeground="#ffffff", highlightthickness=0, bd=0,
                               activestyle="none", font=F, exportselection=False)
         self.lst.pack(fill="both", expand=True)
@@ -401,20 +432,20 @@ class App:
         ttk.Label(hl, textvariable=self.v_title, style="Title.TLabel").pack(anchor="w")
         ttk.Label(hl, textvariable=self.v_sub, style="Sub.TLabel").pack(anchor="w")
 
-        self.ov = tk.Canvas(center, height=self.px(54), bg=C["panel"], highlightthickness=0)
+        self.ov = tk.Canvas(center, height=self.px(54), bg=C["canvas"], highlightthickness=0)
         self.ov.pack(fill="x", pady=(6, 4))
         # dal basso: registro, stretch per battuta, poi la forma d'onda prende il resto
         # (così con la finestra bassa si accorcia la forma d'onda, non spariscono i pannelli)
-        self.log = tk.Text(center, height=5, bg=C["panel"], fg=C["dim"], bd=0,
+        self.log = tk.Text(center, height=5, bg=C["logbg"], fg=C["dim"], bd=0,
                            highlightthickness=0, font=F_MONO, wrap="word", state="disabled")
         self.log.pack(side="bottom", fill="x", pady=(6, 0))
-        self.sc = tk.Canvas(center, height=self.px(110), bg=C["panel"], highlightthickness=0)
+        self.sc = tk.Canvas(center, height=self.px(110), bg=C["canvas"], highlightthickness=0)
         self.sc.pack(side="bottom", fill="x")
         self.sc_lbl = ttk.Label(center, text="STRETCH PER BATTUTA  (clic su una barra per andarci "
                                              "· rosso = oltre il limite)",
                                 style="Sub.TLabel", font=F_SMALL)
         self.sc_lbl.pack(side="bottom", anchor="w", pady=(6, 2))
-        self.wave = tk.Canvas(center, bg=C["panel"], highlightthickness=0, cursor="crosshair",
+        self.wave = tk.Canvas(center, bg=C["canvas"], highlightthickness=0, cursor="crosshair",
                               height=self.px(80))
         self.wave.pack(fill="both", expand=True)
         self._compact = None
@@ -804,6 +835,26 @@ class App:
         msg = "".join(traceback.format_exception(exc, val, tb))
         self._log("ERRORE: " + str(val))
         print(msg, file=sys.stderr)
+
+    def toggle_theme(self):
+        self.set_theme("chiaro" if self.theme == "scuro" else "scuro")
+
+    def set_theme(self, name):
+        """Chiaro (grigio Windows 98) o scuro, al volo, senza riavviare; la scelta resta."""
+        if name not in THEMES:
+            return
+        self.theme = name
+        C.clear()
+        C.update(THEMES[name])
+        self.root.configure(bg=C["bg"])
+        self._style()
+        self.lst.configure(bg=C["field"], fg=C["fg"], selectbackground=C["sel"])
+        for cv in (self.ov, self.sc, self.wave):
+            cv.configure(bg=C["canvas"])
+        self.log.configure(bg=C["logbg"], fg=C["dim"])
+        self.redraw()
+        config.save_value("tema", name)
+        self._log("Tema " + ("chiaro" if name == "chiaro" else "scuro"))
 
     def _schedule_save_defaults(self):
         """Salva le impostazioni generali poco dopo l'ultima modifica (non a ogni scatto)."""

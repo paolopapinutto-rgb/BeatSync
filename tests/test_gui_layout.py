@@ -376,3 +376,45 @@ def test_general_settings_remembered(tmp_path, monkeypatch, env):
         assert app.v_format.get() == "FLAC" and app.v_maxs.get() == "6"
     finally:
         root.destroy()
+
+
+@needs_display
+def test_theme_toggle_light_win98(tmp_path, monkeypatch, env):
+    gui, _n = env
+    folder = _make_folder(tmp_path / "musica", n=1)
+    root, app = _new_app(gui)
+    try:
+        assert app.theme == "scuro"                       # di partenza: scuro
+        _open_folder(app, root, folder, monkeypatch, gui)
+        app.toggle_theme()
+        _pump(root, at_least=0.4)
+        assert app.theme == "chiaro" and gui.C["canvas"] == "#ffffff"
+        assert app.wave.cget("bg") == "#ffffff" and app.lst.cget("bg") == "#ffffff"
+        assert str(ttk.Style(root).lookup("TButton", "background")) == "#c0c0c0"
+        mw, mh = root.minsize()
+        try:
+            root.state("normal")
+        except tk.TclError:
+            pass
+        root.geometry(f"{mw}x{mh}+0+0")
+        _pump(root, at_least=0.5)
+        problems = _check_layout(root, app, f"chiaro {mw}x{mh}")
+        assert not problems, "\n".join(problems)
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        w, h = min(app.px(1024), sw), min(app.px(700), sh - 90)
+        root.geometry(f"{w}x{h}+0+0")
+        for i, nm in ((0, "griglia"), (2, "effetti")):
+            app.nb.select(i)
+            _pump(root, at_least=0.4)
+            _shot(root, f"tema_chiaro_{nm}.png")
+    finally:
+        app._quit()
+    # la scelta resta
+    root, app = _new_app(gui)
+    try:
+        assert app.theme == "chiaro" and app.wave.cget("bg") == "#ffffff"
+        app.toggle_theme()
+        _pump(root)
+        assert app.theme == "scuro" and app.wave.cget("bg") == gui.THEMES["scuro"]["canvas"]
+    finally:
+        app._quit()

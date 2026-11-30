@@ -30,6 +30,50 @@ def path():
     return os.path.join(app_dir(), FILE_NAME)
 
 
+def _read():
+    try:
+        with open(path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_value(key, default=None):
+    """Altre preferenze del programma (per esempio il tema) dallo stesso file."""
+    return _read().get("programma", {}).get(key, default)
+
+
+def save_value(key, value):
+    data = _read()
+    prog = data.get("programma")
+    if not isinstance(prog, dict):
+        prog = {}
+    prog[key] = value
+    data["programma"] = prog
+    data.setdefault("formato", 1)
+    return _write(data)
+
+
+def _write(data):
+    tmp = None
+    try:
+        folder = app_dir()
+        os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".impostazioni_", suffix=".tmp", dir=folder)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path())
+        return True
+    except (OSError, TypeError, ValueError):
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return False
+
+
 def load_defaults(settings_cls):
     """Impostazioni generali salvate (quelle di fabbrica se il file manca o è rovinato)."""
     base = settings_cls()
@@ -47,21 +91,14 @@ def load_defaults(settings_cls):
 
 def save_defaults(settings):
     """Salva le impostazioni generali. Restituisce True se è andata bene (un errore non
-    ferma mai il programma)."""
+    ferma mai il programma). Le altre preferenze (tema) restano."""
     try:
         d = settings.to_dict()
-        for k in PER_TRACK:
-            d.pop(k, None)
-        folder = app_dir()
-        os.makedirs(folder, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".impostazioni_", suffix=".tmp", dir=folder)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"formato": 1, "impostazioni_generali": d}, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, path())
-        return True
-    except (OSError, TypeError, ValueError):
-        try:
-            os.remove(tmp)
-        except (OSError, UnboundLocalError, NameError):
-            pass
+    except (TypeError, ValueError, AttributeError):
         return False
+    for k in PER_TRACK:
+        d.pop(k, None)
+    data = _read()
+    data["formato"] = 1
+    data["impostazioni_generali"] = d
+    return _write(data)
