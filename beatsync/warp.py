@@ -675,6 +675,112 @@ def varispeed(audio, sr, plan):
     return out
 
 
+# brani a tempo variabile: ricampionamento a velocità variabile (niente tagli) se la
+# velocità locale resta entro ±3% (al massimo mezzo semitono, di solito pochi centesimi)
+VARIABLE_RESAMPLE_MAX = 0.03
+_SINC_TAPS = 64                 # punti del filtro di interpolazione (32 per lato)
+_SINC_PHASES = 8192             # fasi pre-calcolate (errore di fase sotto −85 dB)
+_sinc_table = {}
+
+
+def _sinc_bank(cutoff):
+    key = round(cutoff, 4)
+    if key not in _sinc_table:
+        K = _SINC_TAPS // 2
+        frac = np.arange(_SINC_PHASES + 1)[:, None] / _SINC_PHASES
+        k = np.arange(-K + 1, K + 1)[None, :] - frac          # distanza dal punto
+        win = np.kaiser(2 * K + 1, 9.0)
+        wx = np.interp(k, np.arange(-K, K + 1), win)
+        h = cutoff * np.sinc(cutoff * k) * wx
+        h /= h.sum(axis=1, keepdims=True)                     # guadagno unitario in continua
+        _sinc_table[key] = h.astype(np.float32)
+    return _sinc_table[key]
+
+
+VARIABLE_SMOOTH = 0.1          # morbidezza della curva di velocità (spline, in secondi)
+VARIABLE_OUTLIER_S = 0.003     # oltre 3 ms dalla curva un «1» isolato pesa sempre meno
+
+
+def source_map(plan):
+    """Posizione nella sorgente (in campioni, frazionaria) di ogni campione d'uscita.
+
+    Curva morbida che passa per gli «1» del piano. È "robusta": un «1» isolato fuori
+    posto (tipicamente un fill di batteria che anticipa, rilevato in anticipo di 20–30 ms)
+    non viene inseguito, perché farebbe ondeggiare l'intonazione per due battute;
+    i cambi di tempo veri, che durano più battute, vengono seguiti."""
+    from scipy.interpolate import make_smoothing_spline
+    sr = float(plan.sr)
+    s = plan.src_anchor.astype(float) / sr
+    t = plan.tgt_anchor.astype(float) / sr
+    keep = np.concatenate(([True], (np.diff(t) > 0) & (np.diff(s) > 0)))
+    s, t = s[keep], t[keep]
+    if len(t) >= 5:
+        w = np.ones_like(t)
+        for _ in range(6):                       # pesi di Huber: via gli «1» isolati fuori posto
+            f = make_smoothing_spline(t, s, w=w, lam=VARIABLE_SMOOTH)
+            r = np.abs(f(t) - s)
+            w = np.minimum(1.0, VARIABLE_OUTLIER_S / np.maximum(r, 1e-9)) ** 2
+    else:
+        from scipy.interpolate import PchipInterpolator
+        f = PchipInterpolator(t, s)
+    n = np.arange(plan.out_len, dtype=float) / sr
+    pos = np.empty_like(n)
+    inside = (n >= t[0]) & (n <= t[-1])
+    pos[inside] = f(n[inside])
+    # prima del primo «1» e dopo l'ultimo: stessa velocità del tratto vicino
+    d = f.derivative()
+    r0, r1 = float(d(t[0])), float(d(t[-1]))
+    pre, post = n < t[0], n > t[-1]
+    pos[pre] = f(t[0]) + (n[pre] - t[0]) * r0
+    pos[post] = f(t[-1]) + (n[post] - t[-1]) * r1
+    return pos * sr
+
+
+def variable_ratio_range(plan, pos=None):
+    """Scarto massimo di velocità (frazione) del ricampionamento variabile."""
+    if pos is None:
+        pos = source_map(plan)
+    h = max(1, plan.sr // 100)
+    d = np.diff(pos[::h]) / h
+    return float(np.max(np.abs(d - 1.0))) if len(d) else 0.0
+
+
+def varispeed_variable(audio, sr, plan, chunk=1 << 16, pos=None):
+    """Ricampionamento a velocità variabile: come un giradischi il cui pitch si regola
+    da solo battuta per battuta. Nessun taglio né crossfade; gli «1» cadono esattamente
+    in griglia; l'intonazione segue la velocità (pochi centesimi di semitono)."""
+    x = np.asarray(audio, dtype=np.float32)
+    n_src, ch = x.shape
+    if pos is None:
+        pos = source_map(plan)
+    d = np.gradient(pos)
+    cutoff = 0.97 / max(1.0, float(np.max(d)))            # anti-aliasing se si accelera
+    bank = _sinc_bank(cutoff)
+    K = _SINC_TAPS // 2
+    pad = K + 2
+    xp = np.zeros((n_src + 2 * pad, ch), np.float32)
+    xp[pad:pad + n_src] = x
+    offs = np.arange(-K + 1, K + 1)
+    out = np.zeros((plan.out_len, ch), np.float32)
+    for a in range(0, plan.out_len, chunk):
+        p = pos[a:a + chunk]
+        ok = (p > -K) & (p < n_src + K)
+        if not ok.any():
+            continue
+        i0 = np.floor(p[ok]).astype(np.int64)
+        fr = p[ok] - i0
+        ph = fr * _SINC_PHASES
+        pi = ph.astype(np.int64)
+        w = (ph - pi).astype(np.float32)[:, None]
+        h = bank[pi] * (1 - w) + bank[pi + 1] * w          # (n, taps)
+        idx = np.clip(i0[:, None] + offs[None, :] + pad, 0, len(xp) - 1)
+        seg = np.zeros((len(p), ch), np.float32)
+        for c in range(ch):
+            seg[ok, c] = np.einsum("ij,ij->i", h, xp[idx, c])
+        out[a:a + len(p)] = seg
+    return out
+
+
 def with_tempo_change(plan, bpm, keep_pitch=True):
     """Piano con un BPM finale diverso da quello naturale del brano.
 
@@ -738,6 +844,12 @@ def _render_plain(audio, sr, plan, engine="auto"):
         r = linear_ratio(plan)
         if r is not None and abs(r - 1.0) <= STEADY_RESAMPLE_MAX:
             return varispeed(audio, sr, plan), "splice (ricampionamento: brano già a tempo fisso)"
+        if r is None and len(plan.src_anchor) >= 2:
+            # tempo variabile ma di poco: ricampionamento a velocità variabile, niente tagli
+            pos = source_map(plan)
+            if variable_ratio_range(plan, pos) <= VARIABLE_RESAMPLE_MAX:
+                return (varispeed_variable(audio, sr, plan, pos=pos),
+                        "splice (ricampionamento a velocità variabile)")
     if resolve_engine(engine) == "rubberband":
         try:
             return rubberband(audio, sr, plan), "rubberband"
