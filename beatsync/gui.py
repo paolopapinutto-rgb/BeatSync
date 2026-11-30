@@ -15,7 +15,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
 
-from . import config
+from . import __version__, config
 from .audio_io import AUDIO_EXT, find_tool
 from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
@@ -199,7 +199,7 @@ class TabFrame(ttk.Frame):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("BeatSync – griglia e sincronizzazione")
+        root.title(f"BeatSync {__version__} – Griglia e Sincronizzazione")
         root.configure(bg=C["bg"])
         root.report_callback_exception = self._on_tk_error
 

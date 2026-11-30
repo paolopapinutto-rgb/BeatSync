@@ -51,6 +51,8 @@ def test_window_analyze_export(tmp_path, monkeypatch):
     try:
         app = gui.App(root)
         _pump(root, lambda: True)
+        from beatsync import __version__
+        assert root.title() == f"BeatSync {__version__} – Griglia e Sincronizzazione"
         app.add_paths([str(src)])
         _pump(root, lambda: app.tracks and app.tracks[0].plan is not None and app._active == 0)
         t = app.tracks[0]
