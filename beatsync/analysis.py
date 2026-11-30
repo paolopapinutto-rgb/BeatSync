@@ -24,6 +24,8 @@ class Analysis:
     downbeat_phase: int            # indice del primo battito che è un "1"
     downbeat_confidence: float
     phase_scores: list = field(default_factory=list)
+    downbeat_source: str = "classica"   # "classica" | "ai" (scelta dell'«1»)
+    ai_confidence: float = float("nan")  # quota dei «1» dell'AI d'accordo (0..1)
 
     @property
     def downbeats(self):

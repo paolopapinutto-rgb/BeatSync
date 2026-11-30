@@ -35,6 +35,10 @@ def process(path_in, path_out, args, log=print):
     an = analyze(audio, sr, bpb=args.bpb, min_bpm=args.min_bpm,
                  max_bpm=args.max_bpm, downbeat_phase=args.downbeat_phase,
                  first_downbeat=args.first_downbeat)
+    if args.ai and args.downbeat_phase is None and args.first_downbeat is None:
+        from . import ai
+        from .analysis import to_mono
+        log("  " + ai.apply_to_analysis(an, to_mono(audio), sr))
     from types import SimpleNamespace
     from .session import make_plan
     plan = make_plan(audio, sr, an, SimpleNamespace(
@@ -128,6 +132,8 @@ def build_parser():
     p.add_argument("--bits", type=int, choices=[16, 24, 32], default=24)
     p.add_argument("--format", choices=list(OUT_FORMATS), default="wav",
                    help="formato del file in uscita (default wav; aiff/flac/mp3 richiedono ffmpeg)")
+    p.add_argument("--ai", action="store_true",
+                   help="l'«1» lo sceglie l'AI (Beat This!, sul computer, senza internet)")
     p.add_argument("--one-tempo", action="store_true",
                    help="un solo BPM per tutto il brano, anche se ci sono cambi di tempo voluti")
     p.add_argument("--vinyl", action="store_true",

@@ -40,6 +40,7 @@ class Settings:
     keep_pitch: bool = True      # BPM forzato lontano dal naturale: intonazione invariata
     out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
     sections: bool = True        # rileva i cambi di tempo voluti (più sezioni)
+    ai_downbeat: bool = False    # l'«1» lo sceglie l'AI (facoltativo, spento di default)
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
     fx_enabled: bool = False     # interruttore generale degli effetti
@@ -87,7 +88,7 @@ class Settings:
 
 
 # campi che richiedono una nuova analisi quando cambiano
-ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm")
+ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm", "ai_downbeat")
 FX_FIELDS = ("fx_enabled", "fx_width_on", "fx_width", "fx_warmth_on", "fx_warmth",
              "fx_eq_on", "fx_eq", "fx_comp_on", "fx_comp", "normalize")
 
@@ -142,6 +143,7 @@ class Track:
         self._beats_auto = None        # battiti dell'analisi, per annullare le correzioni
         self._single_edit = False      # almeno un battito spostato da solo
         self.from_memory = False       # analisi ripresa dal file di memoria
+        self.ai_message = None         # cosa ha fatto l'AI all'ultima analisi
 
     # ------------------------------------------------------------ stato
     @property
@@ -177,6 +179,11 @@ class Track:
         s = self.settings
         self.analysis = analyze(self.audio, self.sr, bpb=s.bpb,
                                 min_bpm=s.min_bpm, max_bpm=s.max_bpm)
+        self.ai_message = None
+        if getattr(s, "ai_downbeat", False):
+            from . import ai
+            from .analysis import to_mono
+            self.ai_message = ai.apply_to_analysis(self.analysis, to_mono(self.audio), self.sr)
         self.manual_downbeat = False
         self._beats_auto = None
         self._single_edit = False
@@ -198,6 +205,8 @@ class Track:
                 "downbeat_phase": int(an.downbeat_phase),
                 "downbeat_confidence": float(an.downbeat_confidence),
                 "phase_scores": [float(v) for v in an.phase_scores],
+                "downbeat_source": an.downbeat_source,
+                "ai_confidence": float(an.ai_confidence),
             }
             e["correzioni"] = {
                 "downbeat_a_mano": bool(self.manual_downbeat),
@@ -235,7 +244,9 @@ class Track:
                           beats=beats, beats_refined=refined,
                           downbeat_phase=int(a["downbeat_phase"]) % int(a["bpb"]),
                           downbeat_confidence=float(a["downbeat_confidence"]),
-                          phase_scores=list(a.get("phase_scores", [])))
+                          phase_scores=list(a.get("phase_scores", [])),
+                          downbeat_source=str(a.get("downbeat_source", "classica")),
+                          ai_confidence=float(a.get("ai_confidence", float("nan"))))
             c = e.get("correzioni", {})
             orig = c.get("battiti_originali")
             beats_auto = None
@@ -540,6 +551,8 @@ class Track:
         conf = an.downbeat_confidence
         if self.manual_downbeat:
             conf_txt = "impostato a mano"
+        elif getattr(an, "downbeat_source", "classica") == "ai":
+            conf_txt = f"scelto dall'AI ({an.ai_confidence:.0%})"
         elif np.isnan(conf):
             conf_txt = "–"
         else:

@@ -68,6 +68,14 @@ questi.
 3. Alla fine **BeatSync.app** è nella cartella superiore, e puoi trascinarla
    in Applicazioni.
 
+## Novità della 0.8
+
+- **«1» con l'AI** (`--ai`, casella nella scheda Griglia, spenta di default): modello
+  Beat This! (JKU Linz, MIT) in ONNX, ricavato in compilazione dal checkpoint ufficiale
+  (`scripts/esporta_modello_ai.py`). Sceglie solo la fase dell'«1» sui battiti
+  dell'analisi classica; se è incerto (meno del 60% dei voti) non cambia niente.
+  Offline, senza PyTorch; sui Mac da macOS 11. Disattivabile con `BEATSYNC_NO_AI=1`.
+
 ## Novità della 0.7.1
 
 - **Volume finale a −0,3 dB** (scheda Export, anche senza effetti) e **compressore**

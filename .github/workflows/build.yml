@@ -145,6 +145,13 @@ jobs:
       - name: Crea BeatSync (cartella)
         run: python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." --add-data "beatsync/models;beatsync/models" --exclude-module sympy beatsync_app.py
 
+      - name: Prova dell'app compilata (AI)
+        shell: pwsh
+        run: |
+          Start-Process -FilePath dist/BeatSync/BeatSync.exe -ArgumentList "--verifica-ai","verifica_ai.txt" -Wait
+          Get-Content verifica_ai.txt
+          if (-not (Select-String -Path verifica_ai.txt -Pattern "^ok$" -Quiet)) { throw "AI non funzionante nell'app compilata" }
+
       - name: Pacchetto portatile
         shell: pwsh
         run: |
@@ -260,6 +267,12 @@ jobs:
             --icon beatsync.icns --osx-bundle-identifier it.beatsync.app \
             --add-binary "bin/ffmpeg:." --add-data "beatsync/models:beatsync/models" \
             --exclude-module sympy beatsync_app.py
+
+      - name: Prova dell'app compilata (AI)
+        run: |
+          dist/BeatSync.app/Contents/MacOS/BeatSync --verifica-ai verifica_ai.txt
+          cat verifica_ai.txt
+          grep -qx ok verifica_ai.txt || { echo "AI non funzionante nell'app compilata"; exit 1; }
 
       - name: Verifica versione minima di macOS
         run: |

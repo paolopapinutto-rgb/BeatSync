@@ -34,3 +34,110 @@ def test_model_finds_beats_and_downbeats():
     hit = np.mean([np.min(np.abs(beats - t)) < 0.07 for t in truth])
     assert hit > 0.9
     assert len(downs) >= 10
+
+
+# ------------------------------------------------------------ nell'analisi del brano
+def _track(tmp_path, ai_on, fn="pickup"):
+    import synth
+    from beatsync.session import Settings, Track
+    from beatsync.wavtags import write_wav
+    audio, sr, beats, downs = synth.pickup() if fn == "pickup" else (*synth.live(bars=12), None)
+    p = tmp_path / f"{fn}.wav"
+    write_wav(str(p), audio, sr, bits=16)
+    s = Settings()
+    s.ai_downbeat = ai_on
+    return Track(str(p), s), downs
+
+
+def test_off_by_default_and_unchanged(tmp_path):
+    from beatsync.session import Settings
+    assert Settings().ai_downbeat is False
+    t, _ = _track(tmp_path, False)
+    t.analyze()
+    assert t.analysis.downbeat_source == "classica" and t.ai_message is None
+
+
+@needs_ai
+def test_ai_fixes_pickup_downbeat(tmp_path):
+    t_off, downs = _track(tmp_path, False)
+    t_off.analyze()
+    t_on, _ = _track(tmp_path / ".." / tmp_path.name, True)
+    t_on.analyze()
+    first_true = downs[0]
+    # l'analisi classica mette l'«1» fuori posto, l'AI lo trova
+    assert abs(t_off.analysis.downbeats[0] - first_true) > 0.1
+    assert t_on.analysis.downbeat_source == "ai"
+    d = t_on.analysis.downbeats
+    assert min(abs(d - first_true)) < 0.03
+    assert np.isclose((d[1] - d[0]), 4 * 60 / 110, rtol=0.05)
+    # i battiti sono gli stessi dell'analisi classica
+    assert np.array_equal(t_on.analysis.beats, t_off.analysis.beats)
+    assert any("AI" in v for _, v in t_on.summary_lines())
+
+
+@needs_ai
+def test_ai_source_kept_in_memory(tmp_path, monkeypatch):
+    from beatsync import memoria
+    from beatsync.session import Track
+    monkeypatch.setattr(memoria, "fallback_dir", lambda: str(tmp_path / "cache"))
+    t, _ = _track(tmp_path, True)
+    t.analyze()
+    t2 = Track(t.path, t.settings)
+    assert t2.restore()
+    assert t2.analysis.downbeat_source == "ai"
+    assert t2.analysis.downbeat_phase == t.analysis.downbeat_phase
+
+
+def test_unavailable_falls_back(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEATSYNC_NO_AI", "1")
+    t, _ = _track(tmp_path, True)
+    t.analyze()
+    assert t.analysis.downbeat_source == "classica"
+    assert "non usata" in t.ai_message
+
+
+def test_uncertain_ai_keeps_classic(tmp_path, monkeypatch):
+    monkeypatch.setattr(ai, "available", lambda: (True, ""))
+    monkeypatch.setattr(ai, "session", lambda: None)
+    t, _ = _track(tmp_path, False)
+    t.analyze()
+    classic = t.analysis.downbeat_phase
+    beats = t.analysis.beats
+    # «1» dell'AI sparsi su tutte le fasi: incerta
+    monkeypatch.setattr(ai, "ai_beats", lambda s, m, sr: (beats, beats[::3]))
+    msg = ai.apply_to_analysis(t.analysis, None, 44100)
+    assert "incerta" in msg and t.analysis.downbeat_phase == classic
+    assert t.analysis.downbeat_source == "classica"
+
+
+def test_toggle_needs_new_analysis(tmp_path):
+    t, _ = _track(tmp_path, False, fn="live")
+    t.analyze()
+    s = t.settings.copy()
+    s.ai_downbeat = True
+    assert t.apply_settings(s) is True
+
+
+def test_cli_flag(tmp_path, monkeypatch):
+    from beatsync import cli
+    import synth
+    from beatsync.wavtags import write_wav
+    audio, sr, _ = synth.live(bars=8)
+    src = tmp_path / "c.wav"
+    write_wav(str(src), audio, sr, bits=16)
+    args = cli.build_parser().parse_args([str(src), "-o", str(tmp_path / "c_sync.wav"), "--ai",
+                                          "--no-report"])
+    assert args.ai
+    logs = []
+    cli.process(str(src), str(tmp_path / "c_sync.wav"), args, log=logs.append)
+    assert any("AI" in x for x in logs)
+    assert (tmp_path / "c_sync.wav").exists()
+
+
+def test_self_test_writes_result(tmp_path):
+    out = tmp_path / "verifica.txt"
+    ai.self_test(str(out))
+    txt = out.read_text("utf-8")
+    assert "disponibile=" in txt
+    if OK:
+        assert "ok" in txt.splitlines()[-1]
