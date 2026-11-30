@@ -109,6 +109,42 @@ def click_track(n, sr, times, accents, gain=0.45):
     return out
 
 
+CUT_FADE = 0.008     # dissolvenza (s) dove si uniscono i due pezzi di un taglio
+
+
+def cut_audio(y, sr, a, b):
+    """Toglie da y il tratto tra a e b (secondi), come un editor audio. Dove i due
+    pezzi si uniscono c'è una dissolvenza incrociata brevissima (niente clic);
+    all'inizio o alla fine del brano basta una dissolvenza in entrata o in uscita."""
+    n = len(y)
+    i = int(np.clip(round(a * sr), 0, n))
+    j = int(np.clip(round(b * sr), i, n))
+    head, tail = y[:i], y[j:]
+    f = max(1, int(CUT_FADE * sr))
+    if len(head) == 0 or len(tail) == 0:
+        out = (tail if len(head) == 0 else head).copy()
+        m = min(f, len(out))
+        if m:
+            r = np.linspace(0.0, 1.0, m, dtype=np.float32)
+            r = r if len(head) == 0 else r[::-1]
+            seg = slice(0, m) if len(head) == 0 else slice(len(out) - m, len(out))
+            out[seg] *= r[:, None] if out.ndim == 2 else r
+        return out
+    m = min(f, len(head), len(tail))
+    x = np.linspace(0.0, 1.0, m, dtype=np.float32) * (np.pi / 2)
+    fo, fi = np.cos(x), np.sin(x)          # a potenza costante
+    if y.ndim == 2:
+        fo, fi = fo[:, None], fi[:, None]
+    mix = (head[i - m:i] * fo + tail[:m] * fi).astype(y.dtype)
+    return np.concatenate([head[:i - m], mix, tail[m:]])
+
+
+def apply_cuts(y, sr, cuts):
+    for a, b in cuts:
+        y = cut_audio(y, sr, a, b)
+    return y
+
+
 def make_plan(audio, sr, analysis, s, steady="auto"):
     """Griglia del brano. Se il BPM forzato è lontano da quello naturale, la griglia
     si sistema al BPM naturale e poi tutto il brano cambia velocità in modo uniforme
@@ -144,6 +180,8 @@ class Track:
         self._single_edit = False      # almeno un battito spostato da solo
         self.from_memory = False       # analisi ripresa dal file di memoria
         self.ai_message = None         # cosa ha fatto l'AI all'ultima analisi
+        self.cuts = []                 # tagli a mano: (inizio, fine) in s, uno dopo l'altro
+        self._audio_full = None        # brano com'è nel file, senza tagli
 
     # ------------------------------------------------------------ stato
     @property
@@ -172,7 +210,38 @@ class Track:
     # ------------------------------------------------------------ passi
     def load(self):
         if not self.loaded:
-            self.audio, self.sr = load_audio(self.path)
+            self._audio_full, self.sr = load_audio(self.path)
+            self.audio = apply_cuts(self._audio_full, self.sr, self.cuts)
+
+    # ------------------------------------------------------------ tagli
+    @property
+    def cut_seconds(self):
+        return float(sum(b - a for a, b in self.cuts))
+
+    def cut(self, a, b):
+        """Taglia il tratto tra a e b (s, nel brano com'è adesso) e rianalizza.
+        Le correzioni a mano della griglia ripartono da zero."""
+        self.load()
+        dur = self.duration
+        a, b = sorted((float(a), float(b)))
+        a = 0.0 if a < 0.005 else min(a, dur)
+        b = dur if b > dur - 0.005 else max(b, 0.0)
+        if b - a < 0.01 or (a <= 0.0 and b >= dur) or dur - (b - a) < 2.0:
+            return False
+        self.cuts.append((round(a, 6), round(b, 6)))
+        self.audio = cut_audio(self.audio, self.sr, a, b)
+        self.analyze()
+        return True
+
+    def undo_cut(self, all_cuts=False):
+        """Annulla l'ultimo taglio (o tutti) e rianalizza."""
+        if not self.cuts:
+            return False
+        self.load()
+        self.cuts = [] if all_cuts else self.cuts[:-1]
+        self.audio = apply_cuts(self._audio_full, self.sr, self.cuts)
+        self.analyze()
+        return True
 
     def analyze(self):
         self.load()
@@ -196,7 +265,8 @@ class Track:
     # ------------------------------------------------------------ memoria
     def memory_entry(self):
         an = self.analysis
-        e = {"impostazioni": self.settings.to_dict()}
+        e = {"impostazioni": self.settings.to_dict(),
+             "tagli": [[float(a), float(b)] for a, b in self.cuts]}
         if an is not None:
             e["analisi"] = {
                 "sr": int(an.sr), "bpb": int(an.bpb),
@@ -231,6 +301,7 @@ class Track:
         Restituisce True se non serve rianalizzare."""
         e = memoria.load(self.path)
         if not e or "analisi" not in e:
+            self._restore_cuts()
             return False
         try:
             a = e["analisi"]
@@ -247,6 +318,7 @@ class Track:
                           phase_scores=list(a.get("phase_scores", [])),
                           downbeat_source=str(a.get("downbeat_source", "classica")),
                           ai_confidence=float(a.get("ai_confidence", float("nan"))))
+            cuts = [(float(x), float(y)) for x, y in e.get("tagli", [])]
             c = e.get("correzioni", {})
             orig = c.get("battiti_originali")
             beats_auto = None
@@ -256,6 +328,9 @@ class Track:
                 if len(beats_auto[0]) != len(beats_auto[1]):
                     beats_auto = None
             self.load()
+            if cuts != self.cuts:          # i tagli salvati: l'analisi è sul brano tagliato
+                self.cuts = cuts
+                self.audio = apply_cuts(self._audio_full, self.sr, cuts)
             old = (self.settings, self.analysis, self._beats_auto, self._single_edit,
                    self.manual_downbeat)
             self.settings, self.analysis = settings, an
@@ -275,6 +350,19 @@ class Track:
         self.error = None
         self.from_memory = True
         return True
+
+    def _restore_cuts(self):
+        """Senza un'analisi valida in memoria (es. dopo un aggiornamento) si riprendono
+        almeno i tagli, così l'analisi nuova si fa sul brano già tagliato."""
+        try:
+            e = memoria.load(self.path, any_version=True)
+            cuts = [(float(x), float(y)) for x, y in (e or {}).get("tagli", [])]
+        except Exception:  # noqa: BLE001
+            return
+        if cuts and cuts != self.cuts:
+            self.load()
+            self.cuts = cuts
+            self.audio = apply_cuts(self._audio_full, self.sr, cuts)
 
     def replan(self):
         """Ricalcola la griglia (veloce, senza rianalizzare)."""
@@ -527,6 +615,8 @@ class Track:
         rep = make_report(self.path, path_out, self.analysis, p,
                           self.preview_engine, time.time() - t0)
         rep["downbeat_corretto_a_mano"] = self.manual_downbeat
+        if self.cuts:
+            rep["tagli_s"] = [[round(a, 3), round(b, 3)] for a, b in self.cuts]
         act = effects.active_effects(s)
         rep["effetti"] = ({"ampiezza_stereo_pct": round(s.fx_width * 100) if "stereo" in act else None,
                            "calore_pct": round(s.fx_warmth * 100) if "calore" in act else None,
@@ -557,7 +647,7 @@ class Track:
             conf_txt = "–"
         else:
             conf_txt = "alta" if conf > 1.0 else ("media" if conf > 0.4 else "bassa – controlla")
-        return [
+        rows = [
             ("BPM mediana", f"{p.bpm_raw_median:.2f}"),
             ("BPM media", f"{p.bpm_raw_mean:.2f}"),
             ("BPM finale", f"{p.bpm_target:g}"),
@@ -571,3 +661,7 @@ class Track:
             ("Affidabilità «1»", conf_txt),
             ("Battute oltre limite", f"{len(p.flagged_bars)}"),
         ]
+        if self.cuts:
+            n = len(self.cuts)
+            rows.append(("Tagli", f"{n} ({self.cut_seconds:.1f} s tolti)".replace(".", ",")))
+        return rows
