@@ -339,6 +339,8 @@ class App:
         A(ttk.Button(tb, text="Tutto", command=self.zoom_all), before=4)
         tb.separator()
         A(ttk.Button(tb, text="✂  Taglia", command=self.cut_selection))
+        self.btn_undo = A(ttk.Button(tb, text="↶  Annulla", command=self.undo_cut), before=4)
+        self.btn_undo.state(["disabled"])              # si attiva quando c'è un taglio
         tb.separator()
         A(ttk.Button(tb, text="💾  Esporta", command=self.export_current,
                      style="Accent.TButton"))
@@ -1773,7 +1775,15 @@ class App:
         self.refresh_info()
         self.redraw()
 
+    def _undo_state(self):
+        t = self.cur
+        try:
+            self.btn_undo.state(["!disabled"] if (t and t.cuts) else ["disabled"])
+        except (AttributeError, tk.TclError):
+            pass
+
     def refresh_info(self):
+        self._undo_state()
         t = self.cur
         if not t:
             self.v_title.set("Nessun brano")
