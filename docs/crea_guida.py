@@ -246,6 +246,11 @@ s += [P("4. Impostazioni", h2),
               "e aggiunge silenzio fino a una battuta intera. <i>taglia</i>: elimina. <i>automatico</i>: taglia solo "
               "se è silenzio.", "automatico"],
              ["Mediana / Media", "Come calcolare il tempo di riferimento.", "Mediana: ignora fill ed errori"],
+             ["«1» con l'AI", "L'«1» di ogni battuta lo sceglie un modello di intelligenza artificiale (Beat This!, "
+              "Università di Linz). I battiti restano quelli dell'analisi normale: cambia solo dove cade l'«1». "
+              "Utile soprattutto con i brani che iniziano con un levare. Gira tutto sul computer, senza internet; "
+              "l'analisi richiede qualche secondo in più. Se l'AI è incerta resta la scelta normale. Sui Mac "
+              "serve macOS 11 o più recente.", "spento; accendilo se l'«1» è sbagliato"],
              ["Cambio di BPM", "Se scrivi un BPM finale lontano da quello del brano (es. 98 invece di 92): "
               "<i>mantieni intonazione</i> cambia la velocità senza cambiare le note; <i>come un giradischi</i> "
               "cambia velocità e intonazione insieme, con un suono perfettamente pulito.", "a piacere"],

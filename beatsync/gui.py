@@ -523,6 +523,7 @@ class App:
         self.v_format = tk.StringVar(value=FORMAT_OPTS[0][0])
         self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
         self.v_sections = tk.BooleanVar(value=True)
+        self.v_ai = tk.BooleanVar(value=False)
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
         self.v_comp = tk.DoubleVar(value=30.0)
@@ -576,6 +577,17 @@ class App:
         rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(2, 0))
         ttk.Checkbutton(g, text="Rileva i cambi di tempo voluti", variable=self.v_sections).grid(
             row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        from . import ai
+        ai_ok, ai_why = ai.available()
+        self.cb_ai = ttk.Checkbutton(g, text="«1» con l'AI", variable=self.v_ai)
+        self.cb_ai.grid(row=11, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        if not ai_ok:
+            self.cb_ai.state(["disabled"])
+            self.v_ai.set(False)
+        ttk.Label(g, text=("trova l'«1» anche con un levare; più lento" if ai_ok else ai_why),
+                  style="Dim.TLabel", wraplength=self.px(250), justify="left").grid(
+            row=12, column=0, columnspan=2, sticky="w")
+        self.ai_ok = ai_ok
         ttk.Radiobutton(rf, text="Mediana", value="median", variable=self.v_target).pack(side="left")
         ttk.Radiobutton(rf, text="Media", value="mean", variable=self.v_target).pack(side="left", padx=(12, 0))
         g.columnconfigure(1, weight=1)
@@ -704,7 +716,7 @@ class App:
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
-                  self.v_format, self.v_pitch, self.v_sections,
+                  self.v_format, self.v_pitch, self.v_sections, self.v_ai,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
                   self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm):
             v.trace_add("write", lambda *a: self._on_var_change())
@@ -977,6 +989,8 @@ class App:
             self._log(f"{tr.name}{src}: {p.bpm_raw_median:.2f} BPM → {p.bpm_target:g} BPM, "
                       f"{len(p.bar_src_durations)} battute, stretch "
                       f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
+            if getattr(tr, "ai_message", None):
+                self._log("  " + tr.ai_message)
             for w in p.warnings:
                 self._log("  ⚠ " + w)
             if tr is self.cur and first_time:
@@ -1053,6 +1067,7 @@ class App:
             self.v_format.set(_label_of(FORMAT_OPTS, getattr(s, "out_format", "wav")))
             self.v_pitch.set(_label_of(PITCH_OPTS, getattr(s, "keep_pitch", True)))
             self.v_sections.set(getattr(s, "sections", True))
+            self.v_ai.set(bool(getattr(s, "ai_downbeat", False)) and getattr(self, "ai_ok", False))
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
             self.v_warm.set(round(s.fx_warmth * 100))
@@ -1102,6 +1117,7 @@ class App:
         s.out_format = _value_of(FORMAT_OPTS, self.v_format.get())
         s.keep_pitch = bool(_value_of(PITCH_OPTS, self.v_pitch.get()))
         s.sections = bool(self.v_sections.get())
+        s.ai_downbeat = bool(self.v_ai.get()) and getattr(self, "ai_ok", False)
         s.fx_enabled = bool(self.v_fx.get())
         try:
             s.fx_width = round(min(160.0, max(100.0, float(self.v_width.get())))) / 100.0

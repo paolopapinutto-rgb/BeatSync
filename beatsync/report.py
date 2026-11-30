@@ -25,6 +25,7 @@ def make_report(path_in, path_out, an, plan, engine, elapsed):
         "intro": plan.intro,
         "affidabilita_downbeat": (None if np.isnan(an.downbeat_confidence)
                                   else round(an.downbeat_confidence, 3)),
+        "downbeat_scelto_da": getattr(an, "downbeat_source", "classica"),
         "battiti_con_attacco_preciso_pct": round(100 * float(an.beats_refined.mean()), 1),
         "stretch_battute_pct": {
             "min": round(float(plan.bar_stretch_pct.min()), 3),

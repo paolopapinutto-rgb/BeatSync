@@ -170,3 +170,49 @@ def session():
         if _session is None:
             raise RuntimeError(f"modello AI non caricato: {_error}")
         return _session
+
+
+def apply_to_analysis(an, mono, sr):
+    """Sceglie l'«1» con l'AI sui battiti già trovati dall'analisi classica (che non
+    cambiano). Se l'AI è incerta, resta la scelta classica. → messaggio per il registro."""
+    ok, why = available()
+    if not ok:
+        return f"AI non usata: {why}"
+    try:
+        _beats, downs = ai_beats(session(), mono, sr)
+    except Exception as e:  # noqa: BLE001
+        return f"AI non usata: errore ({e})"
+    ph, conf = downbeat_phase(an.beats, downs, an.bpb)
+    an.ai_confidence = conf
+    if ph is None or conf < MIN_CONFIDENCE:
+        return f"AI incerta sull'«1» ({conf:.0%}): resta la scelta classica"
+    changed = ph != an.downbeat_phase
+    an.downbeat_phase = ph
+    an.downbeat_source = "ai"
+    return (f"«1» scelto dall'AI ({conf:.0%} d'accordo)"
+            + ("; diverso da quello classico" if changed else "; uguale a quello classico"))
+
+
+def self_test(out_path):
+    """Prova dell'app compilata: carica motore e modello e analizza un brano di prova.
+    Scrive il risultato in out_path (l'app con finestra non ha console)."""
+    lines = []
+    try:
+        ok, why = available()
+        lines.append(f"disponibile={ok} {why}")
+        if ok:
+            sr = 44100
+            t = np.arange(sr * 20) / sr
+            y = np.zeros_like(t)
+            for k in range(40):                           # 120 BPM, accento sull'1
+                i = int((0.5 + k * 0.5) * sr)
+                n = min(len(y) - i, int(0.1 * sr))
+                amp = 1.0 if k % 4 == 0 else 0.5
+                y[i:i + n] += amp * np.sin(2 * np.pi * 60 * np.arange(n) / sr) * np.exp(-np.arange(n) / (0.03 * sr))
+            beats, downs = ai_beats(session(), y, sr)
+            lines.append(f"battiti={len(beats)} uno={len(downs)}")
+            lines.append("ok" if len(beats) >= 30 else "pochi battiti")
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"errore {e!r}")
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
