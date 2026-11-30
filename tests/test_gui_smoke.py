@@ -83,13 +83,16 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._wave_drag(type("E", (), {"x": xb, "y": 10}))
         app._wave_release(type("E", (), {"x": xb, "y": 10}))
         assert app.sel and app.sel[1] - app.sel[0] > 1.0
+        assert app.btn_undo.instate(["disabled"])          # niente da annullare
         app.cut_selection()
         _pump(root, lambda: t.cuts and app._active == 0)
         assert t.duration < d0 - 1.0 and t.plan is not None and app.sel is None
         assert "1 taglio" in app.v_cuts.get()
-        app.undo_cut()
+        assert app.btn_undo.instate(["!disabled"])         # «↶ Annulla» nella barra
+        app.btn_undo.invoke()
         _pump(root, lambda: not t.cuts and app._active == 0)
         assert abs(t.duration - d0) < 1e-6
+        assert app.btn_undo.instate(["disabled"])
         # e l'inizio, anche dalla vista Sincronizzato
         app._toggle_view()
         _pump(root, lambda: app._active == 0)
