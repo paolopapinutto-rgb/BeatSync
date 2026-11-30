@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.8 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.8.1 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,15 +102,16 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.8, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.8.1, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
         "Logic, Cubase, Reaper, Rekordbox, Serato o VirtualDJ ed è già a tempo dall'inizio alla fine."),
       P("Se il brano è già a tempo fisso (quasi tutta la musica elettronica) BeatSync se ne accorge "
         "e non taglia niente: lo adatta al BPM con un unico ricampionamento che non si sente. Se il "
-        "brano è suonato dal vivo, corregge il tempo con piccoli tagli nascosti nelle code dei suoni, "
-        "e solo dove serve davvero.")]
+        "brano è suonato dal vivo ma il tempo varia di poco (entro il 3%), lo ricampiona a velocità "
+        "variabile, battuta per battuta, sempre senza tagli. Solo se varia di più corregge il tempo "
+        "con piccoli tagli nascosti nelle code dei suoni.")]
 s += [P("In breve", h2),
       table([["", ""],
              ["Cosa ti serve", "Windows 10 o 11 a 64 bit, oppure un Mac (Intel o Apple Silicon). "
@@ -269,7 +270,8 @@ s += [P("4. Impostazioni", h2),
               "copiati; il BPM viene scritto nei tag.", "WAV"],
              ["Bit", "16 bit, 24 bit o 32 bit float (WAV, AIFF, FLAC).", "24 bit"],
              ["Motore stretch", "<b>Trasparente</b> (automatico): se il brano è già a tempo fisso lo ricampiona "
-              "in un colpo solo, senza tagli; altrimenti copia l'originale e corregge il tempo con piccoli tagli "
+              "in un colpo solo, senza tagli; se il tempo varia entro il 3% lo ricampiona a velocità variabile, "
+              "sempre senza tagli; oltre, copia l'originale e corregge il tempo con piccoli tagli "
               "nelle code dei suoni (capitolo 5). <b>Rubber Band</b>: alternativa esterna, più lenta. <b>WSOLA</b>: "
               "elabora tutto il suono, meno limpido.", "Trasparente"],
              ["Ampiezza stereo", "100% = originale, fino a 160%. Allarga l'immagine stereo solo sopra i 150 Hz: i "
@@ -290,7 +292,12 @@ s += [P("5. Come BeatSync corregge il tempo", h2),
               "misura. Non taglia niente: ricampiona tutto il brano in una volta sola per portarlo al BPM finale. "
               "La differenza è al massimo dell’1% (per un brano arrotondato al BPM intero di solito 5–7 centesimi di semitono): non si sente. "
               "Nella scheda Analisi compare «Tempo originale: già fisso»."],
-             ["Brano suonato dal vivo",
+             ["Brano dal vivo che varia di poco (entro il 3%)",
+              "Niente tagli: lo ricampiona a velocità variabile, come un giradischi il cui pitch si regola da solo "
+              "battuta per battuta. Gli «1» cadono in griglia; l'intonazione segue la velocità di pochi centesimi di "
+              "semitono (di solito meno di 1/10 di semitono), che non si sentono. Un «1» isolato fuori posto (per "
+              "esempio un fill di batteria che anticipa) non viene inseguito, per non far ondeggiare l'intonazione."],
+             ["Brano dal vivo che varia di più (oltre il 3%)",
               "Copia l'originale campione per campione e interviene solo quando lo scarto dalla griglia supera "
               "3 ms. Il taglio (o la ripetizione) cade nella coda del suono, nel punto in cui le due forme d'onda "
               "combaciano, con un crossfade di 10 ms; il tratto saltato o ripetuto non contiene mai un colpo. Se "
