@@ -134,6 +134,10 @@ questi.
 - **Brani già a tempo fisso** (elettronica, brani suonati col click): BeatSync se
   ne accorge e non taglia niente. Ricampiona tutto il brano in una volta sola
   (al massimo ±1%: per un brano arrotondato al BPM intero sono 5–7 centesimi di semitono, che non si sentono).
+- **Brani dal vivo che variano di poco** (entro ±3%): ricampionamento a velocità
+  variabile, battuta per battuta, sempre senza tagli; l'intonazione segue la
+  velocità di pochi centesimi di semitono. Gli «1» isolati fuori posto (fill che
+  anticipano) non vengono inseguiti.
 - **Motore Trasparente** (predefinito per i brani suonati dal vivo): copia il
   brano originale campione per campione e corregge il tempo con un piccolo taglio,
   o una piccola ripetizione, solo quando lo scarto dalla griglia supera 3 ms. Il

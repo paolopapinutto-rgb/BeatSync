@@ -132,3 +132,18 @@ def test_steady_track_slightly_off_is_resampled_not_spliced():
     y, used = warp.render(audio, sr, plan)
     assert "ricampionamento" in used and warp.splice.last_stats is None
     assert len(y) == plan.out_len
+
+
+def test_live_slightly_variable_is_resampled_not_spliced():
+    """Brano dal vivo che varia di poco: ricampionamento a velocità variabile, niente tagli,
+    «1» in griglia e intonazione che si sposta al massimo di qualche decina di centesimi."""
+    from beatsync import warp
+    audio, sr, truth = synth.live()
+    plan = build_plan(audio, sr, analyze(audio, sr))
+    assert not plan.steady_tempo
+    y, engine = render(audio, sr, plan)
+    assert "velocità variabile" in engine, engine
+    dev = _output_grid_dev_ms(y, sr, plan)
+    assert np.percentile(np.abs(dev), 95) < 3.0, dev
+    d = np.gradient(warp.source_map(plan))[:: sr // 100]
+    assert np.max(np.abs(1200 * np.log2(d))) < 60.0
