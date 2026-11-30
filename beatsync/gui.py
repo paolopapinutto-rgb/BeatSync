@@ -377,6 +377,7 @@ class App:
         A(ttk.Button(tb, text="Esporta tutti", command=self.export_all))
         A(ttk.Button(tb, text="?", width=3, command=self.show_help))
         A(ttk.Button(tb, text="◐  Tema", command=self.toggle_theme), before=4)
+        A(ttk.Button(tb, text="ⓘ  Info", command=self.show_about), before=4)
         self.btn_update = A(ttk.Button(tb, text="", style="Accent.TButton"))   # nuova versione
         self.btn_update._flow_hidden = True
         st = ttk.Frame(tb)
@@ -2066,6 +2067,58 @@ class App:
         self.log.insert("end", time.strftime("%H:%M:%S  ") + text + "\n")
         self.log.see("end")
         self.log.configure(state="disabled")
+
+    ABOUT_URL = "https://github.com/paolopapinutto-rgb/BeatSync"
+
+    def show_about(self):
+        """Finestra «Info»: cos'è BeatSync, link a GitHub, crediti."""
+        import webbrowser
+        old = getattr(self, "_about", None)
+        if old is not None and old.winfo_exists():
+            old.lift()
+            return old
+        w = tk.Toplevel(self.root)
+        self._about = w
+        w.title("Info su BeatSync")
+        w.configure(bg=C["bg"])
+        w.resizable(False, False)
+        w.transient(self.root)
+        pad = self.px(18)
+        body = tk.Frame(w, bg=C["bg"], padx=pad, pady=pad)
+        body.pack(fill="both", expand=True)
+        wrap = self.px(420)
+
+        def label(text, font=F, fg=None, pady=(0, 0), **kw):
+            lb = tk.Label(body, text=text, font=font, bg=C["bg"], fg=fg or C["fg"],
+                          justify="left", anchor="w", wraplength=wrap, **kw)
+            lb.pack(fill="x", pady=pady)
+            return lb
+
+        label(f"BeatSync {__version__}", font=(FAMILY, 16, "bold"), fg=C["big"])
+        label("Griglia e Sincronizzazione", font=F_BOLD, fg=C["dim"], pady=(0, self.px(10)))
+        label("BeatSync mette i brani a tempo fisso. Trova i battiti e l'«1» di ogni battuta, "
+              "porta tutte le battute alla stessa durata e salva un file pronto per il tuo "
+              "software DJ o la tua DAW, con la griglia già al suo posto.", pady=(0, self.px(8)))
+        label("I brani già a tempo fisso vengono solo ricampionati. Quelli suonati dal vivo "
+              "vengono seguiti battuta per battuta, senza tagli quando il tempo varia di poco. "
+              "Il file originale non viene mai modificato.", pady=(0, self.px(8)))
+        label("Gratuito. Funziona tutto sul tuo computer, anche senza internet.",
+              pady=(0, self.px(12)))
+        label("Codice, aggiornamenti e guida:")
+        link = label("github.com/paolopapinutto-rgb/BeatSync", font=(FAMILY, 10, "underline"),
+                     fg=C["accent"], cursor="hand2", pady=(0, self.px(12)))
+        link.bind("<Button-1>", lambda e: webbrowser.open(self.ABOUT_URL))
+        label("«1» con l'AI: modello Beat This! dell'Università di Linz (licenza MIT).\n"
+              "Realizzato con Python, NumPy, SciPy, ffmpeg e ONNX Runtime.",
+              font=F_SMALL, fg=C["dim"], pady=(0, self.px(10)))
+        label("Realizzato da AudioLab", font=F_BOLD, pady=(0, self.px(14)))
+        ttk.Button(body, text="Chiudi", command=w.destroy).pack(anchor="e")
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - w.winfo_reqheight()) // 3
+        w.geometry(f"+{max(0, x)}+{max(0, y)}")
+        return w
 
     def show_help(self):
         messagebox.showinfo("Guida rapida", (
