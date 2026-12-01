@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.8.1 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.8.1, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -165,31 +165,39 @@ s += [P("2. La finestra", h2),
       table([["Zona", "A cosa serve"],
              ["Barra strumenti", "Aprire i brani o una cartella intera, ascoltare (con o senza metronomo), attivare e disattivare gli "
               "Effetti, passare dalla vista Originale a quella Sincronizzata, zoom, esportare. «?» apre la guida rapida. "
-              "Quando esce una versione nuova compare il pulsante «⬆ Nuova versione»; la barra di avanzamento "
+              "Quando esce una versione nuova compare il pulsante «⬆ Nuova versione»: un clic la scarica e "
+              "la apre (vedi capitolo 1). La barra di avanzamento "
               "mostra quanti brani sono stati analizzati o esportati. La finestra si può allargare e stringere: "
               "se è stretta i pulsanti vanno a capo su più righe, così restano tutti a vista. <b>✂ Taglia</b> e "
-              "<b>↶ Annulla</b> tagliano il tratto selezionato e annullano l'ultimo taglio; <b>◐ Tema</b> passa dal "
-              "tema scuro a quello chiaro, grigio come Windows 98, e viceversa (la scelta resta)."],
+              "<b>↶ Annulla</b> tagliano il tratto selezionato e annullano l'ultimo taglio; <b>◆ Cue</b> mette un hot "
+              "cue; <b>⇄ A/B</b> passa da Originale a Sincronizzato anche durante l'ascolto; <b>◐ Tema</b> passa dal "
+              "tema scuro a quello chiaro, grigio come Windows 98, e viceversa (la scelta resta). I pulsanti dello "
+              "stesso gruppo restano sempre sulla stessa riga. <b>ⓘ Info</b> mostra cos'è BeatSync e permette di "
+              "scegliere la lingua (italiano o inglese, dal riavvio successivo)."],
              ["Lista brani", "Tutti i brani aperti. Simboli: ● pronto · ⚠ con avvisi · ✓ esportato · ✗ errore · … in "
-              "analisi. A destra del nome c'è il BPM finale."],
+              "analisi. A destra del nome ci sono il BPM finale e la tonalità (es. 8A). Il <b>semaforo</b> a sinistra "
+              "dice quanto è sicura l'analisi: <b>verde</b> a posto, <b>giallo</b> da controllare, <b>rosso</b> quasi "
+              "certamente da correggere (i motivi sono nella scheda Analisi). Le correzioni fatte a mano contano "
+              "come sicure."],
              ["Titolo e BPM", "Nome del brano, durata, modalità e, in grande, il BPM finale."],
              ["Panoramica", "Tutto il brano in piccolo. Il riquadro arancione è la parte visibile: clicca o trascina per "
               "spostarti. Le linee rosse segnano le battute oltre il limite."],
              ["Forma d'onda", "Blu = suono completo, arancione = cassa e bassi. Linee gialle numerate = «1» di ogni "
-              "battuta, linee grigie = gli altri battiti. Sfondo rosso = battuta con stretch oltre il limite."],
+              "battuta, linee grigie = gli altri battiti. Sfondo rosso = battuta con stretch oltre il limite. Le linee "
+              "colorate con la bandierina numerata sono i cue."],
              ["Stretch per battuta", "Quanto viene allungata (sopra lo zero) o accorciata (sotto) ogni battuta. Rosso = "
               "oltre il limite. Clicca una barra per andare a quella battuta. Con un brano già a tempo fisso le barre "
               "sono tutte uguali e vicinissime allo zero."],
              ["Scheda Griglia", "Modalità, battiti per battuta, BPM, arrotondamento, limite, intro, mediana/media "
               "(capitolo 4)."],
              ["Scheda Correzioni", "Spostare l'«1», annullare i battiti spostati a mano, BPM doppio o dimezzato, "
-              "tagli («↶» e «Annulla tutti»)."],
+              "tagli («↶» e «Annulla tutti»), tonalità automatica o scelta a mano."],
              ["Scheda Effetti", "Interruttore generale, poi Ampiezza stereo, Calore, Compressore ed Equalizzazione a 5 bande, "
               "ognuno con la sua casella per abilitarlo."],
              ["Scheda Export", "Formato e bit, motore di stretch, marker, copia con metronomo, report, griglia DJ, "
-              "volume finale a −0,3 dB."],
+              "volume finale (LUFS o picco a −0,3 dB)."],
              ["Scheda Analisi", "BPM mediana/media/finale, battute, stretch minimo e massimo, deriva del tempo, "
-              "<b>Tempo originale</b> (già fisso o variabile), affidabilità dell'«1», avvisi."],
+              "<b>Tempo originale</b> (già fisso o variabile), tonalità, affidabilità dell'«1», semaforo, avvisi."],
              ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori."]],
             [0.24, 0.76])]
 
@@ -210,7 +218,13 @@ s += steps([
      "Spazio. Nella vista Originale il metronomo segue i battiti rilevati, così senti subito se la griglia è giusta."),
     ("Passa alla vista Sincronizzata", "Clicca <b>Sincronizzato</b> (o premi Tab): BeatSync crea l'anteprima del "
      "risultato. Le linee gialle diventano equidistanti e i colpi ci cadono sopra. Col metronomo deve restare "
-     "agganciato dall'inizio alla fine, senza salti."),
+     "agganciato dall'inizio alla fine, senza salti. <b>Confronto A/B</b>: durante l'ascolto premi <b>⇄ A/B</b> "
+     "(o B, o Tab) e l'ascolto continua nell'altra versione dallo stesso punto del brano."),
+    ("Metti i cue (se vuoi)", "Premi <b>◆ Cue</b> o un tasto da <b>1</b> a <b>8</b>: il cue va nel punto in cui "
+     "stai ascoltando (o sul cursore), sul battito più vicino. Con il tasto di un cue già messo lo sposti lì. "
+     "Fino a 8 cue, ognuno con il suo colore; tasto destro su un cue per cambiare colore, andarci, rimuoverlo "
+     "o rimuoverli tutti. I cue seguono i tagli e restano ricordati; nell'export vanno a Serato e Rekordbox "
+     "(capitolo 6)."),
     ("Togli quello che non serve (se vuoi)", "Trascina sulla forma d'onda per selezionare un tratto, per esempio "
      "un'intro vuota o un finale troppo lungo, e premi <b>✂ Taglia</b> (o Canc). La griglia si ricalcola da sola. "
      "<b>↶ Annulla</b> nella barra (o Ctrl+Z) annulla l'ultimo taglio, uno alla volta; «Annulla tutti» nella scheda "
@@ -227,8 +241,11 @@ s += note("<b>Effetti.</b> Il pulsante Effetti nella barra in alto (o «Effetti 
           "250 Hz, Medi 1 kHz, Medio-alti 3,5 kHz, Alti 10 kHz, da −6 a +6 dB a passi di 0,5 dB. Doppio clic su un "
           "cursore lo riporta a 0 dB, «Azzera» le riporta tutte. Usano solo filtri lineari a fase zero: niente "
           "distorsione né compressione. Se il volume finale supererebbe 0 dB viene abbassato in modo uniforme, e il "
-          "report indica di quanto. Nella scheda Export, <b>Volume finale a −0,3 dB</b> alza o abbassa tutto il brano "
-          "allo stesso modo finché il picco è a −0,3 dB, anche con gli effetti spenti.")
+          "report indica di quanto. Nella scheda Export, <b>Volume finale</b> porta tutti i brani alla stessa forza "
+          "percepita: −14 LUFS (consigliato), −12 o −10 LUFS, misurati come nella norma EBU R128. Il brano viene "
+          "solo alzato o abbassato tutto allo stesso modo, senza limiter: se un brano molto dinamico non arriva "
+          "all'obiettivo senza superare −0,3 dB di picco, si ferma prima (il report lo dice). Con «solo picco a "
+          "−0,3 dB» funziona come nelle versioni precedenti. Vale anche con gli effetti spenti.")
 s += note("<b>Memoria delle analisi.</b> BeatSync ricorda i brani già analizzati: riaprendo una cartella (o gli "
           "stessi file) l'analisi non si rifà e tornano anche le correzioni fatte a mano e le impostazioni di ogni "
           "brano, effetti compresi. La memoria sta in un file nascosto, <b>.beatsync_memoria.json</b>, nella "
@@ -267,7 +284,7 @@ s += [P("4. Impostazioni", h2),
               "ogni sezione viene messa a tempo fisso per conto suo. Il tempo che «respira» di un batterista "
               "resta una sezione sola.", "attivo"],
              ["File", "WAV, AIFF, FLAC o MP3 320k. Titolo, artista, album e copertina dell'originale vengono "
-              "copiati; il BPM viene scritto nei tag.", "WAV"],
+              "copiati (la copertina anche nel WAV); BPM e tonalità vengono scritti nei tag.", "WAV"],
              ["Bit", "16 bit, 24 bit o 32 bit float (WAV, AIFF, FLAC).", "24 bit"],
              ["Motore stretch", "<b>Trasparente</b> (automatico): se il brano è già a tempo fisso lo ricampiona "
               "in un colpo solo, senza tagli; se il tempo varia entro il 3% lo ricampiona a velocità variabile, "
@@ -281,8 +298,15 @@ s += [P("4. Impostazioni", h2),
               "attivo"],
              ["Copia con metronomo", "Salva anche nome_sync_click.wav con il metronomo sopra.", "a piacere"],
              ["Report e grafico", "Salva un report JSON e un'immagine con lo stretch per battuta.", "attivo"],
-             ["Griglia per Serato e Rekordbox", "Scrive la griglia dei battiti nel WAV (Serato) e nel file "
-              "BeatSync_rekordbox.xml (Rekordbox). Vedi capitolo 6.", "attivo"]],
+             ["Griglia per Serato e Rekordbox", "Scrive la griglia dei battiti e i cue nel WAV (Serato) e nel file "
+              "BeatSync_rekordbox.xml (Rekordbox). Vedi capitolo 6.", "attivo"],
+             ["Volume finale", "−14 LUFS (consigliato), −12, −10 LUFS oppure solo picco a −0,3 dB. Solo volume, "
+              "senza limiter; il picco resta sotto −0,3 dB.", "−14 LUFS"],
+             ["Tonalità (Correzioni)", "Trovata da sola all'analisi, in notazione Camelot (8A = La minore, 8B = "
+              "Do maggiore): i brani con lo stesso numero, o con un numero accanto, stanno bene insieme. Il "
+              "rilevamento è giusto in circa 3 brani su 4; gli errori tipici sono la relativa (A↔B, stesso numero) "
+              "o la quinta (numero accanto). Se non torna, sceglila a mano dall'elenco; «automatica» torna a "
+              "quella trovata.", "automatica; controlla a orecchio"]],
             [0.22, 0.53, 0.25])]
 
 s += [P("5. Come BeatSync corregge il tempo", h2),
@@ -319,15 +343,18 @@ s += [P("5. Come BeatSync corregge il tempo", h2),
 
 s += [P("6. Usare i brani nei software DJ", h2),
       table([["Programma", "Cosa fare"],
-             ["Serato DJ", "Niente: la griglia è dentro il WAV (tag «Serato BeatGrid»). Apri il file in Serato e "
-              "la griglia è già allineata. Vale per i file WAV; per MP3, FLAC e AIFF Serato legge solo il BPM."],
+             ["Serato DJ", "Niente: griglia e cue sono dentro il WAV (tag «Serato BeatGrid» e «Serato Markers2»). "
+              "Apri il file in Serato e la griglia è già allineata, con gli hot cue nei loro colori. Vale per i "
+              "file WAV; per MP3, FLAC e AIFF Serato legge solo BPM e tonalità."],
              ["Rekordbox", "Nella cartella dei file esportati c'è <b>BeatSync_rekordbox.xml</b>. In Rekordbox: "
               "<i>Preferenze → Avanzate → Database → rekordbox xml</i>, scegli quel file; poi nella colonna di "
               "sinistra apri <i>rekordbox xml → BeatSync</i>, seleziona i brani e scegli <i>Importa nella "
-              "raccolta</i>. Arrivano con la griglia e un memory cue sul primo «1». Ogni esportazione aggiunge "
-              "o aggiorna i brani nello stesso file."],
-             ["VirtualDJ, Traktor, Ableton, FL Studio", "Leggono il BPM dai tag (ID3 e ACID): con un brano a tempo "
-              "fisso la loro analisi trova subito la griglia giusta."]],
+              "raccolta</i>. Arrivano con la griglia, la tonalità, un memory cue sul primo «1» e gli hot cue "
+              "(A–H, con i loro colori). Ogni esportazione aggiunge o aggiorna i brani nello stesso file."],
+             ["Engine DJ", "Importa lo stesso file <b>BeatSync_rekordbox.xml</b> (libreria Rekordbox in Engine DJ): "
+              "arrivano griglia, tonalità e cue senza toccare il database di Engine."],
+             ["VirtualDJ, Traktor, Ableton, FL Studio", "Leggono il BPM (e VirtualDJ la tonalità) dai tag (ID3 e "
+              "ACID): con un brano a tempo fisso la loro analisi trova subito la griglia giusta."]],
             [0.25, 0.75])]
 
 s += [P("7. Cosa viene salvato", h2),
@@ -337,7 +364,7 @@ s += [P("7. Cosa viene salvato", h2),
              ["BeatSync_rekordbox.xml", "La griglia di tutti i brani esportati in quella cartella, per Rekordbox."],
              ["nome_sync_click.wav", "La stessa versione con il metronomo (solo se attivato)."],
              ["nome_sync_report.json", "BPM, battute, stretch di ogni battuta, motore usato, tempo già fisso sì/no, "
-              "effetti applicati, avvisi."],
+              "tonalità, effetti applicati, volume in LUFS prima e dopo, avvisi."],
              ["nome_sync_battute.png", "Grafico della durata delle battute prima e dopo."]],
             [0.3, 0.7])]
 s += note("Il file originale non viene mai modificato. Nel software audio imposta il progetto allo stesso BPM del "
@@ -349,12 +376,13 @@ s += [P("8. Comandi rapidi", h2),
              ["Trascina su un punto vuoto", "Seleziona un tratto (Maiusc+clic allunga la selezione)"],
              ["Canc / Ctrl+Z / Esc", "Taglia la selezione / annulla l'ultimo taglio / toglie la selezione"],
              ["Trascina una linea della griglia", "Sposta quel battito (vista Originale); con Maiusc anche i successivi"],
-             ["Tasto destro", "Imposta qui l'«1» (solo nella vista Originale)"],
+             ["Tasto destro", "Imposta qui l'«1» (solo nella vista Originale); su un cue: colore, vai, rimuovi"],
+             ["1 … 8 / «◆ Cue»", "Hot cue 1–8 nel punto attuale (sul battito più vicino) / primo cue libero"],
              ["Rotellina / Ctrl + rotellina", "Scorre / zoom attorno al puntatore"],
              ["Spazio", "Play / Stop"],
              ["← / →", "Scorre la vista"],
              ["+ / −", "Zoom avanti / indietro"],
-             ["Tab", "Passa da Originale a Sincronizzato e viceversa"],
+             ["Tab / B / «⇄ A/B»", "Passa da Originale a Sincronizzato e viceversa, anche ascoltando (confronto A/B)"],
              ["Ctrl+O / Ctrl+S", "Apri brani / Esporta"],
              ["«8 battute» / «Tutto»", "Mostra 8 battute / tutto il brano"]],
             [0.35, 0.65]))]
@@ -367,6 +395,10 @@ s += [P("9. Problemi comuni", h2),
              ["Mac: «sviluppatore non identificato» o «app danneggiata»", "Tasto destro → Apri → Apri, oppure "
               "Privacy e sicurezza → Apri comunque, oppure il comando xattr del capitolo 1."],
              ["Il BPM è il doppio o la metà", "Premi ÷2 o ×2 in Correzioni."],
+             ["Pallino giallo o rosso", "Leggi i motivi nella scheda Analisi, controlla la griglia nella vista "
+              "Originale e correggi: dopo una correzione a mano il pallino tiene conto che l'hai verificata tu."],
+             ["La tonalità non torna", "Scegli quella giusta nella scheda Correzioni: vale per l'export e resta "
+              "ricordata."],
              ["L'«1» cade sul 2, 3 o 4", "Tasto destro sul colpo giusto nella vista Originale, oppure ◀ ▶."],
              ["Molte battute rosse", "Il brano cambia tempo di proposito (rallentando, break) oppure c'è un errore di "
               "rilevamento in quel punto. Clicca le barre rosse e ascolta."],

@@ -72,6 +72,19 @@ questi.
 3. Alla fine **BeatSync.app** è nella cartella superiore, e puoi trascinarla
    in Applicazioni.
 
+## Novità della 0.9
+- **Barra più ordinata**: i pulsanti dello stesso gruppo (Originale | Sincronizzato, Taglia | Annulla, zoom…) restano sempre sulla stessa riga, hanno tutti la stessa altezza e sono larghi quanto il loro testo.
+- **Semaforo** accanto a ogni brano: verde = analisi sicura, giallo = da controllare, rosso = quasi certamente da correggere. I motivi sono nella scheda Analisi; le correzioni fatte a mano contano come sicure.
+- **Ascolto A/B**: durante l'ascolto **⇄ A/B** (o i tasti B e Tab) passa da Originale a Sincronizzato e l'ascolto continua dallo stesso punto del brano.
+- **Hot cue a mano**: **◆ Cue** o i tasti **1–8** mettono un cue nel punto in cui stai ascoltando, sul battito più vicino. Fino a 8 cue, ognuno col suo colore; tasto destro su un cue per cambiare colore, andarci o rimuoverlo. Seguono i tagli, restano ricordati e vanno nell'export: nel WAV per Serato e nel file Rekordbox (hot cue A–H con colore; Engine DJ li prende importando quel file).
+- **Tonalità** in notazione Camelot (es. 8A = La minore), trovata all'analisi: nella lista accanto al BPM, nella scheda Analisi, nei tag (TKEY) e nel file Rekordbox. Giusta in circa 3 brani su 4: nella scheda Correzioni si sceglie a mano.
+- **Volume finale in LUFS** (scheda Export): tutti i brani alla stessa forza percepita, di base −14 LUFS (anche −12 e −10), misurata come nella norma EBU R128. Solo volume, senza limiter: il picco resta sotto −0,3 dB. «Solo picco a −0,3 dB» funziona come prima.
+- **Copertina** dell'originale anche nei WAV esportati.
+- **Aggiornamento in un clic**: il pulsante «⬆ Nuova versione» scarica il pacchetto giusto e lo apre (Windows: parte l'installer; Mac: la nuova app compare nel Finder).
+- **Interfaccia in inglese**: si sceglie nella finestra **ⓘ Info** (Lingua / Language) e vale dal riavvio successivo.
+- La barra del titolo mostra la versione e il pulsante **ⓘ Info** presenta BeatSync, con il link a GitHub.
+- Corretto un difetto raro: sui Mac lenti l'apertura di una cartella poteva bloccarsi.
+
 ## Novità della 0.8
 
 - **↶ Annulla** nella barra (annulla l'ultimo taglio) e **◐ Tema** chiaro/scuro (chiaro grigio
