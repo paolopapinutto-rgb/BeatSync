@@ -325,8 +325,9 @@ class App:
         st.configure("TLabelframe", background=C["panel"], bordercolor=C["border"])
         st.configure("TLabelframe.Label", background=C["panel"], foreground=C["frame_label"],
                      font=F_BOLD)
+        # larghezza minima 6 caratteri (il tema ne impone 11): pulsanti larghi quanto il testo
         st.configure("TButton", background=C["btn"], foreground=C["fg"], padding=(10, 5),
-                     borderwidth=1)
+                     borderwidth=1, width=-6)
         # premuto: rilievo invertito (in chiaro sembra un pulsante di Windows 98 che si abbassa)
         st.map("TButton", background=[("active", C["btn_active"]), ("disabled", C["btn_disabled"])],
                foreground=[("disabled", C["dim"])],
