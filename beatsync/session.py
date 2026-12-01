@@ -13,7 +13,7 @@ import numpy as np
 from . import djgrid, effects, memoria
 from . import key as keymod
 from .analysis import Analysis, analyze
-from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_tags
+from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_cover, read_tags
 from .report import make_report, save_plot, save_report
 from .warp import (VARISPEED_MAX, build_plan, out_bar_starts, out_beat_times, render,
                    resolve_engine, with_tempo_change)
@@ -782,7 +782,8 @@ class Track:
                   serato_first_beat=grid[1] if (s.dj_grid and fmt == "wav") else None,
                   serato_markers=djgrid.tempo_markers(p, self.sr),
                   serato_cues=self.cues_out(len(y)) if s.dj_grid else None,
-                  artist=tags.get("artist"), album=tags.get("album"), key=key_tag)
+                  artist=tags.get("artist"), album=tags.get("album"), key=key_tag,
+                  cover=read_cover(self.path) if fmt == "wav" else None)
         if fmt != "wav":
             try:
                 convert_with_tags(wav_target, self.path, path_out, fmt, p.bpm_target,

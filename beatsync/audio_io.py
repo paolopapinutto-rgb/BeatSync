@@ -83,6 +83,27 @@ def read_tags(path):
     return tags
 
 
+def read_cover(path):
+    """Copertina del file originale → (mime, bytes) oppure None (anche se ffmpeg manca)."""
+    ffmpeg = find_tool("ffmpeg")
+    if not ffmpeg:
+        return None
+    try:
+        r = subprocess.run([ffmpeg, "-v", "error", "-i", path, "-an", "-map", "0:v:0?",
+                            "-frames:v", "1", "-c:v", "copy", "-f", "image2pipe", "-"],
+                           capture_output=True, timeout=30, **NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    data = r.stdout
+    if r.returncode != 0 or len(data) < 64:
+        return None
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg", data
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png", data
+    return None
+
+
 OUT_FORMATS = {           # estensione, argomenti ffmpeg
     "wav": (".wav", None),
     "aiff": (".aiff", ["-c:a", "pcm_s{bits}be", "-write_id3v2", "1"]),
