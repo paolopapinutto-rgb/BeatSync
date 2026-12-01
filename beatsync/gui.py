@@ -15,7 +15,8 @@ from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
 
-from . import __version__, config
+from . import __version__, config, i18n
+from .i18n import T
 from .audio_io import AUDIO_EXT, find_tool
 from .djgrid import CUE_COLORS, MAX_CUES, cue_hex
 from .key import KEY_IDS, camelot, key_label
@@ -68,6 +69,11 @@ NORM_OPTS = [("−14 LUFS (consigliato)", ("lufs", -14.0)), ("−12 LUFS", ("luf
              ("−10 LUFS", ("lufs", -10.0)), ("solo picco a −0,3 dB", ("peak", -14.0))]
 ENGINE_OPTS = [("Trasparente (consigliato)", "auto"), ("Rubber Band", "rubberband"),
                ("WSOLA", "wsola")]
+
+
+# copie in italiano: in inglese gli elenchi qui sopra vengono tradotti all'avvio
+ROUND_OPTS_IT, INTRO_OPTS_IT, BITS_OPTS_IT, FORMAT_OPTS_IT = ROUND_OPTS, INTRO_OPTS, BITS_OPTS, FORMAT_OPTS
+PITCH_OPTS_IT, NORM_OPTS_IT, ENGINE_OPTS_IT = PITCH_OPTS, NORM_OPTS, ENGINE_OPTS
 
 
 def _label_of(opts, value):
@@ -230,8 +236,21 @@ class TabFrame(ttk.Frame):
 
 
 # ------------------------------------------------------------------ app
+def _setup_language():
+    """Lingua scelta nella finestra Info (vale dall'avvio): testi delle opzioni tradotti e
+    Tk agganciato alla traduzione. In italiano non cambia niente."""
+    global ROUND_OPTS, INTRO_OPTS, BITS_OPTS, FORMAT_OPTS, PITCH_OPTS, NORM_OPTS, ENGINE_OPTS
+    i18n.set_language(config.load_value("lingua", "it"))
+    if i18n.LANG != "it":
+        i18n.install_tk()
+    ROUND_OPTS, INTRO_OPTS, BITS_OPTS, FORMAT_OPTS, PITCH_OPTS, NORM_OPTS, ENGINE_OPTS = (
+        i18n.opts(o) for o in (ROUND_OPTS_IT, INTRO_OPTS_IT, BITS_OPTS_IT, FORMAT_OPTS_IT,
+                               PITCH_OPTS_IT, NORM_OPTS_IT, ENGINE_OPTS_IT))
+
+
 class App:
     def __init__(self, root):
+        _setup_language()
         self.root = root
         root.title(f"BeatSync {__version__} – Griglia e Sincronizzazione")
         root.configure(bg=C["bg"])
@@ -345,6 +364,8 @@ class App:
         st.configure("TRadiobutton", background=C["panel"], foreground=C["fg"],
                      indicatorbackground=C["field"], indicatorforeground=C["fg"])
         st.map("TRadiobutton", background=[("active", C["panel"])])
+        st.configure("About.TRadiobutton", background=C["bg"], foreground=C["fg"])
+        st.map("About.TRadiobutton", background=[("active", C["bg"])])
         st.configure("Toolbutton", background=C["btn"], foreground=C["fg"],
                      padding=(12, 5), anchor="center")
         st.map("Toolbutton", background=[("selected", C["sel"]), ("active", C["btn_active"])],
@@ -717,7 +738,7 @@ class App:
         r4 = ttk.Frame(c)
         r4.pack(fill="x")
         ttk.Label(r4, text="Tonalità").pack(side="left")
-        self.KEY_OPTS = ["automatica"] + [key_label(k) for k in KEY_IDS]
+        self.KEY_OPTS = [T("automatica")] + [T(key_label(k)) for k in KEY_IDS]
         self.v_key = tk.StringVar(value="automatica")
         cb = ttk.Combobox(r4, textvariable=self.v_key, values=self.KEY_OPTS, state="readonly",
                           width=24, height=14)
@@ -2166,9 +2187,9 @@ class App:
         auto = "automatica"
         if t.key_auto is not None:
             auto += f": {camelot(t.key_auto)}" + ("" if t.key_conf >= 0.25 else ", incerta")
-        self.KEY_OPTS[0] = auto
+        self.KEY_OPTS[0] = auto = T(auto)
         self.cb_key.configure(values=self.KEY_OPTS)
-        self.v_key.set(key_label(t.key_manual) if t.key_manual is not None else auto)
+        self.v_key.set(T(key_label(t.key_manual)) if t.key_manual is not None else auto)
         n = len(t.cuts)
         self.v_cuts.set("nessun taglio" if not n else
                         (f"{n} {'taglio' if n == 1 else 'tagli'}, {t.cut_seconds:.1f} s tolti"
@@ -2367,7 +2388,7 @@ class App:
     # ============================================================ varie
     def _log(self, text):
         self.log.configure(state="normal")
-        self.log.insert("end", time.strftime("%H:%M:%S  ") + text + "\n")
+        self.log.insert("end", time.strftime("%H:%M:%S  ") + T(text) + "\n")
         self.log.see("end")
         self.log.configure(state="disabled")
 
@@ -2415,6 +2436,22 @@ class App:
               "Realizzato con Python, NumPy, SciPy, ffmpeg e ONNX Runtime.",
               font=F_SMALL, fg=C["dim"], pady=(0, self.px(10)))
         label("Realizzato da AudioLab", font=F_BOLD, pady=(0, self.px(14)))
+        # lingua: vale dal prossimo avvio
+        lang = tk.StringVar(value=config.load_value("lingua", "it"))
+        self._lang_var = lang
+        row = tk.Frame(body, bg=C["bg"])
+        row.pack(fill="x", pady=(0, self.px(12)))
+        tk.Label(row, text="Lingua / Language", font=F, bg=C["bg"], fg=C["fg"]).pack(side="left")
+
+        def lang_changed():
+            config.save_value("lingua", lang.get())
+            if lang.get() != i18n.LANG:
+                messagebox.showinfo("Lingua / Language", "La nuova lingua vale dal prossimo "
+                                    "avvio di BeatSync.\nThe new language applies the next time "
+                                    "BeatSync starts.", parent=w)
+        for code, name in reversed(i18n.LANGS):
+            ttk.Radiobutton(row, text=name, value=code, variable=lang, command=lang_changed,
+                            style="About.TRadiobutton").pack(side="right", padx=(self.px(8), 0))
         ttk.Button(body, text="Chiudi", command=w.destroy).pack(anchor="e")
         w.bind("<Escape>", lambda e: w.destroy())
         w.update_idletasks()

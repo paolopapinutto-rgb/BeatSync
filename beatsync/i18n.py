@@ -1,0 +1,479 @@
+"""Lingua dell'interfaccia: italiano (quella del codice) o inglese.
+
+Il codice resta scritto in italiano. In inglese ogni testo mostrato passa da T():
+- testi fissi: tabella EN (italiano → inglese);
+- testi con numeri o nomi dentro (es. «Cue 3 rimosso»): espressioni in PATTERNS;
+- testi composti («0:21 · 44100 Hz · tagliato», più righe): si traducono i pezzi.
+
+install_tk() aggancia T() ai punti in cui Tk riceve un testo da mostrare (opzioni
+text/label/values dei widget e dei menu, StringVar, titoli delle finestre, finestre
+di dialogo), così non serve toccare ogni riga dell'interfaccia.
+La lingua si sceglie nella finestra «Info» e vale dal riavvio successivo.
+"""
+import re
+
+LANG = "it"
+LANGS = [("it", "Italiano"), ("en", "English")]
+misses = set()           # testi italiani senza traduzione (per i test)
+
+_IT_NOTES = {"Do": "C", "Do#": "C#", "Re": "D", "Mi♭": "E♭", "Mi": "E", "Fa": "F", "Fa#": "F#",
+             "Sol": "G", "La♭": "A♭", "La": "A", "Si♭": "B♭", "Si": "B"}
+
+EN = {
+    # --------------------------------------------------------------- titolo, barra
+    "Griglia e Sincronizzazione": "Grid and Synchronization",
+    "📂  Apri brani": "📂  Open tracks",
+    "Apri cartella": "Open folder",
+    "Rimuovi": "Remove",
+    "▶  Ascolta": "▶  Play",
+    "■  Stop": "■  Stop",
+    "✨ Effetti": "✨ Effects",
+    "Metronomo": "Metronome",
+    "Segui": "Follow",
+    "Originale": "Original",
+    "Sincronizzato": "Synced",
+    "8 battute": "8 bars",
+    "Tutto": "All",
+    "✂  Taglia": "✂  Cut",
+    "↶  Annulla": "↶  Undo",
+    "◆  Cue": "◆  Cue",
+    "💾  Esporta": "💾  Export",
+    "Esporta tutti": "Export all",
+    "◐  Tema": "◐  Theme",
+    "ⓘ  Info": "ⓘ  About",
+    "BRANI": "TRACKS",
+    "● pronto   ⚠ avvisi\n✓ esportato   ✗ errore\n… in analisi\npallino: verde ok,\n"
+    "  giallo controlla,\n  rosso correggi":
+        "● ready   ⚠ warnings\n✓ exported   ✗ error\n… analyzing\ndot: green ok,\n"
+        "  yellow check,\n  red fix",
+    "Nessun brano": "No track",
+    "Apri un brano per vedere forma d'onda e griglia": "Open a track to see waveform and grid",
+    "STRETCH PER BATTUTA  (clic su una barra per andarci · rosso = oltre il limite)":
+        "STRETCH PER BAR  (click a bar to go there · red = over the limit)",
+    "Pronto. Apri uno o più brani per iniziare.": "Ready. Open one or more tracks to start.",
+    "⚠ ffmpeg non trovato: posso aprire solo file WAV. Per MP3/FLAC: winget install ffmpeg "
+    "(poi riavvia).": "⚠ ffmpeg not found: only WAV files can be opened. For MP3/FLAC: "
+                      "winget install ffmpeg (then restart).",
+    "⚠ Nessun motore audio per l'ascolto trovato.": "⚠ No audio engine found for playback.",
+    # --------------------------------------------------------------- schede
+    "Griglia": "Grid", "Correzioni": "Corrections", "Effetti": "Effects", "Export": "Export",
+    "Analisi": "Analysis",
+    "Per battuta – conserva il groove": "Per bar – keeps the groove",
+    "Per battito – tutto quantizzato": "Per beat – fully quantized",
+    "Battiti per battuta": "Beats per bar",
+    "BPM finale": "Final BPM",
+    "Arrotonda a": "Round to",
+    "Limite stretch %": "Stretch limit %",
+    "Intro": "Intro",
+    "Cambio di BPM": "BPM change",
+    "Tempo di riferimento": "Reference tempo",
+    "Mediana": "Median", "Media": "Mean",
+    "Rileva i cambi di tempo voluti": "Detect intended tempo changes",
+    "«1» con l'AI": "«1» with AI",
+    "trova l'«1» anche con un levare; più lento": "finds the «1» even with a pickup; slower",
+    "Sposta «1»": "Move «1»",
+    "oppure tasto destro sulla forma d'onda (vista Originale)":
+        "or right-click on the waveform (Original view)",
+    "Battiti spostati a mano": "Beats moved by hand",
+    "Annulla": "Undo",
+    "Trascina una linea della griglia per spostare un battito; con Maiusc sposti anche tutti "
+    "quelli dopo.": "Drag a grid line to move a beat; with Shift all the following ones move too.",
+    "BPM letto": "Detected BPM",
+    "Tagli": "Cuts",
+    "Annulla tutti": "Undo all",
+    "nessun taglio": "no cuts",
+    "Seleziona trascinando sulla forma d'onda, poi «✂ Taglia» o Canc; Ctrl+Z annulla.":
+        "Select by dragging on the waveform, then «✂ Cut» or Del; Ctrl+Z undoes.",
+    "Tonalità": "Key",
+    "automatica": "automatic",
+    "Effetti attivi": "Effects on",
+    "Accende tutti quelli abilitati qui sotto.": "Turns on all those enabled below.",
+    "Ampiezza stereo": "Stereo width", "Calore": "Warmth", "Compressore": "Compressor",
+    "Equalizzazione": "Equalizer", "Azzera": "Reset",
+    "Filtri a fase zero, senza distorsione; bassi al centro. Doppio clic su un cursore EQ = 0 dB.":
+        "Zero-phase filters, no distortion; bass kept centered. Double-click an EQ slider = 0 dB.",
+    "Formato": "Format", "File": "File", "Bit": "Bits",
+    "Motore stretch": "Stretch engine",
+    "Rubber Band trovato ✓ (facoltativo)": "Rubber Band found ✓ (optional)",
+    "Trasparente: il 98% del brano resta identico all'originale":
+        "Transparent: 98% of the track stays identical to the original",
+    "Marker per ogni battuta": "Marker for every bar",
+    "Copia con metronomo": "Copy with metronome",
+    "Report e grafico": "Report and chart",
+    "Griglia per Serato e Rekordbox": "Grid for Serato and Rekordbox",
+    "Volume finale": "Final volume",
+    "Tutti i brani alla stessa forza (LUFS), alzando o abbassando il volume senza limiter; "
+    "il picco resta sotto −0,3 dB.": "All tracks at the same loudness (LUFS), raising or lowering "
+                                     "the volume without a limiter; the peak stays below −0.3 dB.",
+    "File mono: l'ampiezza stereo non ha effetto.": "Mono file: stereo width has no effect.",
+    # --------------------------------------------------------------- opzioni
+    "nessuno": "none", "automatico": "automatic", "completa la battuta": "complete the bar",
+    "taglia": "cut", "32 bit float": "32-bit float", "16 bit": "16-bit", "24 bit": "24-bit",
+    "come un giradischi": "like a turntable", "mantieni intonazione": "keep pitch",
+    "−14 LUFS (consigliato)": "−14 LUFS (recommended)",
+    "solo picco a −0,3 dB": "peak only at −0.3 dB",
+    "Trasparente (consigliato)": "Transparent (recommended)",
+    "0,5 BPM": "0.5 BPM", "0,1 BPM": "0.1 BPM",
+    # --------------------------------------------------------------- analisi
+    "BPM mediana": "Median BPM", "BPM media": "Mean BPM", "Battute": "Bars",
+    "Stretch": "Stretch", "Deriva tempo": "Tempo drift", "Tempo originale": "Original tempo",
+    "già fisso (solo adattato al BPM)": "already steady (only adapted to the BPM)",
+    "variabile": "variable", "Primo «1»": "First «1»", "Affidabilità «1»": "«1» reliability",
+    "Battute oltre limite": "Bars over limit", "Semaforo": "Traffic light",
+    "impostato a mano": "set by hand", "alta": "high", "media": "medium",
+    "bassa – controlla": "low – check", "verde": "green",
+    "giallo – controlla": "yellow – check", "rosso – da correggere": "red – needs fixing",
+    "Analisi in corso…": "Analyzing…", "Caricamento…": "Loading…", "Carico…": "Loading…",
+    "per battuta": "per bar", "per battito": "per beat",
+    "«1» corretto a mano": "«1» corrected by hand", "tagliato": "cut",
+    "battute stirate oltre il 25%: forse BPM doppio o dimezzato":
+        "bars stretched over 25%: maybe double or half BPM",
+    "posizione dell'«1» incerta": "position of the «1» uncertain",
+    "posizione dell'«1» abbastanza sicura, meglio controllare":
+        "position of the «1» fairly sure, better check",
+    "molti battiti senza un attacco netto": "many beats without a clear attack",
+    "Troppo poche battute rilevate per creare la griglia.":
+        "Too few bars detected to build the grid.",
+    "Alcune battute richiedono stretch >25%: forse il BPM è stato rilevato doppio/metà. "
+    "Prova --min-bpm/--max-bpm o --bpm.": "Some bars need more than 25% stretch: the BPM may have "
+                                         "been detected double/half. Use ÷2 / ×2.",
+    "Ogni sezione viene messa a tempo fisso per conto suo.":
+        "Each section gets its own steady tempo.",
+    # --------------------------------------------------------------- vista
+    "Apri un brano con «📂 Apri brani»  (Ctrl+O)": "Open a track with «📂 Open tracks»  (Ctrl+O)",
+    "Creo l'anteprima sincronizzata…": "Creating the synced preview…",
+    "ORIGINALE · battiti rilevati": "ORIGINAL · detected beats",
+    "SINCRONIZZATO · griglia fissa": "SYNCED · fixed grid",
+    "anteprima veloce, l'export userà Rubber Band": "quick preview, export will use Rubber Band",
+    "Il grafico compare dopo l'analisi": "The chart appears after the analysis",
+    # --------------------------------------------------------------- messaggi
+    "Scegli i brani": "Choose tracks", "Audio": "Audio", "Tutti i file": "All files",
+    "Scegli la cartella con i brani": "Choose the folder with the tracks",
+    "Nella cartella non ci sono brani audio.": "There are no audio tracks in the folder.",
+    "ffmpeg mancante": "ffmpeg missing",
+    "Senza ffmpeg posso aprire solo file WAV.\n\nInstalla ffmpeg dal Prompt dei comandi con:\n"
+    "  winget install ffmpeg\ne poi riapri BeatSync.":
+        "Without ffmpeg only WAV files can be opened.\n\nInstall ffmpeg from the Command Prompt "
+        "with:\n  winget install ffmpeg\nthen reopen BeatSync.",
+    "(dalla memoria, senza rianalizzare)": "(from memory, without re-analyzing)",
+    "Spostamenti dei battiti annullati": "Beat moves undone",
+    "Canc = taglia": "Del = cut",
+    "Prima seleziona un tratto: trascina sulla forma d'onda":
+        "First select a section: drag on the waveform",
+    "Non puoi tagliare tutto il brano": "You can't cut the whole track",
+    "Tratto troppo corto: niente da tagliare": "Section too short: nothing to cut",
+    "Nessun taglio da annullare": "No cut to undo",
+    "Tutti i tagli annullati": "All cuts undone", "Ultimo taglio annullato": "Last cut undone",
+    "Per correggere l'«1» passa alla vista Originale": "To correct the «1» switch to the Original view",
+    "Apri e analizza un brano prima di mettere i cue": "Open and analyze a track before adding cues",
+    "Ci sono già 8 cue: tasto destro su un cue per toglierlo":
+        "There are already 8 cues: right-click a cue to remove it",
+    "Vai al cue": "Go to cue", "Colore": "Color", "Rimuovi questo cue": "Remove this cue",
+    "Rimuovi tutti i cue": "Remove all cues", "Cue": "Cue", "Cue rimossi": "Cues removed",
+    "rosso": "red", "arancione": "orange", "giallo": "yellow", "azzurro": "light blue",
+    "blu": "blue", "viola": "purple", "rosa": "pink",
+    "Ascolto": "Playback", "Nessun motore audio disponibile.": "No audio engine available.",
+    "Nessun motore audio disponibile per l'ascolto.": "No audio engine available for playback.",
+    "Preparo l'ascolto…": "Preparing playback…",
+    "Apri e analizza un brano prima di esportare.": "Open and analyze a track before exporting.",
+    "Esporta": "Export", "Salva il brano sincronizzato": "Save the synced track",
+    "Salvare ogni file nella stessa cartella del brano originale?\n\nSì = stessa cartella   ·   "
+    "No = scegli una cartella": "Save each file in the same folder as the original track?\n\n"
+                                "Yes = same folder   ·   No = choose a folder",
+    "Cartella di destinazione": "Destination folder", "Esporto…": "Exporting…",
+    "Effetti disattivati": "Effects off",
+    "Effetti attivi ma nessuno abilitato (o tutti a zero)":
+        "Effects on but none enabled (or all at zero)",
+    "volume finale: picco a −0,3 dB": "final volume: peak at −0.3 dB",
+    "Scarico l'aggiornamento…": "Downloading the update…",
+    "Aggiorna BeatSync": "Update BeatSync",
+    "Per salvare in AIFF, FLAC o MP3 serve ffmpeg.": "ffmpeg is needed to save AIFF, FLAC or MP3.",
+    "BeatSync – errore all'avvio": "BeatSync – startup error",
+    # --------------------------------------------------------------- Info e guida
+    "Info su BeatSync": "About BeatSync",
+    "BeatSync mette i brani a tempo fisso. Trova i battiti e l'«1» di ogni battuta, porta tutte "
+    "le battute alla stessa durata e salva un file pronto per il tuo software DJ o la tua DAW, "
+    "con la griglia già al suo posto.":
+        "BeatSync puts tracks on a steady tempo. It finds the beats and the «1» of every bar, "
+        "makes all bars the same length and saves a file ready for your DJ software or DAW, "
+        "with the grid already in place.",
+    "I brani già a tempo fisso vengono solo ricampionati. Quelli suonati dal vivo vengono seguiti "
+    "battuta per battuta, senza tagli quando il tempo varia di poco. Il file originale non viene "
+    "mai modificato.":
+        "Tracks that already have a steady tempo are only resampled. Live-played ones are "
+        "followed bar by bar, without cuts when the tempo varies a little. The original file is "
+        "never modified.",
+    "Gratuito. Funziona tutto sul tuo computer, anche senza internet.":
+        "Free. Everything runs on your computer, even offline.",
+    "Codice, aggiornamenti e guida:": "Code, updates and guide:",
+    "«1» con l'AI: modello Beat This! dell'Università di Linz (licenza MIT).\n"
+    "Realizzato con Python, NumPy, SciPy, ffmpeg e ONNX Runtime.":
+        "«1» with AI: Beat This! model by the University of Linz (MIT license).\n"
+        "Built with Python, NumPy, SciPy, ffmpeg and ONNX Runtime.",
+    "Realizzato da AudioLab": "Made by AudioLab",
+    "Chiudi": "Close",
+    "Lingua / Language": "Language / Lingua",
+    "La nuova lingua vale dal prossimo avvio di BeatSync.\nThe new language applies the next "
+    "time BeatSync starts.": "La nuova lingua vale dal prossimo avvio di BeatSync.\nThe new "
+                             "language applies the next time BeatSync starts.",
+    "Guida rapida": "Quick guide",
+    "1. «Apri brani»: scegli uno o più file (MP3, WAV, FLAC…).\n2. Controlla la griglia: le linee "
+    "gialle sono gli «1» di ogni battuta.\n   Se l'«1» è sbagliato: tasto destro sul colpo giusto, "
+    "oppure ◀ ▶.\n   Se il BPM è doppio o dimezzato: ÷2 / ×2.\n3. Passa a «Sincronizzato» per "
+    "vedere e ascoltare il risultato.\n   Attiva «Metronomo» per verificare a orecchio.\n4. «Esporta»"
+    ": salva il WAV a tempo fisso con BPM e marker.\n\nTagliare un tratto (per esempio l'inizio): "
+    "trascina sulla forma d'onda per\nselezionarlo, poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo "
+    "taglio.\n\nMouse: clic = punto di ascolto · rotellina = scorri · Ctrl+rotellina = zoom\n"
+    "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab o B = cambia vista (anche "
+    "ascoltando: confronto A/B)\nCue: «◆ Cue» o tasti 1–8 = hot cue nel punto attuale, sul battito "
+    "più vicino · tasto destro su un cue = colore, vai, rimuovi\nCtrl+O = apri · Ctrl+S = esporta":
+        "1. «Open tracks»: choose one or more files (MP3, WAV, FLAC…).\n2. Check the grid: the "
+        "yellow lines are the «1» of every bar.\n   If the «1» is wrong: right-click the right hit, "
+        "or ◀ ▶.\n   If the BPM is double or half: ÷2 / ×2.\n3. Switch to «Synced» to see and hear "
+        "the result.\n   Turn on «Metronome» to check by ear.\n4. «Export»: saves the steady-tempo "
+        "WAV with BPM and markers.\n\nCutting a section (for example the start): drag on the "
+        "waveform to\nselect it, then «✂ Cut» or Del. Ctrl+Z undoes the last cut.\n\nMouse: "
+        "click = playback point · wheel = scroll · Ctrl+wheel = zoom\nKeyboard: Space = play/stop "
+        "· ←/→ = scroll · +/− = zoom · Tab or B = switch view (also while playing: A/B "
+        "comparison)\nCue: «◆ Cue» or keys 1–8 = hot cue at the current point, on the nearest "
+        "beat · right-click a cue = color, go, remove\nCtrl+O = open · Ctrl+S = export",
+}
+
+# testi con numeri o nomi: (espressione sull'italiano, inglese con \\1, \\2…)
+_P = [
+    (r"BeatSync (\S+) – Griglia e Sincronizzazione", r"BeatSync \1 – Grid and Synchronization"),
+    (r"ricerca BPM (.+)", r"BPM search \1"),
+    (r"⬆ Nuova versione (\S+)", r"⬆ New version \1"),
+    (r"È disponibile BeatSync (\S+): (.+)", r"BeatSync \1 is available: \2"),
+    (r"La cartella contiene (\d+) brani\. Aprirli tutti\?", r"The folder contains \1 tracks. Open them all?"),
+    (r"Cartella (.+): (\d+) brani", r"Folder \1: \2 tracks"),
+    (r"Carico (.+)…", r"Loading \1…"),
+    (r"Analizzo( \d+/\d+)? (.+)…", r"Analyzing\1 \2…"),
+    (r"(.+?)( \(dalla memoria, senza rianalizzare\))?: ([\d.]+) BPM → ([\d.]+) BPM, (\d+) "
+     r"battute, stretch (.+)%",
+     lambda m: f"{m[1]}{' (from memory, without re-analyzing)' if m[2] else ''}: {m[3]} BPM → "
+     f"{m[4]} BPM, {m[5]} bars, stretch {m[6]}%"),
+    (r"Tonalità automatica", r"Key automatic"),
+    (r"Tonalità a mano: (.+)", lambda m: "Key by hand: " + T(m[1])),
+    (r"automatica: (\S+), incerta", r"automatic: \1, uncertain"),
+    (r"automatica: (\S+)", r"automatic: \1"),
+    (r"stereo (\d+)%", r"stereo \1%"), (r"calore (\d+)%", r"warmth \1%"),
+    (r"compressore (\d+)%", r"compressor \1%"),
+    (r"Effetti attivi: (.+)", lambda m: "Effects on: " + T(m[1])),
+    (r"volume finale a (.+) LUFS", r"final volume at \1 LUFS"),
+    (r"«1» spostato di (.+) battito", r"«1» moved by \1 beat"),
+    (r"Rianalizzo cercando circa (.+) BPM", r"Re-analyzing around \1 BPM"),
+    (r"Creo l'anteprima di (.+)…", r"Creating the preview of \1…"),
+    (r"Battiti dal n\. (\d+) in poi spostati di (.+) ms", r"Beats from no. \1 on moved by \2 ms"),
+    (r"Battito a (.+) spostato di (.+) ms", r"Beat at \1 moved by \2 ms"),
+    (r"Selezione (.+) – (.+) \((.+) s\)", r"Selection \1 – \2 (\3 s)"),
+    (r"Tagliati (.+) s all'inizio(.*)", lambda m: f"Cut {m[1]} s at the start" + T(m[2])),
+    (r"Tagliati (.+) s alla fine(.*)", lambda m: f"Cut {m[1]} s at the end" + T(m[2])),
+    (r"Tagliati (.+) s a (.+?)( \(Ctrl\+Z per annullare\))?",
+     lambda m: f"Cut {m[1]} s at {m[2]}" + (" (Ctrl+Z to undo)" if m[3] else "")),
+    (r"\(Ctrl\+Z per annullare\)", r"(Ctrl+Z to undo)"),
+    (r"Taglio (.+)…", r"Cutting \1…"),
+    (r"Annullo il taglio di (.+)…", r"Undoing the cut of \1…"),
+    (r"«1» impostato a mano vicino a (.+)", r"«1» set by hand near \1"),
+    (r"Cue (\d+) messo a (.+)", r"Cue \1 set at \2"),
+    (r"Cue (\d+) spostato a (.+)", r"Cue \1 moved to \2"),
+    (r"Cue (\d+) rimosso", r"Cue \1 removed"),
+    (r"Cue (\d+)", r"Cue \1"),
+    (r"Rimuovere tutti i (\d+) cue di questo brano\?", r"Remove all \1 cues of this track?"),
+    (r"●  (\S+)", lambda m: "●  " + T(m[1])),
+    (r"● (.+)", lambda m: "● " + T(m[1])),
+    (r"⚠ (.+)", lambda m: "⚠ " + T(m[1])),
+    (r"Battuta (\d+): stretch (.+)%", r"Bar \1: stretch \2%"),
+    (r"Esporto (\d+)/(\d+): (.+) con Rubber Band \(qualità alta, può richiedere qualche minuto\)…",
+     r"Exporting \1/\2: \3 with Rubber Band (high quality, may take a few minutes)…"),
+    (r"Esporto (\d+)/(\d+): (.+)…", r"Exporting \1/\2: \3…"),
+    (r"✓ (.+) → (.+)  \[motore: (.+)\]", lambda m: f"✓ {m[1]} → {m[2]}  [engine: {T(m[3])}]"),
+    (r"   griglia DJ: Serato nel WAV, Rekordbox in (.+)", r"   DJ grid: Serato in the WAV, Rekordbox in \1"),
+    (r"Esportati (\d+) file\.(.*)", lambda m: f"Exported {m[1]} files.{m[2]}"),
+    (r"(\d+) Hz", r"\1 Hz"),
+    (r"allineamento (.+)", lambda m: "alignment " + T(m[1])),
+    (r"(\d+) taglio, (.+) s tolti", r"\1 cut, \2 s removed"),
+    (r"(\d+) tagli, (.+) s tolti", r"\1 cuts, \2 s removed"),
+    (r"(\d+) \((.+) s tolti\)", r"\1 (\2 s removed)"),
+    (r"Anteprima non riuscita: (.+)", r"Preview failed: \1"),
+    (r"Tema chiaro", r"Light theme"), (r"Tema scuro", r"Dark theme"),
+    (r"ERRORE: (.+)", r"ERROR: \1"), (r"Errore: (.+)", r"Error: \1"),
+    (r"✗ (.+): (.+)", lambda m: f"✗ {m[1]}: {T(m[2])}"),
+    (r"Scaricare BeatSync (\S+) \((.+)\)\?\n\n(.+)",
+     lambda m: f"Download BeatSync {m[1]} ({m[2]})?\n\n{T(m[3])}"),
+    (r"Al termine si apre il Finder con la nuova app: trascinala in Applicazioni al posto della "
+     r"vecchia\.", r"When it's done the Finder opens with the new app: drag it into Applications "
+                   r"to replace the old one."),
+    (r"Al termine parte l'installer e BeatSync si chiude: le impostazioni restano\.",
+     r"When it's done the installer starts and BeatSync closes: your settings are kept."),
+    (r"Scarico l'aggiornamento… (\d+)%", r"Downloading the update… \1%"),
+    (r"Aggiornamento (\S+): installer avviato", r"Update \1: installer started"),
+    (r"Aggiornamento (\S+): (.+)", r"Update \1: \2"),
+    (r"Aggiornamento non riuscito \((.+)\): apro la pagina della versione",
+     r"Update failed (\1): opening the release page"),
+    # analisi, avvisi
+    (r"più sezioni: (.+)", r"several sections: \1"),
+    (r"scelto dall'AI \((.+)\)", r"chosen by AI (\1)"),
+    (r"(\d+) battute oltre il limite di stretch", r"\1 bars over the stretch limit"),
+    (r"«1» dell'AI non del tutto sicuro \((.+)\)", r"AI «1» not fully sure (\1)"),
+    (r"il tempo deriva del (.+)%", r"the tempo drifts by \1%"),
+    (r"errore: (.+)", r"error: \1"),
+    (r"Più tempi nel brano: (.+)\. Ogni sezione viene messa a tempo fisso per conto suo\.",
+     lambda m: "Several tempos in the track: " + re.sub(r"battuta (\d+)", r"bar \1", m[1])
+     + ". Each section gets its own steady tempo."),
+    (r"(\d+) battute oltre il limite di ±(.+)%: probabile errore di rilevamento o cambio di tempo "
+     r"voluto\. Controlla il grafico/report\.",
+     r"\1 bars over the ±\2% limit: probably a detection error or an intended tempo change. "
+     r"Check the chart/report."),
+    (r"Il tempo deriva del (.+)% dall'inizio alla fine: con un solo BPM l'inizio e la fine "
+     r"verranno stirati molto\. Valuta di dividere il brano\.",
+     r"The tempo drifts by \1% from start to end: with a single BPM the start and the end will "
+     r"be stretched a lot. Consider splitting the track."),
+    (r"Cambio di tempo da (.+) a (.+) BPM \((.+)%, intonazione invariata\)\.",
+     r"Tempo change from \1 to \2 BPM (\3%, pitch unchanged)."),
+    (r"Cambio di tempo da (.+) a (.+) BPM \((.+)%, come un giradischi, cambia anche "
+     r"l'intonazione\)\.", r"Tempo change from \1 to \2 BPM (\3%, like a turntable, the pitch "
+                          r"changes too)."),
+    (r"(.+) \+ cambio di tempo \((.+)\)", lambda m: f"{T(m[1])} + tempo change ({T(m[2])})"),
+    (r"splice \(ricampionamento: brano già a tempo fisso\)", r"splice (resampling: track already steady)"),
+    (r"splice \(ricampionamento a velocità variabile\)", r"splice (variable-speed resampling)"),
+    (r"splice \(Rubber Band non riuscito(.*)\)", r"splice (Rubber Band failed\1)"),
+    (r"giradischi", r"turntable"),
+    # AI
+    (r"AI non usata: errore \((.+)\)", r"AI not used: error (\1)"),
+    (r"AI non usata: disattivata \(BEATSYNC_NO_AI\)", r"AI not used: disabled (BEATSYNC_NO_AI)"),
+    (r"AI non usata: modello non incluso in questa versione",
+     r"AI not used: model not included in this version"),
+    (r"AI non usata: non disponibile su questo sistema \(serve macOS 11 o più recente\)",
+     r"AI not used: not available on this system (macOS 11 or newer needed)"),
+    (r"AI non usata: (.+)", r"AI not used: \1"),
+    (r"AI incerta sull'«1» \((.+)\): resta la scelta classica",
+     r"AI unsure about the «1» (\1): the classic choice stays"),
+    (r"«1» scelto dall'AI \((.+) d'accordo\); diverso da quello classico",
+     r"«1» chosen by AI (\1 agree); different from the classic one"),
+    (r"«1» scelto dall'AI \((.+) d'accordo\); uguale a quello classico",
+     r"«1» chosen by AI (\1 agree); same as the classic one"),
+    # tonalità: «8A · La minore (Am)»
+    (r"(\d+[AB]) · (Do#?|Re|Mi♭?|Fa#?|Sol|La♭?|Si♭?) (maggiore|minore) \((\S+)\)( · a mano)?",
+     lambda m: f"{m[1]} · {_IT_NOTES[m[2]]} {'major' if m[3] == 'maggiore' else 'minor'} ({m[4]})"
+     + (" · by hand" if m[5] else "")),
+    (r"(\d+[AB] \S+) \(a mano\)", r"\1 (by hand)"),
+    (r"\(rekordbox\.xml non scritto: (.+)\)", r"(rekordbox.xml not written: \1)"),
+]
+PATTERNS = [(re.compile(p, re.S), r) for p, r in _P]
+_EN_VALUES = set(EN.values())
+_WORD = re.compile(r"[A-Za-zÀ-ÿ♭#]{3,}")
+# parole uguali nelle due lingue (nomi, sigle) e parole inglesi già tradotte: un testo fatto
+# solo di queste non ha bisogno di traduzione
+_NEUTRAL = {"bpm", "lufs", "wav", "aiff", "flac", "mp3", "rubber", "band", "wsola", "cue",
+            "stretch", "beatsync", "serato", "rekordbox", "engine", "ffmpeg", "intro", "export",
+            "audio", "github", "com", "paolopapinutto", "rgb", "info", "float", "stop", "dbfs",
+            "onnx", "runtime", "python", "numpy", "scipy", "splice", "ctrl", "tab", "alt",
+            "audiolab", "the", "and", "major", "minor", "lento", "ok"}
+_EN_WORDS = set()
+for _v in list(EN.values()) + [r for _, r in _P if isinstance(r, str)]:
+    _EN_WORDS.update(w.lower() for w in _WORD.findall(_v))
+_IT_ONLY = {w.lower() for k in EN for w in _WORD.findall(k)} - _EN_WORDS
+
+
+def _is_neutral(s):
+    """Nessuna parola italiana: nomi, sigle, numeri, oppure testo già in inglese."""
+    words = [w.lower() for w in _WORD.findall(s)]
+    return all(w in _NEUTRAL or (w in _EN_WORDS and w not in _IT_ONLY) for w in words)
+
+
+def set_language(lang):
+    global LANG
+    LANG = lang if lang in dict(LANGS) else "it"
+
+
+def T(s):
+    """Testo nella lingua scelta (in italiano: s così com'è)."""
+    if LANG == "it" or not isinstance(s, str) or not s:
+        return s
+    return _tr(s)
+
+
+def _tr(s, depth=0):
+    if s in EN:
+        return EN[s]
+    if s in _EN_VALUES or _is_neutral(s):
+        return s
+    for rx, rep in PATTERNS:
+        m = rx.fullmatch(s)
+        if m:
+            return rep(m) if callable(rep) else m.expand(rep)
+    if depth < 4:
+        # testi composti: righe, poi pezzi separati da « · », «; », «  »
+        for sep in ("\n", " · ", "; ", "  ", ", "):
+            if sep in s:
+                parts = s.split(sep)
+                return sep.join(_tr(p, depth + 1) if p.strip() else p for p in parts)
+        lead = len(s) - len(s.lstrip())
+        if 0 < lead < len(s) or s.rstrip() != s:
+            core = s.strip()
+            return s[:lead] + _tr(core, depth + 1) + s[lead + len(core):]
+    misses.add(s)
+    return s
+
+
+def opts(lst):
+    """Elenchi di opzioni [(testo, valore)] con il testo tradotto."""
+    return [(T(a), b) for a, b in lst]
+
+
+def install_tk():
+    """Fa passare da T() i testi che Tk mostra. Solo in inglese; si chiama una volta."""
+    if LANG == "it" or getattr(install_tk, "done", False):
+        return
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+
+    keys = ("text", "label", "title")
+
+    def fix(d):
+        if not d:
+            return d
+        d = dict(d)
+        for k in keys:
+            if isinstance(d.get(k), str):
+                d[k] = T(d[k])
+        if isinstance(d.get("values"), (list, tuple)):
+            d["values"] = [T(v) if isinstance(v, str) else v for v in d["values"]]
+        if isinstance(d.get("filetypes"), (list, tuple)):
+            d["filetypes"] = [(T(a), b) for a, b in d["filetypes"]]
+        return d
+
+    orig_options = tk.Misc._options
+
+    def _options(self, cnf, kw=None):
+        if isinstance(cnf, dict):
+            cnf = fix(cnf)
+        return orig_options(self, cnf, fix(kw) if kw else kw)
+    tk.Misc._options = _options
+
+    orig_fmt = ttk._format_optdict
+
+    def _format_optdict(optdict, script=False, ignore=None):
+        return orig_fmt(fix(optdict), script, ignore)
+    ttk._format_optdict = _format_optdict
+
+    orig_set = tk.StringVar.set
+    tk.StringVar.set = lambda self, value: orig_set(self, T(value))
+
+    orig_title = tk.Wm.wm_title
+    tk.Wm.wm_title = tk.Wm.title = lambda self, string=None: orig_title(self, T(string))
+
+    def wrap_dialog(fn):
+        def inner(title=None, message=None, **kw):
+            return fn(T(title), T(message), **fix(kw))
+        return inner
+    for name in ("showinfo", "showwarning", "showerror", "askyesno", "askyesnocancel",
+                 "askokcancel", "askquestion", "askretrycancel"):
+        setattr(messagebox, name, wrap_dialog(getattr(messagebox, name)))
+
+    def wrap_file(fn):
+        return lambda **kw: fn(**fix(kw))
+    for name in ("askopenfilename", "askopenfilenames", "asksaveasfilename", "askdirectory"):
+        setattr(filedialog, name, wrap_file(getattr(filedialog, name)))
+    install_tk.done = True
