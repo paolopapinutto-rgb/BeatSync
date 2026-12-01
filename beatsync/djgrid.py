@@ -7,6 +7,7 @@ due numeri: il BPM e la posizione del primo battito. Qui la scriviamo:
 - in un file rekordbox.xml (Rekordbox: Preferenze > Avanzate > rekordbox xml),
   con la griglia e un memory cue sul primo «1».
 """
+import base64
 import os
 import struct
 import xml.etree.ElementTree as ET
@@ -42,7 +43,50 @@ def tempo_markers(plan, sr):
     return marks
 
 
+# ------------------------------------------------------------------ cue
+# 8 hot cue, un colore per posto (come nei controller): nome, RGB
+CUE_COLORS = [("rosso", (0xCC, 0x00, 0x00)), ("arancione", (0xCC, 0x88, 0x00)),
+              ("giallo", (0xCC, 0xCC, 0x00)), ("verde", (0x00, 0xCC, 0x00)),
+              ("azzurro", (0x00, 0xCC, 0xCC)), ("blu", (0x00, 0x00, 0xCC)),
+              ("viola", (0x88, 0x00, 0xCC)), ("rosa", (0xCC, 0x00, 0xCC))]
+MAX_CUES = 8
+
+
+def cue_rgb(color):
+    return CUE_COLORS[int(color) % len(CUE_COLORS)][1]
+
+
+def cue_hex(color):
+    return "#%02x%02x%02x" % cue_rgb(color)
+
+
 # ------------------------------------------------------------------ Serato
+def serato_markers2(cues):
+    """Contenuto del frame GEOB "Serato Markers2" con i hot cue.
+
+    cues: [(posto 0..7, tempo s, colore 0..7, nome)]. Formato (come Mixxx): 0x01 0x01,
+    poi in base64 (righe da 72 caratteri) la versione 0x01 0x01 e le voci
+    «NOME\0» + lunghezza (uint32 BE) + dati, chiuse da 0x00; zeri fino a 470 byte."""
+    def entry(name, data):
+        return name.encode("ascii") + b"\x00" + struct.pack(">I", len(data)) + data
+    raw = b"\x01\x01"
+    raw += entry("COLOR", b"\x00" + bytes((0xFF, 0xFF, 0xFF)))
+    for num, t, color, name in sorted(cues, key=lambda c: c[0]):
+        ms = max(0, int(round(float(t) * 1000.0)))
+        data = (b"\x00" + bytes([int(num) & 0xFF]) + struct.pack(">I", ms) + b"\x00"
+                + bytes(cue_rgb(color)) + b"\x00\x00" + (name or "").encode("utf-8") + b"\x00")
+        raw += entry("CUE", data)
+    raw += entry("BPMLOCK", b"\x00")
+    raw += b"\x00"
+    raw += b"\x00" * (-len(raw) % 3)        # multiplo di 3: base64 senza «=», nessuna ambiguità
+    b64 = base64.b64encode(raw)
+    b64 = b"\n".join(b64[i:i + 72] for i in range(0, len(b64), 72))
+    out = b"\x01\x01" + b64
+    if len(out) < 470:
+        out += b"\x00" * (470 - len(out))
+    return out
+
+
 def serato_beatgrid(bpm, first_beat, markers=None):
     """Contenuto del frame GEOB "Serato BeatGrid". Con un solo tempo: un marcatore
     finale (posizione del primo battito, BPM). Con più sezioni: un marcatore per
@@ -80,7 +124,8 @@ def _kind(path):
 
 
 def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_beat,
-                         beat_no, first_down, bpb=4, playlist="BeatSync", markers=None):
+                         beat_no, first_down, bpb=4, playlist="BeatSync", markers=None,
+                         cues=None):
     """Aggiunge (o aggiorna) il brano nel file rekordbox.xml indicato."""
     if os.path.exists(xml_path):
         try:
@@ -117,6 +162,10 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
         ET.SubElement(track, "TEMPO", Inizio=f"{pos:.3f}", Bpm=f"{b:.2f}",
                       Metro=f"{bpb}/4", Battito=str(bn))
     ET.SubElement(track, "POSITION_MARK", Name="1", Type="0", Start=f"{first_down:.3f}", Num="-1")
+    for num, t, color, name in sorted(cues or [], key=lambda c: c[0]):
+        r, g, b = cue_rgb(color)
+        ET.SubElement(track, "POSITION_MARK", Name=name or "", Type="0", Start=f"{float(t):.3f}",
+                      Num=str(int(num)), Red=str(r), Green=str(g), Blue=str(b))
     coll.set("Entries", str(len(coll.findall("TRACK"))))
 
     # playlist "BeatSync" con tutti i brani della raccolta
@@ -141,11 +190,11 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
     return xml_path
 
 
-def export_grid(plan, sr, wav_path, title, n_samples, folder=None):
+def export_grid(plan, sr, wav_path, title, n_samples, folder=None, cues=None):
     """Scrive/aggiorna rekordbox.xml nella cartella del file e restituisce il percorso."""
     bpm, first_beat, beat_no, first_down = grid_info(plan, sr)
     folder = folder or os.path.dirname(os.path.abspath(wav_path))
     xml_path = os.path.join(folder, "BeatSync_rekordbox.xml")
     return update_rekordbox_xml(xml_path, wav_path, title, n_samples / sr, sr, bpm,
                                 first_beat, beat_no, first_down, bpb=plan.bpb,
-                                markers=tempo_markers(plan, sr))
+                                markers=tempo_markers(plan, sr), cues=cues)

@@ -127,6 +127,30 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         assert t.cuts[0][0] < 0.3 and t.cuts[0][1] > 0.1   # il silenzio aggiunto non conta
         app._toggle_view()
         _pump(root, lambda: app._active == 0)
+        # hot cue: tasto 1–8 o «◆ Cue», disegnati sulla forma d'onda, tasto destro per toglierli
+        app.zoom_bars(at_start=True)
+        root.update()
+        app.cursor = float(t.analysis.beats[2]) + 0.03
+        c0 = app.add_cue(0)
+        c1 = app.add_cue()                         # primo posto libero
+        assert c0["num"] == 0 and c1["num"] == 1 and abs(c0["t"] - t.analysis.beats[2]) < 1e-9
+        app.redraw()
+        root.update()
+        assert len(app.wave.find_withtag("cue")) >= 3
+        xw = float(app._t2x(c0["t"], app.wave.winfo_width()))
+        assert app._cue_at_x(xw)["num"] in (0, 1)
+        app.cue_color(0, 5)
+        assert t.cue(0)["color"] == 5
+        app.remove_cue(1)
+        assert [c["num"] for c in t.cues] == [0]
+        app._toggle_view()                         # anche nella vista Sincronizzato
+        _pump(root, lambda: app._active == 0)
+        app.redraw()
+        root.update()
+        assert app.wave.find_withtag("cue") or not (app.view[0] <= t.cue_time(t.cues[0], True) <= app.view[1])
+        app._toggle_view()
+        _pump(root, lambda: app._active == 0)
+        t.remove_cue(0)
         # confronto A/B: cambiando vista durante l'ascolto si continua dallo stesso punto
         class FakePlayer:
             available, playing = True, False

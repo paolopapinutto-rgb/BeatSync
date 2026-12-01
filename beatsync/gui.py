@@ -17,6 +17,7 @@ import numpy as np
 
 from . import __version__, config
 from .audio_io import AUDIO_EXT, find_tool
+from .djgrid import CUE_COLORS, MAX_CUES, cue_hex
 from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
 from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, Settings, Track
@@ -404,6 +405,7 @@ class App:
         self.btn_undo = A(ttk.Button(tb, text="↶  Annulla", command=self.undo_cut), before=4)
         self.btn_undo.state(["disabled"])              # si attiva quando c'è un taglio
         tb.separator()
+        A(ttk.Button(tb, text="◆  Cue", command=lambda: self.add_cue()))
         A(ttk.Button(tb, text="💾  Esporta", command=self.export_current,
                      style="Accent.TButton"))
         A(ttk.Button(tb, text="Esporta tutti", command=self.export_all), before=4)
@@ -848,6 +850,8 @@ class App:
         r.bind("<Tab>", self._key(self._toggle_view))
         for k in ("<b>", "<B>"):
             r.bind(k, self._key(self._toggle_view))
+        for n in range(MAX_CUES):                          # 1–8: hot cue in quel posto
+            r.bind(f"<Key-{n + 1}>", self._key(lambda n=n: self.add_cue(n)))
         r.bind("<Control-o>", lambda e: self.open_files())
         r.bind("<Control-s>", lambda e: self.export_current())
         for k in ("<Delete>", "<BackSpace>", "<KP_Delete>"):
@@ -1737,6 +1741,10 @@ class App:
         t = self.cur
         if not (t and t.analyzed):
             return
+        c = self._cue_at_x(e.x)
+        if c is not None:
+            self._cue_menu(c, e)
+            return
         if self.v_synced.get():
             self.v_status.set("Per correggere l'«1» passa alla vista Originale")
             return
@@ -1744,6 +1752,110 @@ class App:
         t.set_downbeat_near(tm)
         self._log(f"«1» impostato a mano vicino a {fmt_time(tm)}")
         self.after_plan_change()
+
+    # ============================================================ hot cue
+    def _cue_pos(self):
+        """Dove mettere un cue: dove si sta ascoltando, altrimenti il cursore (vista attuale)."""
+        t = self.cur
+        synced = bool(self.v_synced.get())
+        if self.player.playing and self.play_track is t and self.play_synced == synced:
+            pos = self.player.position()
+            if pos is not None:
+                return pos
+        return self.cursor
+
+    def add_cue(self, num=None):
+        """Mette il hot cue num (0–7, o il primo libero) nel punto attuale, sul battito
+        più vicino. Se il posto è già usato, il cue si sposta lì."""
+        t = self.cur
+        if not (t and t.analyzed):
+            self.v_status.set("Apri e analizza un brano prima di mettere i cue")
+            return None
+        if num is None:
+            num = t.next_free_cue()
+            if num is None:
+                self.v_status.set("Ci sono già 8 cue: tasto destro su un cue per toglierlo")
+                return None
+        x = self._cue_pos()
+        if self.v_synced.get():
+            x = self._map_time(t, x, False)
+        moved = t.cue(num) is not None
+        c = t.set_cue(num, x)
+        self._log(f"Cue {num + 1} {'spostato' if moved else 'messo'} a "
+                  f"{fmt_time(t.cue_time(c, bool(self.v_synced.get())))}")
+        self.redraw()
+        return c
+
+    def _cue_at_x(self, x, tol=None):
+        t = self.cur
+        if not (t and t.cues):
+            return None
+        tol = self.px(7) if tol is None else tol
+        w = self.wave.winfo_width()
+        synced = bool(self.v_synced.get())
+        best, bd = None, tol + 1
+        for c in t.cues:
+            d = abs(float(self._t2x(t.cue_time(c, synced), w)) - x)
+            if d <= tol and d < bd:
+                best, bd = c, d
+        return best
+
+    def _cue_menu(self, c, e):
+        t = self.cur
+        num = c["num"]
+        m = tk.Menu(self.root, tearoff=0)
+        m.add_command(label=f"Cue {num + 1}", state="disabled")
+        m.add_command(label="Vai al cue",
+                      command=lambda: self._goto(t.cue_time(c, bool(self.v_synced.get()))))
+        col = tk.IntVar(value=c["color"])
+        self._cue_color_var = col                  # resta viva finché c'è il menu
+        sub = tk.Menu(m, tearoff=0)
+        for i, (name, _rgb) in enumerate(CUE_COLORS):
+            sub.add_radiobutton(label="●  " + name, variable=col, value=i,
+                                foreground=cue_hex(i), activeforeground=cue_hex(i),
+                                command=lambda i=i: self.cue_color(num, i))
+        m.add_cascade(label="Colore", menu=sub)
+        m.add_command(label="Rimuovi questo cue", command=lambda: self.remove_cue(num))
+        m.add_separator()
+        m.add_command(label="Rimuovi tutti i cue", command=self.clear_cues)
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def cue_color(self, num, color):
+        if self.cur:
+            self.cur.set_cue_color(num, color)
+            self.redraw()
+
+    def remove_cue(self, num):
+        if self.cur:
+            self.cur.remove_cue(num)
+            self._log(f"Cue {num + 1} rimosso")
+            self.redraw()
+
+    def clear_cues(self):
+        t = self.cur
+        if t and t.cues and messagebox.askyesno("Cue", f"Rimuovere tutti i {len(t.cues)} cue di "
+                                                       f"questo brano?"):
+            t.clear_cues()
+            self._log("Cue rimossi")
+            self.redraw()
+
+    def _draw_cues(self, c, w, top, bot, t, synced):
+        """Linee e bandierine colorate dei cue sulla forma d'onda."""
+        fw, fh = self.px(16), self.px(14)
+        t0, t1 = self.view
+        for cue in t.cues:
+            tm = t.cue_time(cue, synced)
+            if tm < t0 - 1 or tm > t1 + 1:
+                continue
+            x = float(self._t2x(tm, w))
+            col = cue_hex(cue["color"])
+            c.create_line(x, top, x, bot, fill=col, width=2, tags="cue")
+            c.create_rectangle(x, top, x + fw, top + fh, fill=col, outline="", tags="cue")
+            c.create_text(x + fw / 2, top + fh / 2, text=str(cue["num"] + 1), fill="#ffffff",
+                          font=(FAMILY, 8, "bold"), tags="cue")
 
     def _ov_click(self, e):
         w = max(1, self.ov.winfo_width())
@@ -2041,6 +2153,8 @@ class App:
             dn = np.column_stack([xs[::-1], mid - lo_arr[::-1] * amp]).ravel()
             c.create_polygon(*np.concatenate([up, dn]).tolist(), fill=col, outline="")
         c.create_line(0, mid, w, mid, fill=C["line"])
+        if t.analyzed and t.cues:
+            self._draw_cues(c, w, top, bot, t, synced)
 
         # righello del tempo
         span = t1 - t0
@@ -2089,6 +2203,10 @@ class App:
                 tm = t.bar_time_synced(i) if synced else t.bar_time_original(i)
                 x = tm / dur * w
                 c.create_line(x, 0, x, h, fill=C["red"])
+        if t.analyzed:
+            for cue in t.cues:
+                x = t.cue_time(cue, synced) / dur * w
+                c.create_line(x, 0, x, h, fill=cue_hex(cue["color"]), width=2)
         x0, x1 = self.view[0] / dur * w, self.view[1] / dur * w
         c.create_rectangle(x0, 1, x1, h - 1, outline=C["accent"], width=2)
         c.create_line(-10, 0, -10, h, fill=C["play"], tags="playhead")
@@ -2220,6 +2338,8 @@ class App:
             "selezionarlo, poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo taglio.\n\n"
             "Mouse: clic = punto di ascolto · rotellina = scorri · Ctrl+rotellina = zoom\n"
             "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab o B = cambia vista (anche ascoltando: confronto A/B)\n"
+            "Cue: «◆ Cue» o tasti 1–8 = hot cue nel punto attuale, sul battito più vicino · "
+            "tasto destro su un cue = colore, vai, rimuovi\n"
             "Ctrl+O = apri · Ctrl+S = esporta"))
 
 
