@@ -1,8 +1,6 @@
 """Punto di ingresso per l'eseguibile (PyInstaller)."""
 import multiprocessing
 
-from beatsync.gui import main
-
 if __name__ == "__main__":
     multiprocessing.freeze_support()
     import sys
@@ -10,4 +8,9 @@ if __name__ == "__main__":
         from beatsync import ai
         ai.self_test(sys.argv[2])
         sys.exit(0)
+    # logo di avvio subito, mentre si caricano le librerie pesanti
+    from beatsync import splash
+    sp = splash.show()
+    from beatsync.gui import main
+    splash.close(sp)
     main()
