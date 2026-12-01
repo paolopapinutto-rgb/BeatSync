@@ -31,8 +31,10 @@ class Player:
         self._proc = None
         self._tmp = None
         self._stream = None
-        self._buf = None
+        self._buf = None            # tutto il brano (si salta dentro senza ripartire)
         self._idx = 0               # prossimo campione da mandare alla scheda
+        self._seek_to = None        # salto chiesto, lo esegue la callback al blocco dopo
+        self._src = None            # (audio, sr) dell'ultimo play, per gli altri motori
         self._cb_frame = 0          # primo campione dell'ultimo blocco mandato
         self._cb_dac = 0.0          # quando quel blocco arriva alle casse (orologio dello stream)
         self._t_start = None
@@ -74,6 +76,8 @@ class Player:
             return None
         st = self._stream
         if st is not None:
+            if self._seek_to is not None:            # salto non ancora eseguito
+                return self._seek_to / self._sr
             try:
                 if self._cb_dac > 0:
                     heard = self._cb_frame / self._sr + (st.time - self._cb_dac)
@@ -84,13 +88,19 @@ class Player:
             return self._pos0 + min(max(0.0, heard), self._dur)
         return self._pos0 + (time.monotonic() - self._t_start)
 
-    def _play_stream(self, seg, sr):
+    def _play_stream(self, seg, sr, i0=0):
         sd = self._sd
-        self._buf, self._idx, self._sr = seg, 0, sr
-        self._cb_frame, self._cb_dac = 0, 0.0
+        self._buf, self._idx, self._sr = seg, i0, sr
+        self._seek_to = None
+        self._cb_frame, self._cb_dac = i0, 0.0
 
         def callback(outdata, frames, time_info, status):
-            i = self._idx
+            j = self._seek_to
+            if j is not None:
+                self._seek_to = None
+                i = j
+            else:
+                i = self._idx
             n = max(0, min(frames, len(self._buf) - i))
             outdata[:n] = self._buf[i:i + n]
             if n < frames:
@@ -108,33 +118,64 @@ class Player:
                                        callback=callback, latency="low")
         self._stream.start()
 
-    def play(self, audio, sr, start=0.0):
+    @staticmethod
+    def prepare(audio):
+        """Audio pronto per la scheda (float32, canali, tra −1 e 1). Chi riproduce più
+        volte lo stesso audio lo prepara una volta sola e lo passa a play()."""
+        y = np.clip(audio, -1, 1).astype(np.float32, copy=False)
+        if y.ndim == 1:
+            y = y[:, None]
+        return np.ascontiguousarray(y)
+
+    def play(self, audio, sr, start=0.0, prepared=False):
+        """prepared=True: audio già passato da prepare() (non si copia di nuovo)."""
         self.stop()
         if not self.available:
             raise RuntimeError("Nessun motore audio disponibile per l'ascolto.")
         i0 = int(max(0.0, start) * sr)
-        seg = np.clip(audio[i0:], -1, 1).astype(np.float32)
-        if len(seg) == 0:
+        if i0 >= len(audio):
             return
+        if self.backend == "sounddevice":
+            # tutto il brano nella scheda, a partire da i0: un salto è immediato (seek)
+            full = audio if prepared else self.prepare(audio)
+            self._src = (full, sr)
+            self._pos0 = 0.0
+            self._dur = len(full) / sr
+            self._play_stream(full, sr, i0)
+            self._t_start = time.monotonic()
+            return
+        self._src = (audio, sr)
+        seg = self.prepare(audio[i0:])
         self._pos0 = i0 / sr
         self._dur = len(seg) / sr
-        if seg.ndim == 1:
-            seg = seg[:, None]
-        if self.backend == "sounddevice":
-            self._play_stream(np.ascontiguousarray(seg), sr)
+        fd, self._tmp = tempfile.mkstemp(suffix=".wav")
+        os.close(fd)
+        write_wav(self._tmp, seg, sr, bits=16)
+        if self.backend == "winsound":
+            import winsound
+            winsound.PlaySound(self._tmp, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        elif self.backend == "ffplay":
+            self._proc = subprocess.Popen(
+                ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", self._tmp])
         else:
-            fd, self._tmp = tempfile.mkstemp(suffix=".wav")
-            os.close(fd)
-            write_wav(self._tmp, seg, sr, bits=16)
-            if self.backend == "winsound":
-                import winsound
-                winsound.PlaySound(self._tmp, winsound.SND_FILENAME | winsound.SND_ASYNC)
-            elif self.backend == "ffplay":
-                self._proc = subprocess.Popen(
-                    ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", self._tmp])
-            else:
-                self._proc = subprocess.Popen([self.backend, self._tmp])
+            self._proc = subprocess.Popen([self.backend, self._tmp])
         self._t_start = time.monotonic()
+
+    def seek(self, pos):
+        """Salta a pos (s) senza fermare l'ascolto. Con sounddevice è immediato; con
+        gli altri motori riparte da lì. False se non si stava ascoltando."""
+        if not self.playing:
+            return False
+        if self._stream is not None and self._buf is not None:
+            j = int(min(max(0.0, pos) * self._sr, max(0, len(self._buf) - 1)))
+            self._seek_to = j
+            self._cb_dac = 0.0
+            return True
+        if self._src is not None:
+            audio, sr = self._src
+            self.play(audio, sr, pos, prepared=True)
+            return True
+        return False
 
     def stop(self):
         if self._stream is not None:

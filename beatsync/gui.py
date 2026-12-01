@@ -22,7 +22,7 @@ from .djgrid import CUE_COLORS, MAX_CUES, cue_hex
 from .key import KEY_IDS, camelot, key_label
 from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
-from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, Settings, Track
+from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, FX_FIELDS, Settings, Track
 from .warp import resolve_engine, rubberband_available
 from .waveform import Peaks
 
@@ -88,6 +88,20 @@ def _value_of(opts, label):
         if lab == label:
             return v
     return opts[0][1]
+
+
+class _Same:
+    """Confronto per identità dentro una chiave (un oggetto è uguale solo a sé stesso)."""
+    __slots__ = ("obj",)
+
+    def __init__(self, obj):
+        self.obj = obj
+
+    def __eq__(self, other):
+        return isinstance(other, _Same) and other.obj is self.obj
+
+    def __hash__(self):
+        return id(self.obj)
 
 
 def fmt_time(t):
@@ -266,6 +280,7 @@ class App:
         self.player = Player()
         self.play_track = None
         self.play_synced = False
+        self._pcache = {}          # audio pronto per l'ascolto: {vista: (chiave, audio)}
 
         self.jobs = queue.Queue()
         self.ui_q = queue.Queue()
@@ -1285,6 +1300,8 @@ class App:
     def select(self, t):
         if self.player.playing:
             self.stop_play()
+        if t is not self.cur:
+            self._pcache = {}
         self.cur = t
         self.sel = None
         self._load_vars(t.settings)
@@ -1730,7 +1747,13 @@ class App:
                 self._sel_status()
                 self.redraw()
             return
-        if not d or abs(d.get("x", d["x0"]) - d["x0"]) < 2:
+        if not d:
+            return
+        if abs(d.get("x", d["x0"]) - d["x0"]) < 2:
+            # clic su una linea senza trascinarla: come un clic normale, sposta l'ascolto
+            self.cursor = max(0.0, self._x2t(e.x))
+            self._seek_to_cursor()
+            self.redraw()
             return
         t = self.cur
         new_t = self._x2t(d["x"])
@@ -1773,8 +1796,7 @@ class App:
         # trascinando su un punto vuoto si seleziona un tratto, come in un editor audio
         self._drag = {"sel": True, "x0": e.x, "x": e.x, "t0": tm}
         self.cursor = max(0.0, tm)
-        if self.player.playing:
-            self.start_play()
+        self._seek_to_cursor()
         self.redraw()
 
     # ============================================================ selezione e tagli
@@ -1970,8 +1992,7 @@ class App:
         if abs(d["x"] - d["x0"]) < 3:
             tm = t.cue_time(c, synced) if d["flag"] else self._x2t(e.x)
             self.cursor = max(0.0, tm)
-            if self.player.playing:
-                self.start_play()
+            self._seek_to_cursor()
             self.redraw()
             return
         new_t = self._x2t(d["x"])
@@ -2086,18 +2107,46 @@ class App:
             return
         metro = bool(self.v_metro.get())
         start = self.cursor
+        key = self._play_key(t, synced, metro)
+        hit = self._pcache.get(synced)
+        if hit is not None and hit[0] == key:
+            # audio già pronto: parte subito, senza rielaborare il brano
+            self.player.play(hit[1], t.sr, start, prepared=True)
+            self.play_track, self.play_synced = t, synced
+            self.btn_play.configure(text="■  Stop")
+            return
 
         def job():
-            return t.playback_audio(synced, metro)
+            return Player.prepare(t.playback_audio(synced, metro))
 
         def done(y):
+            if self.cur is t:
+                self._pcache[synced] = (key, y)
             if self.cur is not t or bool(self.v_synced.get()) != synced:
                 return
-            self.player.play(y, t.sr, start)
+            self.player.play(y, t.sr, start, prepared=True)
             self.play_track, self.play_synced = t, synced
             self.btn_play.configure(text="■  Stop")
         self.player.stop()
         self.submit("Preparo l'ascolto…", job, done, key=("play",))
+
+    def _play_key(self, t, synced, metro):
+        """Cosa determina l'audio di ascolto: se non cambia, si riusa quello pronto.
+        L'audio del brano si confronta per identità (cambia con i tagli)."""
+        s = t.settings
+        fx = tuple(repr(getattr(s, f, None)) for f in FX_FIELDS)
+        grid = t._key() if t.analyzed else None
+        return (_Same(t), _Same(t.audio), synced, metro, grid, fx)
+
+    def _seek_to_cursor(self):
+        """Durante l'ascolto porta subito la riproduzione sul cursore (senza fermarsi
+        e senza rielaborare il brano); se non si può saltare, riparte da lì."""
+        if not self.player.playing:
+            return
+        same = self.play_track is self.cur and self.play_synced == bool(self.v_synced.get())
+        if same and self.player.seek(self.cursor):
+            return
+        self.start_play()
 
     def stop_play(self):
         self.player.stop()

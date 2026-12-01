@@ -188,10 +188,15 @@ def test_window_analyze_export(tmp_path, monkeypatch):
 
             def __init__(self):
                 self.started = []
+                self.seeks = []
 
-            def play(self, y, sr, start):
+            def play(self, y, sr, start, prepared=False):
                 self.playing = True
                 self.started.append(start)
+
+            def seek(self, pos):
+                self.seeks.append(pos)
+                return self.playing
 
             def stop(self):
                 self.playing = False
@@ -212,6 +217,19 @@ def test_window_analyze_export(tmp_path, monkeypatch):
             app._toggle_view()
             _pump(root, lambda: len(fp.started) == 3 and app._active == 0)
             assert not app.play_synced and abs(fp.started[2] - app._map_time(t, 4.0, False)) < 0.01
+            # clic sulla forma d'onda durante l'ascolto: salto immediato, senza ripartire
+            n0 = len(fp.started)
+            ww = app.wave.winfo_width()
+            app._wave_click(type("E", (), {"x": ww // 2 + 3, "y": app.wave.winfo_height() - 30,
+                                           "state": 0}))
+            app._wave_release(type("E", (), {"x": ww // 2 + 3, "y": app.wave.winfo_height() - 30,
+                                             "state": 0}))
+            assert fp.seeks and abs(fp.seeks[-1] - app.cursor) < 1e-9
+            assert len(fp.started) == n0 and app._active == 0
+            # di nuovo play dopo stop: l'audio è già pronto, parte subito (niente lavoro)
+            app.stop_play()
+            app.start_play()
+            assert len(fp.started) == n0 + 1 and app._active == 0
             app.stop_play()
         finally:
             app.player = real_player
