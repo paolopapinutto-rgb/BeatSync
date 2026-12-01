@@ -125,7 +125,7 @@ def _kind(path):
 
 def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_beat,
                          beat_no, first_down, bpb=4, playlist="BeatSync", markers=None,
-                         cues=None):
+                         cues=None, key=None):
     """Aggiunge (o aggiorna) il brano nel file rekordbox.xml indicato."""
     if os.path.exists(xml_path):
         try:
@@ -158,6 +158,10 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
         "Name": title, "Kind": _kind(wav_path), "TotalTime": str(int(round(duration_s))),
         "SampleRate": str(sr), "AverageBpm": f"{bpm:.2f}", "Location": loc,
     })
+    if key:
+        track.set("Tonality", key)
+    elif "Tonality" in track.attrib:
+        del track.attrib["Tonality"]
     for pos, b, bn in (markers or [(first_beat, bpm, beat_no)]):
         ET.SubElement(track, "TEMPO", Inizio=f"{pos:.3f}", Bpm=f"{b:.2f}",
                       Metro=f"{bpb}/4", Battito=str(bn))
@@ -190,11 +194,11 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
     return xml_path
 
 
-def export_grid(plan, sr, wav_path, title, n_samples, folder=None, cues=None):
+def export_grid(plan, sr, wav_path, title, n_samples, folder=None, cues=None, key=None):
     """Scrive/aggiorna rekordbox.xml nella cartella del file e restituisce il percorso."""
     bpm, first_beat, beat_no, first_down = grid_info(plan, sr)
     folder = folder or os.path.dirname(os.path.abspath(wav_path))
     xml_path = os.path.join(folder, "BeatSync_rekordbox.xml")
     return update_rekordbox_xml(xml_path, wav_path, title, n_samples / sr, sr, bpm,
                                 first_beat, beat_no, first_down, bpb=plan.bpb,
-                                markers=tempo_markers(plan, sr), cues=cues)
+                                markers=tempo_markers(plan, sr), cues=cues, key=key)

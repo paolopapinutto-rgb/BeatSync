@@ -33,7 +33,7 @@ def _cues(positions, labels):
     return _chunk(b"cue ", cue) + _chunk(b"LIST", adtl)
 
 
-def _id3(bpm, title=None, extra=b"", artist=None, album=None):
+def _id3(bpm, title=None, extra=b"", artist=None, album=None, key=None):
     def frame(fid, text):
         try:
             body = b"\x00" + text.encode("latin-1")
@@ -47,6 +47,8 @@ def _id3(bpm, title=None, extra=b"", artist=None, album=None):
         frames += frame(b"TPE1", artist)
     if album:
         frames += frame(b"TALB", album)
+    if key:
+        frames += frame(b"TKEY", key)
     frames += extra
     size = len(frames)
     ss = bytes([(size >> 21) & 0x7F, (size >> 14) & 0x7F, (size >> 7) & 0x7F, size & 0x7F])
@@ -55,7 +57,7 @@ def _id3(bpm, title=None, extra=b"", artist=None, album=None):
 
 def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
               title=None, serato_first_beat=None, artist=None, album=None,
-              serato_markers=None, serato_cues=None):
+              serato_markers=None, serato_cues=None, key=None):
     """serato_first_beat: posizione (s) del primo battito; se data, scrive anche la
     griglia per Serato DJ (tempo fisso = bpm)."""
     audio = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
@@ -94,7 +96,7 @@ def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
             if serato_cues:
                 from .djgrid import serato_markers2
                 extra += geob_frame("Serato Markers2", serato_markers2(serato_cues))
-        body += _id3(round(bpm, 2), title, extra, artist, album)
+        body += _id3(round(bpm, 2), title, extra, artist, album, key)
     body += _chunk(b"data", data)
     with open(path, "wb") as f:
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
