@@ -147,3 +147,18 @@ def test_live_slightly_variable_is_resampled_not_spliced():
     assert np.percentile(np.abs(dev), 95) < 3.0, dev
     d = np.gradient(warp.source_map(plan))[:: sr // 100]
     assert np.max(np.abs(1200 * np.log2(d))) < 60.0
+
+
+def test_steady_fit_rejects_slow_drift_at_end():
+    """Brano a tempo fisso che negli ultimi battiti scivola fino a +50 ms
+    (es. Masimba Bele): non è a tempo fisso, altrimenti la fine esce dalla griglia."""
+    from beatsync.warp import steady_tempo_fit
+    rng = np.random.default_rng(0)
+    n, per = 800, 60 / 125
+    k = np.arange(n)
+    ok = np.ones(n, bool)
+    for noise in (0.005, 0.010):
+        fixed = per * k + rng.normal(0, noise, n)
+        assert steady_tempo_fit(fixed, ok) is not None
+        drift = fixed + np.clip((k - 680) / 120, 0, 1) * 0.050
+        assert steady_tempo_fit(drift, ok) is None
