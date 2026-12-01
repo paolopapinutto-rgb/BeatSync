@@ -380,7 +380,8 @@ _IT_ONLY = {w.lower() for k in EN for w in _WORD.findall(k)} - _EN_WORDS
 
 def _is_neutral(s):
     """Nessuna parola italiana: nomi, sigle, numeri, oppure testo già in inglese."""
-    words = [w.lower() for w in _WORD.findall(s)]
+    # nomi di tonalità come «Bbm», «Ebm» non sono parole
+    words = [w.lower() for w in _WORD.findall(s) if not re.fullmatch(r"[A-G][b#]?m?", w)]
     return all(w in _NEUTRAL or (w in _EN_WORDS and w not in _IT_ONLY) for w in words)
 
 
