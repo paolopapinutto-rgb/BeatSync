@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.5). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.1). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.1 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.1, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -215,13 +215,18 @@ s += steps([
      "di poco. <b>Annulla</b> in Correzioni toglie tutti gli spostamenti. BPM doppio (es. 184 invece di 92): "
      "premi ÷2. BPM dimezzato: premi ×2. Con ↺ torni alla ricerca normale (70–180 BPM)."),
     ("Ascolta e verifica", "Clicca sulla forma d'onda per scegliere da dove partire, attiva <b>Metronomo</b> e premi "
-     "Spazio. Nella vista Originale il metronomo segue i battiti rilevati, così senti subito se la griglia è giusta."),
+     "Spazio. Nella vista Originale il metronomo segue i battiti rilevati, così senti subito se la griglia è giusta. "
+     "Durante l'ascolto un clic sulla forma d'onda fa saltare subito la riproduzione in quel punto. In alto a "
+     "destra, accanto al BPM, c'è il volume del metronomo (0–200%) e un <b>LED</b> che lampeggia a ogni battito: "
+     "rosso sul «1», verde sugli altri."),
     ("Passa alla vista Sincronizzata", "Clicca <b>Sincronizzato</b> (o premi Tab): BeatSync crea l'anteprima del "
      "risultato. Le linee gialle diventano equidistanti e i colpi ci cadono sopra. Col metronomo deve restare "
      "agganciato dall'inizio alla fine, senza salti. <b>Confronto A/B</b>: durante l'ascolto premi <b>⇄ A/B</b> "
      "(o B, o Tab) e l'ascolto continua nell'altra versione dallo stesso punto del brano."),
     ("Metti i cue (se vuoi)", "Premi <b>◆ Cue</b> o un tasto da <b>1</b> a <b>8</b>: il cue va nel punto in cui "
-     "stai ascoltando (o sul cursore), sul battito più vicino. Con il tasto di un cue già messo lo sposti lì. "
+     "stai ascoltando (o sul cursore), sulla linea della griglia più vicina. Per spostarlo trascinalo con il mouse "
+     "(linea o bandierina): si aggancia alla linea più vicina, o resta dove lo lasci se tieni premuto <b>Alt</b>. "
+     "Un clic sulla bandierina porta l'ascolto sul cue. "
      "Fino a 8 cue, ognuno con il suo colore; tasto destro su un cue per cambiare colore, andarci, rimuoverlo "
      "o rimuoverli tutti. I cue seguono i tagli e restano ricordati; nell'export vanno a Serato e Rekordbox "
      "(capitolo 6)."),
@@ -372,7 +377,8 @@ s += note("Il file originale non viene mai modificato. Nel software audio impost
 
 s += [P("8. Comandi rapidi", h2),
       KeepTogether(table([["Comando", "Azione"],
-             ["Clic sulla forma d'onda", "Sceglie il punto da cui parte l'ascolto"],
+             ["Clic sulla forma d'onda", "Sceglie il punto da cui parte l'ascolto; durante l'ascolto salta lì"],
+             ["Trascina un cue", "Lo sposta sulla linea più vicina (con Alt: senza aggancio)"],
              ["Trascina su un punto vuoto", "Seleziona un tratto (Maiusc+clic allunga la selezione)"],
              ["Canc / Ctrl+Z / Esc", "Taglia la selezione / annulla l'ultimo taglio / toglie la selezione"],
              ["Trascina una linea della griglia", "Sposta quel battito (vista Originale); con Maiusc anche i successivi"],
