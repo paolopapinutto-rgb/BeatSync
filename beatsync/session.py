@@ -182,6 +182,8 @@ class Track:
         self.ai_message = None         # cosa ha fatto l'AI all'ultima analisi
         self.cuts = []                 # tagli a mano: (inizio, fine) in s, uno dopo l'altro
         self._audio_full = None        # brano com'è nel file, senza tagli
+        self.cues = []                 # hot cue a mano: {"num", "t" (s, brano originale), "color"}
+        self._cue_history = []         # cue prima di ogni taglio (per annullare)
 
     # ------------------------------------------------------------ stato
     @property
@@ -269,6 +271,14 @@ class Track:
         if b - a < 0.01 or (a <= 0.0 and b >= dur) or dur - (b - a) < 2.0:
             return False
         self.cuts.append((round(a, 6), round(b, 6)))
+        self._cue_history.append(copy.deepcopy(self.cues))
+        kept = []
+        for c in self.cues:                 # dentro il taglio spariscono, dopo si spostano
+            if c["t"] < a:
+                kept.append(c)
+            elif c["t"] >= b:
+                kept.append(dict(c, t=c["t"] - (b - a)))
+        self.cues = kept
         self.audio = cut_audio(self.audio, self.sr, a, b)
         self.analyze()
         return True
@@ -278,7 +288,13 @@ class Track:
         if not self.cuts:
             return False
         self.load()
+        n_undo = len(self.cuts) if all_cuts else 1
         self.cuts = [] if all_cuts else self.cuts[:-1]
+        if len(self._cue_history) >= n_undo:
+            self.cues = self._cue_history[-n_undo]
+            del self._cue_history[-n_undo:]
+        else:
+            self._cue_history = []
         self.audio = apply_cuts(self._audio_full, self.sr, self.cuts)
         self.analyze()
         return True
@@ -306,7 +322,9 @@ class Track:
     def memory_entry(self):
         an = self.analysis
         e = {"impostazioni": self.settings.to_dict(),
-             "tagli": [[float(a), float(b)] for a, b in self.cuts]}
+             "tagli": [[float(a), float(b)] for a, b in self.cuts],
+             "cue": [{"num": int(c["num"]), "t": float(c["t"]), "color": int(c["color"])}
+                     for c in self.cues]}
         if an is not None:
             e["analisi"] = {
                 "sr": int(an.sr), "bpb": int(an.bpb),
@@ -359,6 +377,7 @@ class Track:
                           downbeat_source=str(a.get("downbeat_source", "classica")),
                           ai_confidence=float(a.get("ai_confidence", float("nan"))))
             cuts = [(float(x), float(y)) for x, y in e.get("tagli", [])]
+            cues = self._cues_from(e)
             c = e.get("correzioni", {})
             orig = c.get("battiti_originali")
             beats_auto = None
@@ -374,6 +393,7 @@ class Track:
             old = (self.settings, self.analysis, self._beats_auto, self._single_edit,
                    self.manual_downbeat)
             self.settings, self.analysis = settings, an
+            self.cues = cues
             self._beats_auto = beats_auto
             self._single_edit = bool(c.get("battiti_singoli", False)) and beats_auto is not None
             self.manual_downbeat = bool(c.get("downbeat_a_mano", False))
@@ -397,12 +417,95 @@ class Track:
         try:
             e = memoria.load(self.path, any_version=True)
             cuts = [(float(x), float(y)) for x, y in (e or {}).get("tagli", [])]
+            self.cues = self._cues_from(e or {})
         except Exception:  # noqa: BLE001
             return
         if cuts and cuts != self.cuts:
             self.load()
             self.cuts = cuts
             self.audio = apply_cuts(self._audio_full, self.sr, cuts)
+
+    # ------------------------------------------------------------ cue
+    @staticmethod
+    def _cues_from(e):
+        out = {}
+        for c in e.get("cue", []) or []:
+            try:
+                num = int(c["num"])
+                if 0 <= num < djgrid.MAX_CUES:
+                    out[num] = {"num": num, "t": float(c["t"]),
+                                "color": int(c.get("color", num)) % len(djgrid.CUE_COLORS)}
+            except (KeyError, TypeError, ValueError):
+                continue
+        return [out[k] for k in sorted(out)]
+
+    def _snap(self, t):
+        """Tempo (s, brano originale) portato sul battito più vicino."""
+        if self.analyzed and len(self.analysis.beats):
+            b = self.analysis.beats
+            return float(b[int(np.argmin(np.abs(b - t)))])
+        return float(max(0.0, t))
+
+    def next_free_cue(self):
+        used = {c["num"] for c in self.cues}
+        return next((n for n in range(djgrid.MAX_CUES) if n not in used), None)
+
+    def cue(self, num):
+        return next((c for c in self.cues if c["num"] == num), None)
+
+    def set_cue(self, num, t, color=None, snap=True):
+        """Mette (o sposta) il hot cue num al tempo t (s, brano originale), sul battito
+        più vicino. Il colore resta quello di prima; per un cue nuovo è quello del posto."""
+        num = int(num)
+        if not 0 <= num < djgrid.MAX_CUES:
+            return None
+        old = self.cue(num)
+        if color is None:
+            color = old["color"] if old else num
+        c = {"num": num, "t": self._snap(t) if snap else float(max(0.0, t)),
+             "color": int(color) % len(djgrid.CUE_COLORS)}
+        self.cues = sorted([x for x in self.cues if x["num"] != num] + [c],
+                           key=lambda x: x["num"])
+        self.exported_to = None
+        self.remember()
+        return c
+
+    def set_cue_color(self, num, color):
+        c = self.cue(num)
+        if c is not None:
+            c["color"] = int(color) % len(djgrid.CUE_COLORS)
+            self.exported_to = None
+            self.remember()
+
+    def remove_cue(self, num):
+        n = len(self.cues)
+        self.cues = [c for c in self.cues if c["num"] != num]
+        if len(self.cues) != n:
+            self.exported_to = None
+            self.remember()
+
+    def clear_cues(self):
+        if self.cues:
+            self.cues = []
+            self.exported_to = None
+            self.remember()
+
+    def cue_time(self, c, synced):
+        """Tempo del cue nella vista: originale o file sincronizzato."""
+        if not synced or self.plan is None:
+            return float(c["t"])
+        p = self.plan
+        return float(np.interp(c["t"] * self.sr, p.src_anchor, p.tgt_anchor) / self.sr)
+
+    def cues_out(self, n_samples=None):
+        """[(posto, tempo s nel file sincronizzato, colore, nome)] per Serato e Rekordbox."""
+        end = (n_samples / self.sr) if n_samples else None
+        out = []
+        for c in self.cues:
+            t = max(0.0, self.cue_time(c, True))
+            if end is None or t < end:
+                out.append((c["num"], t, c["color"], ""))
+        return out
 
     def replan(self):
         """Ricalcola la griglia (veloce, senza rianalizzare)."""
@@ -629,6 +732,7 @@ class Track:
                   bar_samples=bars if s.markers else None, title=title,
                   serato_first_beat=grid[1] if (s.dj_grid and fmt == "wav") else None,
                   serato_markers=djgrid.tempo_markers(p, self.sr),
+                  serato_cues=self.cues_out(len(y)) if s.dj_grid else None,
                   artist=tags.get("artist"), album=tags.get("album"))
         if fmt != "wav":
             try:
@@ -649,7 +753,8 @@ class Track:
             extra.append(base + "_click.wav")
         if s.dj_grid:
             try:
-                extra.append(djgrid.export_grid(p, self.sr, path_out, stem, len(y)))
+                extra.append(djgrid.export_grid(p, self.sr, path_out, stem, len(y),
+                                                cues=self.cues_out(len(y))))
             except OSError as e:
                 extra.append(f"(rekordbox.xml non scritto: {e})")
         rep = make_report(self.path, path_out, self.analysis, p,
