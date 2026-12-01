@@ -332,7 +332,9 @@ def test_folder_effects_play_export_and_memory(tmp_path, monkeypatch, env):
         assert rep["effetti"]["equalizzazione_db"]["Bassi 80 Hz"] == 3.0
         assert rep["effetti"]["ampiezza_stereo_pct"] is None
         assert rep["effetti"]["compressore_pct"] == 40
-        assert rep["effetti"]["volume_finale_a_meno_0_3_db"] is True
+        # volume finale: di base −14 LUFS (il picco resta sotto −0,3 dB)
+        assert rep["effetti"]["volume_finale_a_meno_0_3_db"] is False
+        assert rep["effetti"]["volume_finale_lufs"]["lufs_obiettivo"] == -14.0
         # sposta un battito: la correzione va in memoria
         t.move_beat(4, float(t.analysis.beats[4]) + 0.015)
         moved = float(t.analysis.beats[4])
