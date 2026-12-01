@@ -1,5 +1,14 @@
 # Da fare – prossima release
 
+0.9.1 (ramo fix-0.9.1, unito in main), richiesta da Paolo il 01/12/2026 – FATTO,
+pubblicazione programmata il 02/12/2026 alle 12:00 (suo ok):
+griglia che deriva verso la fine, griglia sopra l'onda, cue sulla griglia e
+trascinabili, clic che sposta l'ascolto, metronomo con volume e LED, logo di avvio.
+Ancora da fare (approvato da Paolo, non ancora fatto):
+- trascinare le linee della griglia anche nella vista Sincronizzato (ora solo Originale);
+- cambiando un effetto durante l'ascolto c'è ancora una pausa (la nuova combinazione va
+  elaborata la prima volta) → elaborare a pezzi dal punto di ascolto.
+
 0.9 (ramo lavoro-0.9), richiesta da Paolo il 01/12/2026 – FATTO, da pubblicare con il suo ok:
 bottoni allineati, semaforo, ascolto A/B, cue manuali colorati, tonalità Camelot,
 volume in LUFS (−14 di base), copertina nei WAV, aggiornamento in un clic, inglese.

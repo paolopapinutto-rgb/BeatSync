@@ -9,6 +9,17 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.1
+- **Griglia giusta anche verso la fine**: nei brani quasi a tempo fisso in cui il tempo scivola piano in un tratto (per esempio verso la fine), BeatSync non li tratta più come «già a tempo» e li sincronizza battuta per battuta, così i colpi restano sulle linee fino all'ultimo.
+- **Linee della griglia sempre visibili**: sono disegnate sopra la forma d'onda e non vengono più coperte dove l'onda è alta.
+- **Cue sulla griglia**: un cue nuovo o spostato cade esattamente su una linea della griglia, anche nel file esportato per Serato e Rekordbox (prima poteva finire tra due linee).
+- **Cue trascinabili**: prendi un cue con il mouse (linea o bandierina) e trascinalo; quando lo lasci si aggancia alla linea più vicina. Con **Alt** premuto resta esattamente dove lo lasci. Un clic sulla bandierina porta l'ascolto sul cue.
+- **Clic durante l'ascolto**: la riproduzione salta subito nel punto cliccato, senza fermarsi. Per spostare una linea della griglia bisogna trascinarla, un clic semplice sposta l'ascolto.
+- **Play più rapido**: l'audio pronto resta in memoria, quindi ripartire, cambiare vista (A/B) e saltare sono immediati.
+- **Metronomo regolabile**: il clic si sente sopra la musica, con il suo volume da 0 a 200% (accanto al BPM, in alto a destra; resta ricordato). Accenderlo, spegnerlo o cambiarne il volume non interrompe l'ascolto.
+- **LED del battito** accanto al BPM: lampeggia a ogni battito che si sente, rosso sul «1» e verde sugli altri.
+- **Logo di avvio** «BeatSync by AudioLab» mentre il programma si carica.
+
 ### Novità della 0.9
 - **Barra più ordinata**: i pulsanti dello stesso gruppo (Originale | Sincronizzato, Taglia | Annulla, zoom…) restano sempre sulla stessa riga, hanno tutti la stessa altezza e sono larghi quanto il loro testo.
 - **Semaforo** accanto a ogni brano: verde = analisi sicura, giallo = da controllare, rosso = quasi certamente da correggere. I motivi sono nella scheda Analisi; le correzioni fatte a mano contano come sicure.
