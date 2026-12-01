@@ -1,0 +1,82 @@
+"""Ascolto: salto immediato (seek) senza fermare la scheda audio (sounddevice finto)."""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from beatsync.player import Player  # noqa: E402
+
+
+class _Stop(Exception):
+    pass
+
+
+class _FakeStream:
+    def __init__(self, samplerate, channels, dtype, callback, latency):
+        self.cb, self.channels = callback, channels
+        self.active, self.time, self.latency = False, 0.0, 0.0
+        self.started = 0
+
+    def start(self):
+        self.active = True
+        self.started += 1
+
+    def abort(self):
+        self.active = False
+
+    def close(self):
+        pass
+
+    def block(self, frames=256):
+        out = np.zeros((frames, self.channels), np.float32)
+        ti = type("TI", (), {"outputBufferDacTime": self.time})
+        try:
+            self.cb(out, frames, ti, None)
+        except _Stop:
+            self.active = False
+        return out
+
+
+class _FakeSD:
+    CallbackStop = _Stop
+
+    def __init__(self):
+        self.streams = []
+
+    def OutputStream(self, **kw):
+        s = _FakeStream(**kw)
+        self.streams.append(s)
+        return s
+
+
+def _player():
+    p = Player.__new__(Player)
+    Player.__init__(p)
+    p._sd = _FakeSD()
+    p.backend = "sounddevice"
+    return p
+
+
+def test_seek_jumps_without_restarting():
+    sr = 1000
+    audio = (np.arange(10 * sr) / sr).astype(np.float32)[:, None] / 20  # valore = tempo/20
+    p = _player()
+    y = Player.prepare(audio)
+    p.play(y, sr, 2.0, prepared=True)
+    st = p._sd.streams[0]
+    out = st.block()
+    assert abs(out[0, 0] * 20 - 2.0) < 1e-3
+    assert p.seek(7.5)
+    assert abs(p.position() - 7.5) < 1e-3          # subito, prima del blocco dopo
+    out = st.block()
+    assert abs(out[0, 0] * 20 - 7.5) < 1e-3
+    assert len(p._sd.streams) == 1 and st.started == 1   # stessa scheda, mai fermata
+    p.stop()
+    assert not p.seek(1.0)                          # da fermo non salta
+
+
+def test_prepare_clips_and_adds_channel():
+    y = Player.prepare(np.array([0.5, 2.0, -3.0]))
+    assert y.shape == (3, 1) and y.dtype == np.float32
+    assert y.max() == 1.0 and y.min() == -1.0
