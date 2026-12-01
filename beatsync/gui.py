@@ -2363,7 +2363,18 @@ class App:
                 c.create_rectangle(self._t2x(a, w), top, self._t2x(b, w), bot,
                                    fill=C["red"], stipple="gray25", outline="")
 
-        # griglia
+        # forma d'onda: completa (blu) + bassi/cassa (arancio)
+        mn, mx, lmn, lmx = pk.columns(t0, t1, w)
+        xs = np.arange(w, dtype=float)
+        for lo_arr, hi_arr, col in ((mn, mx, C["wave"]), (lmn, lmx, C["wave_low"])):
+            if not np.any(hi_arr - lo_arr):
+                continue
+            up = np.column_stack([xs, mid - hi_arr * amp]).ravel()
+            dn = np.column_stack([xs[::-1], mid - lo_arr[::-1] * amp]).ravel()
+            c.create_polygon(*np.concatenate([up, dn]).tolist(), fill=col, outline="")
+        c.create_line(0, mid, w, mid, fill=C["line"])
+
+        # griglia sopra la forma d'onda (prima restava coperta dove l'onda è alta)
         if t.analyzed:
             times, down, bars = t.grid_synced() if synced else t.grid_original()
             px_beat = w / max(1e-9, (t1 - t0)) * (t.plan.bar_len / t.settings.bpb)
@@ -2381,17 +2392,6 @@ class App:
                                       font=F_SMALL, text=str(int(bn)))
                 elif px_beat >= 6:
                     c.create_line(x, top, x, bot, fill=C["beat"], width=1)
-
-        # forma d'onda: completa (blu) + bassi/cassa (arancio)
-        mn, mx, lmn, lmx = pk.columns(t0, t1, w)
-        xs = np.arange(w, dtype=float)
-        for lo_arr, hi_arr, col in ((mn, mx, C["wave"]), (lmn, lmx, C["wave_low"])):
-            if not np.any(hi_arr - lo_arr):
-                continue
-            up = np.column_stack([xs, mid - hi_arr * amp]).ravel()
-            dn = np.column_stack([xs[::-1], mid - lo_arr[::-1] * amp]).ravel()
-            c.create_polygon(*np.concatenate([up, dn]).tolist(), fill=col, outline="")
-        c.create_line(0, mid, w, mid, fill=C["line"])
         if t.analyzed and t.cues:
             self._draw_cues(c, w, top, bot, t, synced)
 
