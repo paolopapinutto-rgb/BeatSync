@@ -708,8 +708,8 @@ class App:
         ttk.Button(r3, text="↶", width=3, command=self.undo_cut).pack(side="right", padx=(0, 4))
         self.v_cuts = tk.StringVar(value="nessun taglio")
         ttk.Label(c, textvariable=self.v_cuts, style="Dim.TLabel").pack(anchor="w", pady=(2, 0))
-        ttk.Label(c, text="Trascina sulla forma d'onda per selezionare (Maiusc+clic allunga), "
-                          "poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo taglio.",
+        ttk.Label(c, text="Seleziona trascinando sulla forma d'onda, poi «✂ Taglia» o Canc; "
+                          "Ctrl+Z annulla.",
                   style="Dim.TLabel", wraplength=self.px(250), justify="left").pack(anchor="w", pady=(2, 4))
         r4 = ttk.Frame(c)
         r4.pack(fill="x")
