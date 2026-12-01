@@ -90,9 +90,14 @@ class FakePlayer:
         self.started = []
         self._pos = None
 
-    def play(self, y, sr, start=0.0):
+    def play(self, y, sr, start=0.0, prepared=False):
         self.playing, self._pos = True, start + 1.25
         self.started.append((len(y), sr, start))
+
+    def seek(self, pos):
+        if self.playing:
+            self._pos = pos
+        return self.playing
 
     def stop(self):
         self.playing = False
