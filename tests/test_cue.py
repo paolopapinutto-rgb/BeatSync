@@ -140,3 +140,12 @@ def test_cue_on_grid_line_with_steady_tempo(tmp_path):
     assert t.plan.steady_tempo
     for i in (5, 17, 40, len(an.beats) - 6):
         _assert_on_grid(t, t.set_cue(0, an.beats[i] + 0.03))
+
+
+def test_playback_parts_click_is_separate(tmp_path):
+    """Per l'ascolto il metronomo resta separato dall'audio, lungo uguale."""
+    t = _track(tmp_path)
+    for synced in (False, True):
+        y, click = t.playback_parts(synced)
+        assert click is not None and len(click) == len(y) and click.ndim == 1
+        assert np.max(np.abs(click)) > 0.5

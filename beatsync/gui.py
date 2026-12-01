@@ -425,6 +425,23 @@ class App:
         A(ttk.Checkbutton(tb, text="✨ Effetti", variable=self.v_fx, style="Toolbutton"), before=8)
         A(ttk.Checkbutton(tb, text="Metronomo", variable=self.v_metro,
                           command=self._metro_changed), before=8)
+        # LED del battito (rosso sul «1», verde sugli altri) e volume del metronomo
+        mf = ttk.Frame(tb)
+        d = self.px(14)
+        self.led = tk.Canvas(mf, width=d, height=d, bg=C["panel"], highlightthickness=0, bd=0)
+        self.led.create_oval(2, 2, d - 2, d - 2, fill=C["trough"], outline="", tags="led")
+        self.led.pack(side="left")
+        self._led_state = None
+        self._led_grid = None
+        try:
+            vol = float(config.load_value("volume_metronomo", 100))
+        except (TypeError, ValueError):
+            vol = 100.0
+        self.v_metro_vol = tk.DoubleVar(value=min(200.0, max(0.0, vol)))
+        self._metro_save_after = None
+        ttk.Scale(mf, from_=0, to=200, variable=self.v_metro_vol, length=self.px(70),
+                  command=lambda v: self._metro_vol_changed()).pack(side="left", padx=(4, 0))
+        A(mf, before=4)
         self.v_follow = tk.BooleanVar(value=True)
         A(ttk.Checkbutton(tb, text="Segui", variable=self.v_follow))
         tb.separator()
@@ -956,6 +973,8 @@ class App:
         self.lst_frame.configure(bg=C["field"])
         self.dots.configure(bg=C["field"])
         self._draw_dots()
+        self.led.configure(bg=C["panel"])
+        self._led_state = "ridisegna"             # colori del tema nuovo al prossimo giro
         for cv in (self.ov, self.sc, self.wave):
             cv.configure(bg=C["canvas"])
         self.log.configure(bg=C["logbg"], fg=C["dim"])
@@ -1118,6 +1137,7 @@ class App:
             if el >= 2:
                 self.v_status.set(f"{self._job_label}  {el // 60}:{el % 60:02d}")
         self._update_playhead()
+        self._update_led()
         self.root.after(40, self._tick)
 
     # ============================================================ brani
@@ -2105,38 +2125,73 @@ class App:
         synced = bool(self.v_synced.get())
         if synced and not t.analyzed:
             return
-        metro = bool(self.v_metro.get())
         start = self.cursor
-        key = self._play_key(t, synced, metro)
+        key = self._play_key(t, synced)
         hit = self._pcache.get(synced)
         if hit is not None and hit[0] == key:
             # audio già pronto: parte subito, senza rielaborare il brano
-            self.player.play(hit[1], t.sr, start, prepared=True)
-            self.play_track, self.play_synced = t, synced
-            self.btn_play.configure(text="■  Stop")
+            self._play_now(t, synced, hit[1], hit[2], start)
             return
 
         def job():
-            return Player.prepare(t.playback_audio(synced, metro))
+            y, click = t.playback_parts(synced)
+            return Player.prepare(y), click
 
-        def done(y):
+        def done(res):
+            y, click = res
             if self.cur is t:
-                self._pcache[synced] = (key, y)
+                self._pcache[synced] = (key, y, click)
             if self.cur is not t or bool(self.v_synced.get()) != synced:
                 return
-            self.player.play(y, t.sr, start, prepared=True)
-            self.play_track, self.play_synced = t, synced
-            self.btn_play.configure(text="■  Stop")
+            self._play_now(t, synced, y, click, start)
         self.player.stop()
         self.submit("Preparo l'ascolto…", job, done, key=("play",))
 
-    def _play_key(self, t, synced, metro):
+    def _play_now(self, t, synced, y, click, start):
+        self.player.play(y, t.sr, start, prepared=True, click=click,
+                         click_gain=self._metro_gain())
+        self.play_track, self.play_synced = t, synced
+        self._led_grid = None
+        if t.analyzed:
+            times, down, _ = t.grid_synced() if synced else t.grid_original()
+            self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
+        self.btn_play.configure(text="■  Stop")
+
+    def _metro_gain(self):
+        """Volume del metronomo per il lettore: 100% = clic forte, 0 = spento."""
+        if not self.v_metro.get():
+            return 0.0
+        return float(self.v_metro_vol.get()) / 100.0
+
+    def _metro_vol_changed(self):
+        if self.v_metro.get() and self.player.playing:
+            self.player.set_click_gain(self._metro_gain())   # dal vivo; ripartire sarebbe troppo
+        if self._metro_save_after:
+            self.root.after_cancel(self._metro_save_after)
+        self._metro_save_after = self.root.after(
+            500, lambda: config.save_value("volume_metronomo", round(float(self.v_metro_vol.get()))))
+
+    def _update_led(self):
+        """LED del battito: acceso per un attimo su ogni battito di quello che si sente."""
+        state = None
+        pos = self.player.position() if self.player.playing else None
+        g = self._led_grid
+        if pos is not None and g is not None and len(g[0]):
+            i = int(np.searchsorted(g[0], pos, side="right")) - 1
+            if i >= 0 and pos - g[0][i] < 0.1:
+                state = "down" if g[1][i] else "beat"
+        if state != self._led_state:
+            self._led_state = state
+            col = {"down": C["red"], "beat": C["green"]}.get(state, C["trough"])
+            self.led.itemconfigure("led", fill=col)
+
+    def _play_key(self, t, synced):
         """Cosa determina l'audio di ascolto: se non cambia, si riusa quello pronto.
         L'audio del brano si confronta per identità (cambia con i tagli)."""
         s = t.settings
         fx = tuple(repr(getattr(s, f, None)) for f in FX_FIELDS)
         grid = t._key() if t.analyzed else None
-        return (_Same(t), _Same(t.audio), synced, metro, grid, fx)
+        return (_Same(t), _Same(t.audio), synced, grid, fx)
 
     def _seek_to_cursor(self):
         """Durante l'ascolto porta subito la riproduzione sul cursore (senza fermarsi
@@ -2153,6 +2208,8 @@ class App:
         self.btn_play.configure(text="▶  Ascolta")
 
     def _metro_changed(self):
+        if self.player.playing and self.player.set_click_gain(self._metro_gain()):
+            return                               # acceso/spento al volo, senza pause
         self._restart_if_playing()
 
     def _restart_if_playing(self):

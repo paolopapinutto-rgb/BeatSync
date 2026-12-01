@@ -190,9 +190,14 @@ def test_window_analyze_export(tmp_path, monkeypatch):
                 self.started = []
                 self.seeks = []
 
-            def play(self, y, sr, start, prepared=False):
+            def play(self, y, sr, start, prepared=False, click=None, click_gain=0.0):
                 self.playing = True
                 self.started.append(start)
+                self.click, self.gain = click, click_gain
+
+            def set_click_gain(self, g):
+                self.gain = g
+                return True
 
             def seek(self, pos):
                 self.seeks.append(pos)
@@ -230,6 +235,26 @@ def test_window_analyze_export(tmp_path, monkeypatch):
             app.stop_play()
             app.start_play()
             assert len(fp.started) == n0 + 1 and app._active == 0
+            # metronomo: acceso, spento e volume cambiano al volo, senza ripartire
+            assert fp.click is not None and len(fp.click) > 0 and fp.gain == 0.0
+            app.v_metro.set(True)
+            app._metro_changed()
+            assert len(fp.started) == n0 + 1 and fp.gain == app.v_metro_vol.get() / 100
+            app.v_metro_vol.set(150.0)
+            app._metro_vol_changed()
+            assert abs(fp.gain - 1.5) < 1e-9 and len(fp.started) == n0 + 1
+            app.v_metro.set(False)
+            app._metro_changed()
+            assert fp.gain == 0.0 and len(fp.started) == n0 + 1
+            # LED: acceso sul battito che si sente, rosso sul «1»
+            times, down = app._led_grid
+            k = int(np.argmax(down))
+            fp.position = lambda: float(times[k]) + 0.02
+            app._update_led()
+            assert app._led_state == "down"
+            fp.position = lambda: float(times[k]) + 0.3
+            app._update_led()
+            assert app._led_state is None
             app.stop_play()
         finally:
             app.player = real_player
