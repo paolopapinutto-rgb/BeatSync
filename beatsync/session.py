@@ -487,7 +487,22 @@ class Track:
         return [out[k] for k in sorted(out)]
 
     def _snap(self, t):
-        """Tempo (s, brano originale) portato sul battito più vicino."""
+        """Tempo (s, brano originale) portato sul battito più vicino.
+
+        Con la griglia pronta si aggancia alla linea della griglia del file sincronizzato
+        (quella che finisce nel file e nei software DJ) e si riporta sul brano originale:
+        i battiti rilevati possono essere qualche ms fuori dalla griglia (tempo fisso
+        regolarizzato, battiti dentro la battuta), e il cue cadrebbe tra due linee."""
+        p = self.plan if self.analyzed else None
+        if p is not None:
+            try:
+                times = self.grid_synced()[0]
+            except Exception:
+                times = []
+            if len(times):
+                ts = np.interp(t * self.sr, p.src_anchor, p.tgt_anchor) / self.sr
+                g = float(times[int(np.argmin(np.abs(times - ts)))])
+                return float(max(0.0, np.interp(g * self.sr, p.tgt_anchor, p.src_anchor) / self.sr))
         if self.analyzed and len(self.analysis.beats):
             b = self.analysis.beats
             return float(b[int(np.argmin(np.abs(b - t)))])

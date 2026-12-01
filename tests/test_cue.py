@@ -48,17 +48,26 @@ def test_markers2_roundtrip():
     assert _decode_markers2(data) == [(0, 1000, (0xCC, 0, 0)), (2, 12346, (0, 0xCC, 0))]
 
 
+def _assert_on_grid(t, c):
+    """Il cue cade esattamente su una linea della griglia del file sincronizzato."""
+    times = t.grid_synced()[0]
+    ts = t.cue_time(c, True)
+    assert np.min(np.abs(times - ts)) < 1e-4
+
+
 def test_set_move_color_remove(tmp_path):
     t = _track(tmp_path)
     b = t.analysis.beats
     c = t.set_cue(0, b[4] + 0.04)                 # finisce sul battito più vicino
-    assert abs(c["t"] - b[4]) < 1e-9 and c["color"] == 0
+    assert abs(c["t"] - b[4]) < 0.025 and c["color"] == 0
+    _assert_on_grid(t, c)
     assert t.next_free_cue() == 1
     t.set_cue(3, b[9])
     assert t.cue(3)["color"] == 3
     t.set_cue_color(3, 6)
     t.set_cue(3, b[12])                           # spostato: il colore resta
-    assert t.cue(3)["color"] == 6 and abs(t.cue(3)["t"] - b[12]) < 1e-9
+    assert t.cue(3)["color"] == 6 and abs(t.cue(3)["t"] - b[12]) < 0.025
+    _assert_on_grid(t, t.cue(3))
     t.remove_cue(0)
     assert [c["num"] for c in t.cues] == [3] and t.next_free_cue() == 0
     t.clear_cues()
@@ -116,3 +125,18 @@ def test_export_writes_cues(tmp_path):
     r, g, bb = djgrid.cue_rgb(4)
     assert (hot["7"].get("Red"), hot["7"].get("Green"), hot["7"].get("Blue")) == (str(r), str(g), str(bb))
     assert abs(float(hot["0"].get("Start")) - want[0][1]) < 0.002
+
+
+def test_cue_on_grid_line_with_steady_tempo(tmp_path):
+    """Brano a tempo fisso con battiti rilevati un po' imprecisi: il cue va sulla
+    linea della griglia, non sul battito rilevato (che cadrebbe tra due linee)."""
+    t = _track(tmp_path, bars=24)
+    rng = np.random.default_rng(3)
+    an = t.analysis
+    per = float(np.median(np.diff(an.beats)))
+    an.beats = an.beats[0] + per * np.arange(len(an.beats)) + rng.normal(0, 0.006, len(an.beats))
+    an.beats_refined = np.ones(len(an.beats), bool)
+    t.replan()
+    assert t.plan.steady_tempo
+    for i in (5, 17, 40, len(an.beats) - 6):
+        _assert_on_grid(t, t.set_cue(0, an.beats[i] + 0.03))

@@ -133,7 +133,7 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app.cursor = float(t.analysis.beats[2]) + 0.03
         c0 = app.add_cue(0)
         c1 = app.add_cue()                         # primo posto libero
-        assert c0["num"] == 0 and c1["num"] == 1 and abs(c0["t"] - t.analysis.beats[2]) < 1e-9
+        assert c0["num"] == 0 and c1["num"] == 1 and abs(c0["t"] - t.analysis.beats[2]) < 0.025
         app.redraw()
         root.update()
         assert len(app.wave.find_withtag("cue")) >= 3
