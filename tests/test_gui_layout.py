@@ -90,7 +90,10 @@ class FakePlayer:
         self.started = []
         self._pos = None
 
-    def play(self, y, sr, start=0.0, prepared=False):
+    def set_click_gain(self, g):
+        return True
+
+    def play(self, y, sr, start=0.0, prepared=False, click=None, click_gain=0.0):
         self.playing, self._pos = True, start + 1.25
         self.started.append((len(y), sr, start))
 

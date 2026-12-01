@@ -769,6 +769,19 @@ class Track:
             y = y + click_track(len(y), self.sr, times, down)[:, None]
         return y
 
+    def playback_parts(self, synced):
+        """(audio con effetti, metronomo mono a volume 1 o None) per l'ascolto: il
+        metronomo resta separato, così il lettore lo mixa dal vivo col volume scelto."""
+        if synced:
+            y = self.render_preview(fast=True)
+            times, down, _ = self.grid_synced()
+        else:
+            y = self.audio
+            times, down, _ = self.grid_original() if self.analyzed else ([], [], [])
+        y, _ = effects.apply(y, self.sr, self.settings)
+        click = click_track(len(y), self.sr, times, down, gain=1.0) if len(times) else None
+        return y, click
+
     # ------------------------------------------------------------ export
     def default_output(self, folder=None):
         stem = os.path.splitext(self.name)[0]

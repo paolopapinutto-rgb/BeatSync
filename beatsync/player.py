@@ -34,7 +34,9 @@ class Player:
         self._buf = None            # tutto il brano (si salta dentro senza ripartire)
         self._idx = 0               # prossimo campione da mandare alla scheda
         self._seek_to = None        # salto chiesto, lo esegue la callback al blocco dopo
-        self._src = None            # (audio, sr) dell'ultimo play, per gli altri motori
+        self._src = None            # (audio, sr, clic) dell'ultimo play, per gli altri motori
+        self._click = None          # metronomo (mono, lungo come il brano), mixato dal vivo
+        self.click_gain = 0.0       # volume del metronomo (0 = spento)
         self._cb_frame = 0          # primo campione dell'ultimo blocco mandato
         self._cb_dac = 0.0          # quando quel blocco arriva alle casse (orologio dello stream)
         self._t_start = None
@@ -102,7 +104,13 @@ class Player:
             else:
                 i = self._idx
             n = max(0, min(frames, len(self._buf) - i))
-            outdata[:n] = self._buf[i:i + n]
+            k, g = self._click, self.click_gain
+            if k is not None and g > 0 and n:
+                blk = self._buf[i:i + n] + (g * k[i:i + n])[:, None]
+                np.clip(blk, -1, 1, out=blk)
+                outdata[:n] = blk
+            else:
+                outdata[:n] = self._buf[i:i + n]
             if n < frames:
                 outdata[n:] = 0
             self._cb_frame = i
@@ -127,25 +135,33 @@ class Player:
             y = y[:, None]
         return np.ascontiguousarray(y)
 
-    def play(self, audio, sr, start=0.0, prepared=False):
-        """prepared=True: audio già passato da prepare() (non si copia di nuovo)."""
+    def play(self, audio, sr, start=0.0, prepared=False, click=None, click_gain=0.0):
+        """prepared=True: audio già passato da prepare() (non si copia di nuovo).
+        click: metronomo mono lungo come audio, mixato dal vivo con volume click_gain
+        (si cambia durante l'ascolto con set_click_gain, senza ripartire)."""
         self.stop()
         if not self.available:
             raise RuntimeError("Nessun motore audio disponibile per l'ascolto.")
         i0 = int(max(0.0, start) * sr)
         if i0 >= len(audio):
             return
+        self._click = None if click is None else np.asarray(click, np.float32)
+        self.click_gain = float(click_gain)
         if self.backend == "sounddevice":
             # tutto il brano nella scheda, a partire da i0: un salto è immediato (seek)
             full = audio if prepared else self.prepare(audio)
-            self._src = (full, sr)
+            self._src = (full, sr, self._click)
             self._pos0 = 0.0
             self._dur = len(full) / sr
             self._play_stream(full, sr, i0)
             self._t_start = time.monotonic()
             return
-        self._src = (audio, sr)
-        seg = self.prepare(audio[i0:])
+        self._src = (audio, sr, self._click)
+        seg = audio[i0:]
+        if self._click is not None and self.click_gain > 0:
+            seg = (seg if seg.ndim == 2 else seg[:, None]) + \
+                (self.click_gain * self._click[i0:i0 + len(seg)])[:, None]
+        seg = self.prepare(seg)
         self._pos0 = i0 / sr
         self._dur = len(seg) / sr
         fd, self._tmp = tempfile.mkstemp(suffix=".wav")
@@ -172,11 +188,16 @@ class Player:
             self._cb_dac = 0.0
             return True
         if self._src is not None:
-            audio, sr = self._src
-            self.play(audio, sr, pos, prepared=True)
+            audio, sr, click = self._src
+            self.play(audio, sr, pos, prepared=True, click=click, click_gain=self.click_gain)
             return True
         return False
 
+    def set_click_gain(self, gain):
+        """Volume del metronomo durante l'ascolto. True se cambia subito (sounddevice);
+        False se con questo motore bisogna ripartire perché si senta."""
+        self.click_gain = float(gain)
+        return self._stream is not None
     def stop(self):
         if self._stream is not None:
             try:

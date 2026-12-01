@@ -80,3 +80,22 @@ def test_prepare_clips_and_adds_channel():
     y = Player.prepare(np.array([0.5, 2.0, -3.0]))
     assert y.shape == (3, 1) and y.dtype == np.float32
     assert y.max() == 1.0 and y.min() == -1.0
+
+
+def test_click_mixed_live_and_volume_changes_at_once():
+    sr = 1000
+    audio = np.full((5 * sr, 1), 0.1, np.float32)
+    click = np.zeros(5 * sr, np.float32)
+    click[::500] = 1.0                               # un clic ogni mezzo secondo
+    p = _player()
+    p.play(audio, sr, 0.0, prepared=True, click=click, click_gain=0.0)
+    st = p._sd.streams[0]
+    out = st.block(500)
+    assert np.allclose(out[:, 0], 0.1)               # metronomo spento
+    assert p.set_click_gain(0.5)                     # dal vivo, senza ripartire
+    out = st.block(500)
+    assert abs(out[0, 0] - 0.6) < 1e-6 and abs(out[1, 0] - 0.1) < 1e-6
+    p.set_click_gain(2.0)
+    out = st.block(500)
+    assert out[0, 0] == 1.0                          # mai oltre il massimo
+    assert len(p._sd.streams) == 1 and st.started == 1
