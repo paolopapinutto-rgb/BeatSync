@@ -420,3 +420,68 @@ def test_theme_toggle_light_win98(tmp_path, monkeypatch, env):
         assert app.theme == "scuro" and app.wave.cget("bg") == gui.THEMES["scuro"]["canvas"]
     finally:
         app._quit()
+
+
+@needs_display
+def test_english_interface(tmp_path, monkeypatch, env):
+    """Interfaccia in inglese (scelta nella finestra Info): nessun testo italiano rimasto."""
+    from beatsync import config, i18n
+    gui, _n = env
+    config.save_value("lingua", "en")
+    folder = _make_folder(tmp_path / "music", n=1)
+    i18n.misses.clear()
+    root, app = _new_app(gui)
+    try:
+        assert i18n.LANG == "en"
+        _open_folder(app, root, folder, monkeypatch, gui)
+        t = app.tracks[0]
+        texts = []
+
+        def walk(w):
+            try:
+                texts.append(str(w.cget("text")))
+            except tk.TclError:
+                pass
+            for c in w.winfo_children():
+                walk(c)
+        for i in range(5):
+            app.nb.select(i)
+            _pump(root, at_least=0.2)
+        app._toggle_view()
+        _pump(root, lambda: app._active == 0)
+        app.cursor = float(t.analysis.beats[2])
+        app.add_cue(0)
+        app.remove_cue(0)
+        app.cut_selection()                          # niente selezione: avviso nella barra
+        app.v_norm.set(True)
+        app.v_fx.set(True)
+        _pump(root, at_least=0.3)
+        app.fx_description(t.settings)
+        about = app.show_about()
+        _pump(root, at_least=0.2)
+        walk(root)
+        walk(about)
+        tabs = [app.nb.tab(i, "text") for i in range(5)]
+        about.destroy()
+        joined = "\n".join(texts)
+        print("schede:", tabs)
+        assert tabs == ["Grid", "Corrections", "Effects", "Export", "Analysis"]
+        for s in ("Open folder", "📂  Open tracks", "Made by AudioLab", "Language / Lingua",
+                  "Final volume", "Key"):
+            assert s in joined, s
+        assert "Grid and Synchronization" in root.title()
+        assert gui.ROUND_OPTS[-1][0] == "none" and gui.NORM_OPTS[0][0] == "−14 LUFS (recommended)"
+        assert app.v_key.get().startswith("automatic")
+        left = sorted(m for m in i18n.misses if not m.lower().endswith((".wav", ".wav…")))
+        print("NON TRADOTTI:", left)
+        assert not left, left
+    finally:
+        app._quit()
+        i18n.set_language("it")
+        config.save_value("lingua", "it")
+    # di nuovo in italiano: gli elenchi tornano come prima
+    root, app = _new_app(gui)
+    try:
+        assert gui.ROUND_OPTS[-1][0] == "nessuno" and app.nb.tab(1, "text") == "Correzioni"
+    finally:
+        app._quit()
