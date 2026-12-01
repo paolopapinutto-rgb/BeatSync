@@ -425,23 +425,6 @@ class App:
         A(ttk.Checkbutton(tb, text="✨ Effetti", variable=self.v_fx, style="Toolbutton"), before=8)
         A(ttk.Checkbutton(tb, text="Metronomo", variable=self.v_metro,
                           command=self._metro_changed), before=8)
-        # LED del battito (rosso sul «1», verde sugli altri) e volume del metronomo
-        mf = ttk.Frame(tb)
-        d = self.px(14)
-        self.led = tk.Canvas(mf, width=d, height=d, bg=C["panel"], highlightthickness=0, bd=0)
-        self.led.create_oval(2, 2, d - 2, d - 2, fill=C["trough"], outline="", tags="led")
-        self.led.pack(side="left")
-        self._led_state = None
-        self._led_grid = None
-        try:
-            vol = float(config.load_value("volume_metronomo", 100))
-        except (TypeError, ValueError):
-            vol = 100.0
-        self.v_metro_vol = tk.DoubleVar(value=min(200.0, max(0.0, vol)))
-        self._metro_save_after = None
-        ttk.Scale(mf, from_=0, to=200, variable=self.v_metro_vol, length=self.px(70),
-                  command=lambda v: self._metro_vol_changed()).pack(side="left", padx=(4, 0))
-        A(mf, before=4)
         self.v_follow = tk.BooleanVar(value=True)
         A(ttk.Checkbutton(tb, text="Segui", variable=self.v_follow))
         tb.separator()
@@ -528,6 +511,25 @@ class App:
         self.v_bpm_big = tk.StringVar(value="--- BPM")
         self.lbl_bpm = ttk.Label(head, textvariable=self.v_bpm_big, style="Big.TLabel")
         self.lbl_bpm.pack(side="right")
+        # accanto al BPM: LED del battito (rosso sul «1», verde sugli altri) e volume del
+        # metronomo (qui e non nella barra: la barra non deve andare a capo prima)
+        mf = ttk.Frame(head, style="Bg.TFrame")
+        ttk.Label(mf, text="Metronomo", style="Sub.TLabel").pack(side="left", padx=(0, 6))
+        d = self.px(18)
+        self.led = tk.Canvas(mf, width=d, height=d, bg=C["bg"], highlightthickness=0, bd=0)
+        self.led.create_oval(2, 2, d - 2, d - 2, fill=C["trough"], outline="", tags="led")
+        self.led.pack(side="left")
+        self._led_state = None
+        self._led_grid = None
+        try:
+            vol = float(config.load_value("volume_metronomo", 100))
+        except (TypeError, ValueError):
+            vol = 100.0
+        self.v_metro_vol = tk.DoubleVar(value=min(200.0, max(0.0, vol)))
+        self._metro_save_after = None
+        ttk.Scale(mf, from_=0, to=200, variable=self.v_metro_vol, length=self.px(70),
+                  command=lambda v: self._metro_vol_changed()).pack(side="left", padx=(4, 0))
+        mf.pack(side="right", padx=(0, self.px(12)))
         hl = ttk.Frame(head, style="Bg.TFrame", width=10)
         hl.pack(side="left", fill="x", expand=True)
         self.v_title = tk.StringVar(value="Nessun brano")
@@ -973,7 +975,7 @@ class App:
         self.lst_frame.configure(bg=C["field"])
         self.dots.configure(bg=C["field"])
         self._draw_dots()
-        self.led.configure(bg=C["panel"])
+        self.led.configure(bg=C["bg"])
         self._led_state = "ridisegna"             # colori del tema nuovo al prossimo giro
         for cv in (self.ov, self.sc, self.wave):
             cv.configure(bg=C["canvas"])
