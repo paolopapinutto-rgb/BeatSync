@@ -1677,10 +1677,30 @@ class App:
         return i if abs(xs[i] - x) <= px else None
 
     def _wave_hover(self, e):
-        self.wave.config(cursor="sb_h_double_arrow" if self._beat_near(e.x) is not None else "")
+        if self._cue_hit(e.x, e.y) is not None:
+            cur = "hand2"
+        elif self._beat_near(e.x) is not None:
+            cur = "sb_h_double_arrow"
+        else:
+            cur = ""
+        self.wave.config(cursor=cur)
+
+    @staticmethod
+    def _alt_down(e):
+        """Alt (Option sul Mac) premuto durante l'evento del mouse."""
+        mask = 0x20000 if sys.platform.startswith("win") else (
+            0x0010 if sys.platform == "darwin" else 0x0008)
+        return bool(getattr(e, "state", 0) & mask)
 
     def _wave_drag(self, e):
         if not self._drag:
+            return
+        if self._drag.get("cue") is not None:
+            h = max(1, self.wave.winfo_height())
+            self.wave.delete("dragline")
+            self.wave.create_line(e.x, 0, e.x, h, fill=self._drag["col"], width=2, dash=(4, 2),
+                                  tags="dragline")
+            self._drag["x"] = e.x
             return
         if self._drag.get("sel"):
             self._drag["x"] = e.x
@@ -1696,6 +1716,9 @@ class App:
     def _wave_release(self, e):
         d, self._drag = self._drag, None
         self.wave.delete("dragline")
+        if d and d.get("cue") is not None:
+            self._cue_release(d, e)
+            return
         if d and d.get("sel"):
             if abs(d["x"] - d["x0"]) < 3:          # solo un clic: niente selezione
                 if self.sel:
@@ -1723,6 +1746,13 @@ class App:
     def _wave_click(self, e, shift=False):
         t = self.cur
         if not (t and t.loaded):
+            return
+        hit = None if shift else self._cue_hit(e.x, e.y)
+        if hit is not None:
+            # trascinando un cue lo si sposta (ha la precedenza sulle linee della griglia)
+            c, on_flag = hit
+            self._drag = {"cue": c["num"], "flag": on_flag, "x0": e.x, "x": e.x,
+                          "col": cue_hex(c["color"])}
             return
         i = self._beat_near(e.x)
         if i is not None:
@@ -1911,6 +1941,47 @@ class App:
             if d <= tol and d < bd:
                 best, bd = c, d
         return best
+
+    def _cue_hit(self, x, y):
+        """(cue, sulla_bandierina) sotto il mouse, oppure None. La bandierina con il
+        numero sta a destra della linea, in alto (vedi _draw_cues)."""
+        t = self.cur
+        if not (t and t.analyzed and t.cues):
+            return None
+        w = max(1, self.wave.winfo_width())
+        synced = bool(self.v_synced.get())
+        top, fw, fh = self.px(22), self.px(16), self.px(14)
+        for c in t.cues:
+            cx = float(self._t2x(t.cue_time(c, synced), w))
+            if cx <= x <= cx + fw and top <= y <= top + fh:
+                return c, True
+        c = self._cue_at_x(x)
+        return (c, False) if c is not None else None
+
+    def _cue_release(self, d, e):
+        """Fine del trascinamento di un cue: si aggancia alla linea della griglia più
+        vicina (con Alt resta dove è stato lasciato). Clic senza trascinare: sulla
+        bandierina porta l'ascolto sul cue, sulla linea lo porta nel punto cliccato."""
+        t = self.cur
+        c = t.cue(d["cue"]) if (t and t.analyzed) else None
+        if c is None:
+            return
+        synced = bool(self.v_synced.get())
+        if abs(d["x"] - d["x0"]) < 3:
+            tm = t.cue_time(c, synced) if d["flag"] else self._x2t(e.x)
+            self.cursor = max(0.0, tm)
+            if self.player.playing:
+                self.start_play()
+            self.redraw()
+            return
+        new_t = self._x2t(d["x"])
+        if synced:
+            new_t = self._map_time(t, new_t, False)
+        free = self._alt_down(e)
+        c = t.set_cue(d["cue"], new_t, snap=not free)
+        self._log(f"Cue {c['num'] + 1} spostato a {fmt_time(t.cue_time(c, synced))}"
+                  + (" (senza aggancio)" if free else ""))
+        self.redraw()
 
     def _cue_menu(self, c, e):
         t = self.cur
@@ -2474,6 +2545,7 @@ class App:
             "Mouse: clic = punto di ascolto · rotellina = scorri · Ctrl+rotellina = zoom\n"
             "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab o B = cambia vista (anche ascoltando: confronto A/B)\n"
             "Cue: «◆ Cue» o tasti 1–8 = hot cue nel punto attuale, sul battito più vicino · "
+            "trascina un cue per spostarlo (Alt = senza aggancio) · "
             "tasto destro su un cue = colore, vai, rimuovi\n"
             "Ctrl+O = apri · Ctrl+S = esporta"))
 

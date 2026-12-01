@@ -139,6 +139,37 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         assert len(app.wave.find_withtag("cue")) >= 3
         xw = float(app._t2x(c0["t"], app.wave.winfo_width()))
         assert app._cue_at_x(xw)["num"] in (0, 1)
+        # trascinando la bandierina il cue si sposta e si aggancia alla linea della griglia
+        b = t.analysis.beats
+        ww = app.wave.winfo_width()
+        fy = app.px(22) + 3
+
+        def ev(x, state=0):
+            return type("E", (), {"x": int(round(x)), "y": fy, "state": state})
+        xc = float(app._t2x(t.cue(0)["t"], ww))
+        assert app._cue_hit(xc + 3, fy)[1] is True
+        app._wave_click(ev(xc + 3))
+        assert app._drag and app._drag.get("cue") == 0
+        xt = float(app._t2x(b[5] + 0.02, ww))
+        app._wave_drag(ev(xt))
+        app._wave_release(ev(xt))
+        assert abs(t.cue(0)["t"] - b[5]) < 0.025
+        assert np.min(np.abs(t.grid_synced()[0] - t.cue_time(t.cue(0), True))) < 1e-4
+        # con Alt resta dove lo si lascia
+        alt = 0x20000 if sys.platform.startswith("win") else (
+            0x0010 if sys.platform == "darwin" else 0x0008)
+        xc = float(app._t2x(t.cue(0)["t"], ww))
+        xt = float(app._t2x(b[6] + 0.07, ww))
+        app._wave_click(ev(xc + 3))
+        app._wave_drag(ev(xt))
+        app._wave_release(ev(xt, alt))
+        assert abs(t.cue(0)["t"] - app._x2t(int(round(xt)))) < 1e-6
+        # clic sulla bandierina senza trascinare: il punto di ascolto va sul cue
+        app.cursor = 0.0
+        xc = float(app._t2x(t.cue(0)["t"], ww))
+        app._wave_click(ev(xc + 3))
+        app._wave_release(ev(xc + 3))
+        assert abs(app.cursor - t.cue(0)["t"]) < 1e-6
         app.cue_color(0, 5)
         assert t.cue(0)["color"] == 5
         app.remove_cue(1)
