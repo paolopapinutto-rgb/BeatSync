@@ -228,7 +228,7 @@ EN = {
     "taglio.\n\nMouse: clic = punto di ascolto · rotellina = scorri · Ctrl+rotellina = zoom\n"
     "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab o B = cambia vista (anche "
     "ascoltando: confronto A/B)\nCue: «◆ Cue» o tasti 1–8 = hot cue nel punto attuale, sul battito "
-    "più vicino · tasto destro su un cue = colore, vai, rimuovi\nCtrl+O = apri · Ctrl+S = esporta":
+    "più vicino · trascina un cue per spostarlo (Alt = senza aggancio) · tasto destro su un cue = colore, vai, rimuovi\nCtrl+O = apri · Ctrl+S = esporta":
         "1. «Open tracks»: choose one or more files (MP3, WAV, FLAC…).\n2. Check the grid: the "
         "yellow lines are the «1» of every bar.\n   If the «1» is wrong: right-click the right hit, "
         "or ◀ ▶.\n   If the BPM is double or half: ÷2 / ×2.\n3. Switch to «Synced» to see and hear "
@@ -238,7 +238,7 @@ EN = {
         "click = playback point · wheel = scroll · Ctrl+wheel = zoom\nKeyboard: Space = play/stop "
         "· ←/→ = scroll · +/− = zoom · Tab or B = switch view (also while playing: A/B "
         "comparison)\nCue: «◆ Cue» or keys 1–8 = hot cue at the current point, on the nearest "
-        "beat · right-click a cue = color, go, remove\nCtrl+O = open · Ctrl+S = export",
+        "beat · drag a cue to move it (Alt = no snapping) · right-click a cue = color, go, remove\nCtrl+O = open · Ctrl+S = export",
 }
 
 # testi con numeri o nomi: (espressione sull'italiano, inglese con \\1, \\2…)
@@ -278,6 +278,7 @@ _P = [
     (r"Annullo il taglio di (.+)…", r"Undoing the cut of \1…"),
     (r"«1» impostato a mano vicino a (.+)", r"«1» set by hand near \1"),
     (r"Cue (\d+) messo a (.+)", r"Cue \1 set at \2"),
+    (r"Cue (\d+) spostato a (.+) \(senza aggancio\)", r"Cue \1 moved to \2 (no snapping)"),
     (r"Cue (\d+) spostato a (.+)", r"Cue \1 moved to \2"),
     (r"Cue (\d+) rimosso", r"Cue \1 removed"),
     (r"Cue (\d+)", r"Cue \1"),
