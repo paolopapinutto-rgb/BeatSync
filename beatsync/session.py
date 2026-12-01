@@ -675,7 +675,8 @@ class Track:
 
     # ------------------------------------------------------------ testo info
     def summary_lines(self):
-        if not self.analyzed:
+        # l'analisi gira in un altro thread: tra l'analisi e la griglia il piano può mancare
+        if not self.analyzed or self.plan is None:
             return []
         an, p = self.analysis, self.plan
         conf = an.downbeat_confidence
