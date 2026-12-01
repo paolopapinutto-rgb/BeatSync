@@ -985,18 +985,60 @@ class App:
         """In sottofondo: se su GitHub c'è una versione più nuova compare un pulsante."""
         def work():
             from . import update
-            r = update.check()
+            r = update.check(with_assets=True)
             if r:
                 self._post("update", *r)
         threading.Thread(target=work, daemon=True).start()
 
-    def _show_update(self, tag, url):
-        import webbrowser
+    def _show_update(self, tag, url, assets=None):
         self.btn_update.config(text=f"⬆ Nuova versione {tag}",
-                               command=lambda: webbrowser.open(url))
+                               command=lambda: self.install_update(tag, url, assets or {}))
         self.toolbar.show(self.btn_update)
         self.root.after_idle(self._refine_minsize)     # la barra può avere una riga in più
         self._log(f"È disponibile BeatSync {tag}: {url}")
+
+    def install_update(self, tag, url, assets):
+        """Aggiornamento in un clic: scarica il pacchetto giusto e lo apre. Se non si può
+        (programma avviato dal codice, pacchetto mancante, errore) apre la pagina."""
+        import webbrowser
+        from . import update
+        name = update.asset_for_this_computer(assets)
+        if not (update.can_self_update() and name):
+            webbrowser.open(url)
+            return
+        mac = sys.platform == "darwin"
+        if not messagebox.askyesno(
+                "Aggiorna BeatSync",
+                f"Scaricare BeatSync {tag} ({name})?\n\n" +
+                ("Al termine si apre il Finder con la nuova app: trascinala in Applicazioni "
+                 "al posto della vecchia." if mac else
+                 "Al termine parte l'installer e BeatSync si chiude: le impostazioni restano.")):
+            return
+        dest = os.path.join(update.download_folder(), name)
+        self.btn_update.state(["disabled"])
+
+        def progress(done, total):
+            if total:
+                self.ui_q.put(("status", f"Scarico l'aggiornamento… {done * 100 // total}%"))
+
+        def job():
+            try:
+                update.download(assets[name], dest, progress)
+                return True, update.prepare(dest, tag)
+            except Exception as e:  # noqa: BLE001  qualsiasi errore: si apre la pagina
+                return False, e
+
+        def done(res):
+            ok, info = res
+            self.btn_update.state(["!disabled"])
+            if not ok:
+                self._log(f"Aggiornamento non riuscito ({info}): apro la pagina della versione")
+                webbrowser.open(url)
+                return
+            self._log(f"Aggiornamento {tag}: {info}")
+            if not mac:
+                self.root.after(800, self.root.destroy)    # l'installer sostituisce i file
+        self.submit("Scarico l'aggiornamento…", job, done, key=("update",))
 
     def _set_batch(self, done, total):
         """Barra di avanzamento a passi (brani analizzati o esportati su totale)."""
@@ -1019,7 +1061,7 @@ class App:
                 elif kind == "progress":
                     self._set_batch(msg[1], msg[2])
                 elif kind == "update":
-                    self._show_update(msg[1], msg[2])
+                    self._show_update(*msg[1:])
                 elif kind == "refresh":
                     self.refresh_all()
                 elif kind in ("done", "error"):
