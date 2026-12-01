@@ -325,7 +325,7 @@ jobs:
           pattern: BeatSync_*
           merge-multiple: true
       - name: Release normale
-        if: ${{ !contains(inputs.versione, 'beta') }}
+        if: ${{ !contains(inputs.versione, 'beta') && !contains(inputs.versione, 'test') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.versione || github.ref_name }}
@@ -365,8 +365,32 @@ jobs:
           echo "Ultima release normale: $L"
           case "$L" in *beta*) echo "La beta risulta come ultima release!"; exit 1;; esac
 
+      # versione di prova: pre-release solo Windows (il controllo aggiornamenti non la vede)
+      - name: Prova (solo Windows)
+        if: ${{ contains(inputs.versione, 'test') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.versione }}
+          name: BeatSync ${{ inputs.versione }} (PROVA, solo Windows)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          body: "Versione di prova, non per la distribuzione. Ramo ${{ github.ref_name }}."
+          files: pacchetti/BeatSync_Windows.zip
+
+      - name: Verifica la prova
+        if: ${{ contains(inputs.versione, 'test') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="${{ inputs.versione }}"
+          gh release view "$T" --json isPrerelease --jq .isPrerelease | grep -q true \
+            || { echo "Non è una pre-release"; exit 1; }
+          L=$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)
+          echo "Ultima release normale: $L"
+          case "$L" in *test*) echo "La prova risulta come ultima release!"; exit 1;; esac
+
       - name: Verifica la release
-        if: ${{ !contains(inputs.versione, 'beta') }}
+        if: ${{ !contains(inputs.versione, 'beta') && !contains(inputs.versione, 'test') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
