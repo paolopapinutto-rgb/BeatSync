@@ -11,6 +11,7 @@ from dataclasses import dataclass, asdict, fields
 import numpy as np
 
 from . import djgrid, effects, memoria
+from . import key as keymod
 from .analysis import Analysis, analyze
 from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_tags
 from .report import make_report, save_plot, save_report
@@ -183,6 +184,9 @@ class Track:
         self.cuts = []                 # tagli a mano: (inizio, fine) in s, uno dopo l'altro
         self._audio_full = None        # brano com'è nel file, senza tagli
         self.cues = []                 # hot cue a mano: {"num", "t" (s, brano originale), "color"}
+        self.key_auto = None           # tonalità trovata (0–11 maggiori, 12–23 minori)
+        self.key_conf = 0.0            # affidabilità della tonalità trovata (0–1)
+        self.key_manual = None         # tonalità scelta a mano (vince su quella trovata)
         self._cue_history = []         # cue prima di ogni taglio (per annullare)
 
     # ------------------------------------------------------------ stato
@@ -304,6 +308,7 @@ class Track:
         s = self.settings
         self.analysis = analyze(self.audio, self.sr, bpb=s.bpb,
                                 min_bpm=s.min_bpm, max_bpm=s.max_bpm)
+        self.detect_key()
         self.ai_message = None
         if getattr(s, "ai_downbeat", False):
             from . import ai
@@ -324,7 +329,9 @@ class Track:
         e = {"impostazioni": self.settings.to_dict(),
              "tagli": [[float(a), float(b)] for a, b in self.cuts],
              "cue": [{"num": int(c["num"]), "t": float(c["t"]), "color": int(c["color"])}
-                     for c in self.cues]}
+                     for c in self.cues],
+             "tonalita": {"trovata": self.key_auto, "affidabilita": float(self.key_conf),
+                          "a_mano": self.key_manual}}
         if an is not None:
             e["analisi"] = {
                 "sr": int(an.sr), "bpb": int(an.bpb),
@@ -394,6 +401,7 @@ class Track:
                    self.manual_downbeat)
             self.settings, self.analysis = settings, an
             self.cues = cues
+            self._key_from(e)
             self._beats_auto = beats_auto
             self._single_edit = bool(c.get("battiti_singoli", False)) and beats_auto is not None
             self.manual_downbeat = bool(c.get("downbeat_a_mano", False))
@@ -418,12 +426,49 @@ class Track:
             e = memoria.load(self.path, any_version=True)
             cuts = [(float(x), float(y)) for x, y in (e or {}).get("tagli", [])]
             self.cues = self._cues_from(e or {})
+            k = (e or {}).get("tonalita", {}).get("a_mano")
+            self.key_manual = int(k) % 24 if k is not None else None
         except Exception:  # noqa: BLE001
             return
         if cuts and cuts != self.cuts:
             self.load()
             self.cuts = cuts
             self.audio = apply_cuts(self._audio_full, self.sr, cuts)
+
+    # ------------------------------------------------------------ tonalità
+    def detect_key(self):
+        """Trova la tonalità del brano (qualche secondo). Non tocca quella scelta a mano."""
+        from .analysis import to_mono
+        try:
+            self.key_auto, self.key_conf = keymod.detect_key(to_mono(self.audio), self.sr)
+        except Exception:  # noqa: BLE001  la tonalità non deve mai fermare l'analisi
+            self.key_auto, self.key_conf = None, 0.0
+
+    def _key_from(self, e):
+        k = e.get("tonalita") or {}
+        auto, man = k.get("trovata"), k.get("a_mano")
+        if auto is None and self.loaded:
+            self.detect_key()                  # memoria di una versione senza tonalità
+        else:
+            self.key_auto = int(auto) % 24 if auto is not None else None
+            self.key_conf = float(k.get("affidabilita", 0.0))
+        self.key_manual = int(man) % 24 if man is not None else None
+
+    @property
+    def key(self):
+        return self.key_manual if self.key_manual is not None else self.key_auto
+
+    def set_key_manual(self, k):
+        """Tonalità a mano (0–23), oppure None per tornare a quella trovata."""
+        self.key_manual = None if k is None else int(k) % 24
+        self.exported_to = None
+        self.remember()
+
+    def key_text(self):
+        k = self.key
+        if k is None:
+            return "–"
+        return keymod.key_label(k) + (" · a mano" if self.key_manual is not None else "")
 
     # ------------------------------------------------------------ cue
     @staticmethod
@@ -728,16 +773,17 @@ class Track:
         ext = os.path.splitext(path_out)[1].lower()
         fmt = {".aif": "aiff", ".aiff": "aiff", ".flac": "flac", ".mp3": "mp3"}.get(ext, "wav")
         wav_target = path_out if fmt == "wav" else path_out + ".tmp.wav"
+        key_tag = keymod.key_name(self.key) if self.key is not None else None
         write_wav(wav_target, y, self.sr, bits=s.bits, bpm=p.bpm_target, bpb=s.bpb,
                   bar_samples=bars if s.markers else None, title=title,
                   serato_first_beat=grid[1] if (s.dj_grid and fmt == "wav") else None,
                   serato_markers=djgrid.tempo_markers(p, self.sr),
                   serato_cues=self.cues_out(len(y)) if s.dj_grid else None,
-                  artist=tags.get("artist"), album=tags.get("album"))
+                  artist=tags.get("artist"), album=tags.get("album"), key=key_tag)
         if fmt != "wav":
             try:
                 convert_with_tags(wav_target, self.path, path_out, fmt, p.bpm_target,
-                                  bits=s.bits, title=title)
+                                  bits=s.bits, title=title, key=key_tag)
             finally:
                 try:
                     os.remove(wav_target)
@@ -754,12 +800,16 @@ class Track:
         if s.dj_grid:
             try:
                 extra.append(djgrid.export_grid(p, self.sr, path_out, stem, len(y),
-                                                cues=self.cues_out(len(y))))
+                                                cues=self.cues_out(len(y)), key=key_tag))
             except OSError as e:
                 extra.append(f"(rekordbox.xml non scritto: {e})")
         rep = make_report(self.path, path_out, self.analysis, p,
                           self.preview_engine, time.time() - t0)
         rep["downbeat_corretto_a_mano"] = self.manual_downbeat
+        if self.key is not None:
+            rep["tonalita"] = {"camelot": keymod.camelot(self.key), "nome": keymod.key_name(self.key),
+                               "a_mano": self.key_manual is not None,
+                               "affidabilita": round(float(self.key_conf), 2)}
         if self.cuts:
             rep["tagli_s"] = [[round(a, 3), round(b, 3)] for a, b in self.cuts]
         act = effects.active_effects(s)
@@ -803,6 +853,9 @@ class Track:
             ("Tempo originale", "già fisso (solo adattato al BPM)" if p.steady_tempo else
              ("più sezioni: " + " → ".join(f"{x['bpm']:g}" for x in p.sections))
              if p.sections else "variabile"),
+            ("Tonalità", keymod.camelot(self.key) + " " + keymod.key_name(self.key)
+             + (" (a mano)" if self.key_manual is not None else "")
+             if self.key is not None else "–"),
             ("Primo «1»", f"{an.downbeats[0]:.3f} s"),
             ("Affidabilità «1»", conf_txt),
             ("Battute oltre limite", f"{len(p.flagged_bars)}"),

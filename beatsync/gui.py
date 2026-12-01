@@ -18,6 +18,7 @@ import numpy as np
 from . import __version__, config
 from .audio_io import AUDIO_EXT, find_tool
 from .djgrid import CUE_COLORS, MAX_CUES, cue_hex
+from .key import KEY_IDS, camelot, key_label
 from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
 from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, Settings, Track
@@ -709,7 +710,19 @@ class App:
         ttk.Label(c, textvariable=self.v_cuts, style="Dim.TLabel").pack(anchor="w", pady=(2, 0))
         ttk.Label(c, text="Trascina sulla forma d'onda per selezionare (Maiusc+clic allunga), "
                           "poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo taglio.",
-                  style="Dim.TLabel", wraplength=self.px(250), justify="left").pack(anchor="w", pady=(2, 0))
+                  style="Dim.TLabel", wraplength=self.px(250), justify="left").pack(anchor="w", pady=(2, 6))
+        r4 = ttk.Frame(c)
+        r4.pack(fill="x")
+        ttk.Label(r4, text="Tonalità").pack(side="left")
+        self.KEY_OPTS = ["automatica"] + [key_label(k) for k in KEY_IDS]
+        self.v_key = tk.StringVar(value="automatica")
+        cb = ttk.Combobox(r4, textvariable=self.v_key, values=self.KEY_OPTS, state="readonly",
+                          width=24, height=14)
+        cb.pack(side="right")
+        cb.bind("<<ComboboxSelected>>", lambda e: self._key_changed())
+        self.cb_key = cb
+        self.v_key_found = tk.StringVar(value="")
+        ttk.Label(c, textvariable=self.v_key_found, style="Dim.TLabel").pack(anchor="w", pady=(2, 0))
 
         fx = ttk.Labelframe(tab_sound, text="Effetti", padding=8)
         fx.pack(fill="x")
@@ -795,7 +808,7 @@ class App:
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
         a.pack(fill="both", expand=True)
         self.info_rows = []
-        for i in range(12):
+        for i in range(13):
             k = tk.StringVar()
             v = tk.StringVar()
             ttk.Label(a, textvariable=k, style="Dim.TLabel").grid(row=i, column=0, sticky="w")
@@ -805,7 +818,7 @@ class App:
         a.columnconfigure(1, weight=1)
         self.v_warn = tk.StringVar()
         ttk.Label(a, textvariable=self.v_warn, style="Warn.TLabel", wraplength=self.px(270),
-                  justify="left").grid(row=13, column=0, columnspan=2, sticky="w", pady=(6, 0))
+                  justify="left").grid(row=14, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
@@ -1150,6 +1163,8 @@ class App:
         self.lst.delete(0, "end")
         for t in self.tracks:
             bpm = f"   {t.plan.bpm_target:g}" if t.plan is not None else ""
+            if t.plan is not None and t.key is not None:
+                bpm += f"  {camelot(t.key)}"
             self.lst.insert("end", f" {t.status_icon()}  {t.name}{bpm}")
         if self.cur in self.tracks:
             i = self.tracks.index(self.cur)
@@ -1157,6 +1172,17 @@ class App:
             self.lst.selection_set(i)
             self.lst.see(i)
         self.root.after_idle(self._draw_dots)
+
+    def _key_changed(self):
+        t = self.cur
+        if not (t and t.analyzed):
+            self.v_key.set("automatica")
+            return
+        i = self.KEY_OPTS.index(self.v_key.get()) if self.v_key.get() in self.KEY_OPTS else 0
+        t.set_key_manual(None if i == 0 else KEY_IDS[i - 1])
+        self._log("Tonalità " + ("automatica" if i == 0 else "a mano: " + self.v_key.get()))
+        self.refresh_list()
+        self.refresh_info()
 
     def _draw_dots(self):
         """Pallini del semaforo, uno per riga visibile della lista."""
@@ -2071,6 +2097,16 @@ class App:
         self.v_warn.set("\n".join(sem + (["⚠ " + w for w in t.plan.warnings]
                                          if t.plan is not None else [])))
         self.v_range.set(f"ricerca BPM {t.settings.min_bpm:g}–{t.settings.max_bpm:g}")
+        if t.key_manual is not None:
+            self.v_key.set(key_label(t.key_manual))
+        else:
+            self.v_key.set("automatica")
+        if t.key_auto is not None:
+            q = "sicura" if t.key_conf >= 0.6 else ("abbastanza sicura" if t.key_conf >= 0.25
+                                                    else "incerta, ascolta")
+            self.v_key_found.set(f"trovata: {camelot(t.key_auto)} ({q})")
+        else:
+            self.v_key_found.set("")
         n = len(t.cuts)
         self.v_cuts.set("nessun taglio" if not n else
                         (f"{n} {'taglio' if n == 1 else 'tagli'}, {t.cut_seconds:.1f} s tolti"
