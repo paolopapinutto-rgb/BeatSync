@@ -192,7 +192,7 @@ def test_compressor_fast_on_long_track():
 @pytest.mark.parametrize("amp", [0.1, 0.5, 0.99])
 def test_normalize_to_minus_0_3(amp):
     x = _sine(1000, amp=amp)
-    y, g = effects.apply(x, SR, _fx(fx_enabled=False, normalize=True))   # anche con effetti spenti
+    y, g = effects.apply(x, SR, _fx(fx_enabled=False, normalize=True, norm_mode="peak"))
     peak_db = 20 * np.log10(np.max(np.abs(y)))
     assert abs(peak_db - (-0.3)) < 0.01
     assert abs(g - (-0.3 - 20 * np.log10(amp))) < 0.01
@@ -203,10 +203,48 @@ def test_normalize_to_minus_0_3(amp):
 def test_normalize_after_effects_and_report_order():
     x = _drums()
     s = _fx(fx_enabled=True, fx_width_on=True, fx_warmth_on=True, fx_comp_on=True, fx_comp=0.4,
-            normalize=True)
+            normalize=True, norm_mode="peak")
     assert effects.active_effects(s) == ["stereo", "calore", "comp"]
     y, _ = effects.apply(x, SR, s)
     assert abs(20 * np.log10(np.max(np.abs(y))) + 0.3) < 0.01
+
+
+@pytest.mark.parametrize("sr", [44100, 48000, 96000])
+def test_loudness_ebu_reference(sr):
+    """EBU Tech 3341, caso 1: sinusoide a 1 kHz a −23 dBFS sui due canali = −23 LUFS."""
+    t = np.arange(sr * 20) / sr
+    a = 10 ** (-23 / 20)
+    x = np.stack([a * np.sin(2 * np.pi * 1000 * t)] * 2, axis=1)
+    assert abs(effects.loudness_lufs(x, sr) + 23.0) < 0.1
+    # la soglia relativa ignora le pause: con 20 s di silenzio in più non cambia
+    xs = np.concatenate([x, np.zeros_like(x)])
+    assert abs(effects.loudness_lufs(xs, sr) + 23.0) < 0.1
+    assert effects.loudness_lufs(np.zeros((sr * 2, 2)), sr) == float("-inf")
+
+
+def test_lufs_target_default_minus_14():
+    x = _drums(sec=6.0) * 0.3
+    s = _fx(fx_enabled=False, normalize=True)
+    assert s.norm_mode == "lufs" and s.lufs_target == -14.0
+    info = {}
+    y, g = effects.apply(x, SR, s, info=info)
+    peak_db = 20 * np.log10(np.max(np.abs(y)))
+    assert peak_db <= -0.3 + 1e-3
+    if info["fermato_dal_picco"]:
+        assert abs(peak_db + 0.3) < 0.01 and info["lufs_dopo"] < -14.0
+    else:
+        assert abs(effects.loudness_lufs(y, SR) + 14.0) < 0.1
+    assert np.allclose(y / np.max(np.abs(y)), x / np.max(np.abs(x)), atol=1e-5)  # solo volume
+
+
+def test_lufs_turns_loud_track_down_and_quiet_up_to_peak():
+    x = _sine(1000, sec=5.0, amp=0.9)                  # sinusoide forte: ~ −3 LUFS
+    y, g = effects.apply(x, SR, _fx(normalize=True, lufs_target=-14.0))
+    assert g < -8 and abs(effects.loudness_lufs(y, SR) + 14.0) < 0.1
+    q = _drums(sec=6.0) * 0.02                          # batteria piano e molto dinamica
+    info = {}
+    y, g = effects.apply(q, SR, _fx(normalize=True, lufs_target=-8.0), info=info)
+    assert info["fermato_dal_picco"] and abs(20 * np.log10(np.max(np.abs(y))) + 0.3) < 0.01
 
 
 def test_everything_off_is_identical():

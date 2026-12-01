@@ -53,7 +53,9 @@ class Settings:
     fx_eq: tuple = (0.0, 0.0, 0.0, 0.0, 0.0)   # dB per banda (80, 250, 1k, 3,5k, 10k Hz)
     fx_comp_on: bool = False     # compressore leggero attivo
     fx_comp: float = 0.3         # 0..1 quantità di compressione
-    normalize: bool = False      # volume finale: picco a −0,3 dB (anche senza effetti)
+    normalize: bool = False      # volume finale (anche senza effetti)
+    norm_mode: str = "lufs"      # "lufs" = volume percepito uguale, "peak" = picco a −0,3 dB
+    lufs_target: float = -14.0   # obiettivo in LUFS (il picco resta sotto −0,3 dB)
 
     def copy(self):
         return copy.deepcopy(self)
@@ -91,7 +93,7 @@ class Settings:
 # campi che richiedono una nuova analisi quando cambiano
 ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm", "ai_downbeat")
 FX_FIELDS = ("fx_enabled", "fx_width_on", "fx_width", "fx_warmth_on", "fx_warmth",
-             "fx_eq_on", "fx_eq", "fx_comp_on", "fx_comp", "normalize")
+             "fx_eq_on", "fx_eq", "fx_comp_on", "fx_comp", "normalize", "norm_mode", "lufs_target")
 
 
 def click_track(n, sr, times, accents, gain=0.45):
@@ -761,7 +763,8 @@ class Track:
     def export(self, path_out=None):
         t0 = time.time()
         y = self.render_preview(fast=False)
-        y, fx_gain = effects.apply(y, self.sr, self.settings)
+        vol = {}
+        y, fx_gain = effects.apply(y, self.sr, self.settings, info=vol)
         path_out = path_out or self.default_output()
         s, p = self.settings, self.plan
         bars = (out_bar_starts(p) * self.sr).round().astype(np.int64)
@@ -818,7 +821,8 @@ class Track:
                            "equalizzazione_db": ({lab: g for (_, _, lab), g in zip(effects.EQ_BANDS, s.fx_eq)}
                                                  if "eq" in act else None),
                            "compressore_pct": round(s.fx_comp * 100) if "comp" in act else None,
-                           "volume_finale_a_meno_0_3_db": bool(s.normalize),
+                           "volume_finale_a_meno_0_3_db": bool(s.normalize and s.norm_mode == "peak"),
+                           "volume_finale_lufs": (vol or None) if s.normalize and s.norm_mode == "lufs" else None,
                            "volume_cambiato_db": round(fx_gain, 2)}
                           if (act or s.normalize) else "disattivati")
         if s.report:

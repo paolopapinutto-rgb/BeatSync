@@ -64,6 +64,8 @@ INTRO_OPTS = [("automatico", "auto"), ("completa la battuta", "pad"), ("taglia",
 BITS_OPTS = [("16 bit", 16), ("24 bit", 24), ("32 bit float", 32)]
 FORMAT_OPTS = [("WAV", "wav"), ("AIFF", "aiff"), ("FLAC", "flac"), ("MP3 320k", "mp3")]
 PITCH_OPTS = [("mantieni intonazione", True), ("come un giradischi", False)]
+NORM_OPTS = [("−14 LUFS (consigliato)", ("lufs", -14.0)), ("−12 LUFS", ("lufs", -12.0)),
+             ("−10 LUFS", ("lufs", -10.0)), ("solo picco a −0,3 dB", ("peak", -14.0))]
 ENGINE_OPTS = [("Trasparente (consigliato)", "auto"), ("Rubber Band", "rubberband"),
                ("WSOLA", "wsola")]
 
@@ -614,6 +616,7 @@ class App:
         self.v_comp = tk.DoubleVar(value=30.0)
         self.v_comp_on = tk.BooleanVar(value=False)
         self.v_norm = tk.BooleanVar(value=False)
+        self.v_norm_how = tk.StringVar(value=NORM_OPTS[0][0])
         self.v_width_on = tk.BooleanVar(value=True)
         self.v_warm_on = tk.BooleanVar(value=True)
         self.v_eq_on = tk.BooleanVar(value=False)
@@ -795,10 +798,12 @@ class App:
             row=6, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
             row=7, column=0, columnspan=2, sticky="w")
-        ttk.Checkbutton(e, text="Volume finale a −0,3 dB", variable=self.v_norm).grid(
-            row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Label(e, text="Alza o abbassa tutto il brano allo stesso modo finché il picco è "
-                          "a −0,3 dB (anche con gli effetti spenti).", style="Dim.TLabel",
+        ttk.Checkbutton(e, text="Volume finale", variable=self.v_norm).grid(
+            row=8, column=0, sticky="w", pady=(6, 0))
+        ttk.Combobox(e, textvariable=self.v_norm_how, values=[o[0] for o in NORM_OPTS],
+                     state="readonly", width=19).grid(row=8, column=1, sticky="e", pady=(6, 0))
+        ttk.Label(e, text="Tutti i brani alla stessa forza (LUFS), alzando o abbassando il "
+                          "volume senza limiter; il picco resta sotto −0,3 dB.", style="Dim.TLabel",
                   wraplength=self.px(250), justify="left").grid(row=9, column=0, columnspan=2,
                                                                sticky="w")
         e.columnconfigure(1, weight=1)
@@ -823,7 +828,8 @@ class App:
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
                   self.v_format, self.v_pitch, self.v_sections, self.v_ai,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
-                  self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm):
+                  self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm,
+                  self.v_norm_how):
             v.trace_add("write", lambda *a: self._on_var_change())
 
     # ============================================================ eventi
@@ -1258,6 +1264,12 @@ class App:
             self.v_comp_on.set(getattr(s, "fx_comp_on", False))
             self.v_comp.set(round(getattr(s, "fx_comp", 0.3) * 100))
             self.v_norm.set(getattr(s, "normalize", False))
+            how = (getattr(s, "norm_mode", "lufs"), float(getattr(s, "lufs_target", -14.0)))
+            lab = next((o[0] for o in NORM_OPTS if o[1] == how or
+                        (how[0] == "peak" and o[1][0] == "peak")), None)
+            if lab is None:                          # obiettivo fuori elenco (da impostazioni.json)
+                lab = f"{how[1]:g} LUFS".replace("-", "−")
+            self.v_norm_how.set(lab)
             for var, g in zip(self.v_eq, s.fx_eq):
                 var.set(float(g))
             self._fx_labels()
@@ -1310,6 +1322,11 @@ class App:
         s.fx_eq_on = bool(self.v_eq_on.get())
         s.fx_comp_on = bool(self.v_comp_on.get())
         s.normalize = bool(self.v_norm.get())
+        how = dict(NORM_OPTS).get(self.v_norm_how.get())
+        if how is not None:
+            s.norm_mode = how[0]
+            if how[0] == "lufs":
+                s.lufs_target = how[1]
         try:
             s.fx_comp = round(min(100.0, max(0.0, float(self.v_comp.get())))) / 100.0
         except (ValueError, tk.TclError):
@@ -1342,7 +1359,7 @@ class App:
         if not act:
             base = ("Effetti disattivati" if not s.fx_enabled else
                     "Effetti attivi ma nessuno abilitato (o tutti a zero)")
-            return base + ("; volume finale a −0,3 dB" if s.normalize else "")
+            return base + self._norm_text(s)
         parts = []
         if "stereo" in act:
             parts.append(f"stereo {round(s.fx_width * 100)}%")
@@ -1354,7 +1371,15 @@ class App:
             parts.append("EQ " + " ".join((f"{g:+.1f}" if g else "0").replace(".", ",")
                                           for g in s.fx_eq) + " dB")
         txt = "Effetti attivi: " + ", ".join(parts)
-        return txt + ("; volume finale a −0,3 dB" if s.normalize else "")
+        return txt + self._norm_text(s)
+
+    @staticmethod
+    def _norm_text(s):
+        if not s.normalize:
+            return ""
+        if getattr(s, "norm_mode", "lufs") == "peak":
+            return "; volume finale: picco a −0,3 dB"
+        return f"; volume finale a {s.lufs_target:g} LUFS".replace("-", "−")
 
     def _on_var_change(self):
         self._fx_labels()
