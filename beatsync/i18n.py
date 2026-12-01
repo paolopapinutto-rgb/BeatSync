@@ -90,6 +90,8 @@ EN = {
     "Accende tutti quelli abilitati qui sotto.": "Turns on all those enabled below.",
     "Ampiezza stereo": "Stereo width", "Calore": "Warmth", "Compressore": "Compressor",
     "Equalizzazione": "Equalizer", "Azzera": "Reset",
+    "Bassi 80 Hz": "Bass 80 Hz", "Medio-bassi 250 Hz": "Low mids 250 Hz", "Medi 1 kHz": "Mids 1 kHz",
+    "Medio-alti 3,5 kHz": "High mids 3.5 kHz", "Alti 10 kHz": "Highs 10 kHz",
     "Filtri a fase zero, senza distorsione; bassi al centro. Doppio clic su un cursore EQ = 0 dB.":
         "Zero-phase filters, no distortion; bass kept centered. Double-click an EQ slider = 0 dB.",
     "Formato": "Format", "File": "File", "Bit": "Bits",
@@ -362,14 +364,14 @@ _P = [
 ]
 PATTERNS = [(re.compile(p, re.S), r) for p, r in _P]
 _EN_VALUES = set(EN.values())
-_WORD = re.compile(r"[A-Za-zÀ-ÿ♭#]{3,}")
+_WORD = re.compile(r"[A-Za-zÀ-ÿ]{3,}")
 # parole uguali nelle due lingue (nomi, sigle) e parole inglesi già tradotte: un testo fatto
 # solo di queste non ha bisogno di traduzione
 _NEUTRAL = {"bpm", "lufs", "wav", "aiff", "flac", "mp3", "rubber", "band", "wsola", "cue",
             "stretch", "beatsync", "serato", "rekordbox", "engine", "ffmpeg", "intro", "export",
             "audio", "github", "com", "paolopapinutto", "rgb", "info", "float", "stop", "dbfs",
             "onnx", "runtime", "python", "numpy", "scipy", "splice", "ctrl", "tab", "alt",
-            "audiolab", "the", "and", "major", "minor", "lento", "ok"}
+            "audiolab", "the", "and", "major", "minor", "ok", "auto", "english", "italiano"}
 _EN_WORDS = set()
 for _v in list(EN.values()) + [r for _, r in _P if isinstance(r, str)]:
     _EN_WORDS.update(w.lower() for w in _WORD.findall(_v))
