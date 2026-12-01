@@ -1,5 +1,11 @@
 # Da fare – prossima release
 
+0.9 (ramo lavoro-0.9), richiesta da Paolo il 01/12/2026 – FATTO, da pubblicare con il suo ok:
+bottoni allineati, semaforo, ascolto A/B, cue manuali colorati, tonalità Camelot,
+volume in LUFS (−14 di base), copertina nei WAV, aggiornamento in un clic, inglese.
+Da provare a mano: cue in Serato e Rekordbox, import in Engine DJ, aggiornamento in
+un clic con una release vera.
+
 Già pronto sul ramo main (non ancora pubblicato):
 - Impostazioni generali ricordate tra un avvio e l'altro (impostazioni.json).
 
