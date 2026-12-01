@@ -14,9 +14,12 @@ finti, quindi nessun artefatto:
   volume, solo i colpi più forti si avvicinano al resto.
 - Protezione: se il risultato supera −0,3 dB, il volume viene abbassato in modo
   uniforme (niente limiter, niente distorsione).
-- Volume finale a −0,3 dB (casella a parte, vale anche con gli effetti spenti):
-  tutto il brano viene alzato o abbassato in modo uniforme finché il picco è a
-  −0,3 dBFS.
+- Volume finale (casella a parte, vale anche con gli effetti spenti), alzando o
+  abbassando tutto il brano in modo uniforme, senza limiter:
+  * in LUFS (es. −14): il volume percepito misurato come nella norma ITU-R BS.1770
+    / EBU R128, così tutti i brani suonano forti allo stesso modo; il picco resta
+    comunque sotto −0,3 dBFS (se il brano è molto dinamico si ferma un po' sotto);
+  * oppure solo il picco a −0,3 dBFS, come nelle versioni precedenti.
 """
 import numpy as np
 from scipy import signal
@@ -113,6 +116,48 @@ def equalizer(x, sr, gains_db):
 
 CEILING_DB = -0.3
 COMP_MAX_GR_DB = 6.0
+DEFAULT_LUFS = -14.0
+
+
+def _k_weighting(sr):
+    """Filtro K di BS.1770 (scaffale acuti + passa-alto) per qualsiasi frequenza di
+    campionamento, con le formule di libebur128. → due sezioni SOS."""
+    f0, g, q = 1681.974450955533, 3.999843853973347, 0.7071752369554196
+    k = np.tan(np.pi * f0 / sr)
+    vh = 10 ** (g / 20)
+    vb = vh ** 0.4996667741545416
+    a0 = 1 + k / q + k * k
+    s1 = [(vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0,
+          1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
+    f0, q = 38.13547087602444, 0.5003270373238773
+    k = np.tan(np.pi * f0 / sr)
+    a0 = 1 + k / q + k * k
+    s2 = [1.0, -2.0, 1.0, 1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
+    return np.array([s1, s2])
+
+
+def loudness_lufs(x, sr):
+    """Volume integrato in LUFS (ITU-R BS.1770-4: filtro K, blocchi di 400 ms ogni
+    100 ms, soglia assoluta −70 LUFS e relativa −10 LU). −inf se è silenzio."""
+    y = np.asarray(x, dtype=np.float64)
+    if y.ndim == 1:
+        y = y[:, None]
+    n = len(y)
+    blk, hop = int(round(0.4 * sr)), int(round(0.1 * sr))
+    if n < blk:
+        return float("-inf")
+    z = signal.sosfilt(_k_weighting(sr), y, axis=0) ** 2
+    c = np.concatenate([np.zeros((1, z.shape[1])), np.cumsum(z, axis=0)])
+    starts = np.arange(0, n - blk + 1, hop)
+    ms = ((c[starts + blk] - c[starts]) / blk).sum(axis=1)      # canali con peso 1
+    with np.errstate(divide="ignore"):
+        lb = -0.691 + 10 * np.log10(ms)
+    keep = lb > -70.0
+    if not keep.any():
+        return float("-inf")
+    rel = -0.691 + 10 * np.log10(ms[keep].mean()) - 10.0
+    keep &= lb > rel
+    return float(-0.691 + 10 * np.log10(ms[keep].mean()))
 
 
 def compressor(x, sr, amount, block_ms=5.0, attack_ms=10.0, release_ms=150.0):
@@ -187,9 +232,10 @@ def active_effects(settings):
     return out
 
 
-def apply(x, sr, settings):
-    """Applica gli effetti attivi e, se scelto, porta il picco a −0,3 dB.
-    Restituisce (audio float32, guadagno di volume applicato in dB)."""
+def apply(x, sr, settings, info=None):
+    """Applica gli effetti attivi e, se scelto, il volume finale (LUFS o picco).
+    Restituisce (audio float32, guadagno di volume applicato in dB). Se info è un
+    dizionario, ci scrive le misure del volume (LUFS prima e dopo, obiettivo)."""
     act = active_effects(settings)
     norm = bool(getattr(settings, "normalize", False))
     if not act and not norm:
@@ -206,8 +252,25 @@ def apply(x, sr, settings):
     peak = float(np.max(np.abs(y))) if len(y) else 0.0
     ceiling = 10 ** (CEILING_DB / 20)               # −0,3 dBFS
     gain_db = 0.0
-    if peak > 0 and (peak > ceiling or norm):
-        g = ceiling / peak
-        y = y * g
-        gain_db = 20 * np.log10(g)
-    return y.astype(np.float32), gain_db
+    if peak <= 0:
+        return np.asarray(y, dtype=np.float32), 0.0
+    max_db = 20 * np.log10(ceiling / peak)          # oltre, il picco supererebbe −0,3 dB
+    if norm and getattr(settings, "norm_mode", "lufs") == "lufs":
+        target = float(getattr(settings, "lufs_target", DEFAULT_LUFS))
+        before = loudness_lufs(y, sr)
+        if np.isfinite(before):
+            gain_db = min(target - before, max_db)
+        else:
+            gain_db = min(0.0, max_db)
+        if info is not None:
+            info.update(lufs_prima=round(before, 1) if np.isfinite(before) else None,
+                        lufs_obiettivo=target,
+                        lufs_dopo=round(before + gain_db, 1) if np.isfinite(before) else None,
+                        fermato_dal_picco=bool(np.isfinite(before) and target - before > max_db))
+    elif norm:
+        gain_db = max_db                            # picco a −0,3 dB
+    elif peak > ceiling:
+        gain_db = max_db                            # protezione
+    if abs(gain_db) > 1e-9:
+        y = y * (10 ** (gain_db / 20))
+    return np.asarray(y, dtype=np.float32), gain_db
