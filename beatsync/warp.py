@@ -72,12 +72,17 @@ def _intro_is_silent(audio, sr, end_s, thresh_db=-50.0):
     return 20 * np.log10(rms) < thresh_db
 
 
-def steady_tempo_fit(beats, refined, max_sigma_ms=15.0, min_inside=0.85):
+def steady_tempo_fit(beats, refined, max_sigma_ms=15.0, min_inside=0.85,
+                     drift_window=32, max_drift_ms=20.0):
     """Se il brano è già a tempo fisso (elettronica, brani suonati col click)
     restituisce la retta (periodo, inizio) che passa per i battiti, altrimenti None.
 
     I piccoli scarti tra battiti rilevati e griglia, in questi brani, sono solo
     errori di misura: correggerli significherebbe tagliare l'audio a ogni battito.
+
+    Una deriva lenta in un tratto (es. verso la fine il tempo scivola di 30–50 ms)
+    non è un errore di misura: lo scarto mediano su drift_window battiti consecutivi
+    non deve superare max_drift_ms, altrimenti il brano non è a tempo fisso.
     """
     b = np.asarray(beats, dtype=float)
     k = np.arange(len(b))
@@ -96,9 +101,15 @@ def steady_tempo_fit(beats, refined, max_sigma_ms=15.0, min_inside=0.85):
     r = t - (a * kk + c)
     sigma = 1.4826 * np.median(np.abs(r)) * 1000.0
     inside = np.mean(np.abs(r) < 0.025)
-    if sigma <= max_sigma_ms and inside >= min_inside:
-        return float(a), float(c)
-    return None
+    if sigma > max_sigma_ms or inside < min_inside:
+        return None
+    # deriva a tratti: sui battiti affidabili (anche quelli scartati sopra come fuori
+    # retta), solo finestre intere, così i bordi non falsano la mediana
+    if len(r) >= drift_window:
+        win = np.lib.stride_tricks.sliding_window_view(r, drift_window)
+        if np.max(np.abs(np.median(win, axis=1))) * 1000.0 > max_drift_ms:
+            return None
+    return float(a), float(c)
 
 
 def find_sections(bar_durs, bpb, min_bars=8, min_change=0.06, penalty=0.01):
