@@ -446,7 +446,7 @@ class App:
         self.lst.bind("<Configure>", lambda e: self._draw_dots(), add="+")
         self.dots.bind("<Button-1>", self._dot_click)
         ttk.Label(left, text="● pronto   ⚠ avvisi\n✓ esportato   ✗ errore\n… in analisi\n"
-                  "semaforo: verde ok, giallo\ncontrolla, rosso correggi",
+                  "pallino: verde ok,\n  giallo controlla,\n  rosso correggi",
                   style="Dim.TLabel", justify="left").pack(anchor="w", pady=(6, 0))
 
         right = ttk.Frame(body, padding=(4, 4, 8, 8))
