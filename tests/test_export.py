@@ -53,6 +53,31 @@ def test_tempo_change_keeps_grid(track, tmp_path):
 
 
 @pytest.mark.skipif(find_tool("ffmpeg") is None, reason="serve ffmpeg")
+def test_cover_copied_into_wav(track, tmp_path):
+    """La copertina dell'originale (qui un MP3 con immagine) arriva anche nel WAV esportato."""
+    import subprocess
+    from beatsync.audio_io import read_cover
+    ff = find_tool("ffmpeg")
+    img = tmp_path / "copertina.jpg"
+    subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=orange:s=64x64",
+                    "-frames:v", "1", str(img)], check=True)
+    src = tmp_path / "con_copertina.mp3"
+    subprocess.run([ff, "-v", "error", "-y", "-i", track.path, "-i", str(img), "-map", "0:a",
+                    "-map", "1:v", "-c:a", "libmp3lame", "-b:a", "192k", "-c:v", "copy",
+                    "-id3v2_version", "3", "-disposition:v", "attached_pic", str(src)], check=True)
+    cov = read_cover(str(src))
+    assert cov and cov[0] == "image/jpeg"
+    s = Settings()
+    s.report = False
+    t = Track(str(src), s)
+    out, _ = t.export(str(tmp_path / "uscita.wav"))
+    raw = open(out, "rb").read()
+    assert b"APIC" in raw and cov[1] in raw
+    assert read_cover(out) == cov                       # anche ffmpeg la rilegge
+    assert read_cover(track.path) is None               # brano senza copertina: niente
+
+
+@pytest.mark.skipif(find_tool("ffmpeg") is None, reason="serve ffmpeg")
 @pytest.mark.parametrize("kind", ["info", "id3"])
 @pytest.mark.parametrize("fmt", ["wav", "mp3"])
 def test_tags_from_wav_source(track, tmp_path, kind, fmt):

@@ -33,7 +33,14 @@ def _cues(positions, labels):
     return _chunk(b"cue ", cue) + _chunk(b"LIST", adtl)
 
 
-def _id3(bpm, title=None, extra=b"", artist=None, album=None, key=None):
+def _apic(cover):
+    """Frame ID3v2.3 APIC (copertina): cover = (mime, bytes)."""
+    mime, data = cover
+    body = b"\x00" + mime.encode("latin-1") + b"\x00" + b"\x03" + b"\x00" + data
+    return b"APIC" + struct.pack(">I", len(body)) + b"\x00\x00" + body
+
+
+def _id3(bpm, title=None, extra=b"", artist=None, album=None, key=None, cover=None):
     def frame(fid, text):
         try:
             body = b"\x00" + text.encode("latin-1")
@@ -49,6 +56,8 @@ def _id3(bpm, title=None, extra=b"", artist=None, album=None, key=None):
         frames += frame(b"TALB", album)
     if key:
         frames += frame(b"TKEY", key)
+    if cover:
+        frames += _apic(cover)
     frames += extra
     size = len(frames)
     ss = bytes([(size >> 21) & 0x7F, (size >> 14) & 0x7F, (size >> 7) & 0x7F, size & 0x7F])
@@ -57,7 +66,7 @@ def _id3(bpm, title=None, extra=b"", artist=None, album=None, key=None):
 
 def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
               title=None, serato_first_beat=None, artist=None, album=None,
-              serato_markers=None, serato_cues=None, key=None):
+              serato_markers=None, serato_cues=None, key=None, cover=None):
     """serato_first_beat: posizione (s) del primo battito; se data, scrive anche la
     griglia per Serato DJ (tempo fisso = bpm)."""
     audio = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
@@ -96,7 +105,7 @@ def write_wav(path, audio, sr, bits=24, bpm=None, bpb=4, bar_samples=None,
             if serato_cues:
                 from .djgrid import serato_markers2
                 extra += geob_frame("Serato Markers2", serato_markers2(serato_cues))
-        body += _id3(round(bpm, 2), title, extra, artist, album, key)
+        body += _id3(round(bpm, 2), title, extra, artist, album, key, cover)
     body += _chunk(b"data", data)
     with open(path, "wb") as f:
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
