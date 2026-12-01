@@ -30,7 +30,7 @@ THEMES = {
         bg="#121419", panel="#1b1e25", panel2="#252a33", line="#2e3440",
         fg="#e8eaed", dim="#8a93a3", accent="#ff8a3d", accent2="#ffb37a",
         wave="#4d8dff", wave_low="#ff8a3d", beat="#4a5363", down="#ffd166",
-        play="#ffffff", red="#ff5c5c", green="#3ddc97", sel="#2d5fd3",
+        play="#ffffff", red="#ff5c5c", green="#3ddc97", yellow="#ffd166", sel="#2d5fd3",
         btn="#252a33", btn_active="#2e3440", btn_disabled="#1b1e25", field="#252a33",
         canvas="#1b1e25", logbg="#1b1e25", bevel_l="#252a33", bevel_d="#1b1e25",
         border="#2e3440", trough="#252a33", accent_btn="#ff8a3d", accent_fg="#1a1a1a",
@@ -41,7 +41,7 @@ THEMES = {
         bg="#c0c0c0", panel="#c0c0c0", panel2="#ffffff", line="#808080",
         fg="#000000", dim="#404040", accent="#000080", accent2="#000080",
         wave="#2050c0", wave_low="#d06010", beat="#a8a8a8", down="#c00000",
-        play="#000000", red="#c00000", green="#008000", sel="#000080",
+        play="#000000", red="#c00000", green="#008000", yellow="#b08800", sel="#000080",
         btn="#c0c0c0", btn_active="#d4d0c8", btn_disabled="#c0c0c0", field="#ffffff",
         canvas="#ffffff", logbg="#ffffff", bevel_l="#ffffff", bevel_d="#808080",
         border="#404040", trough="#dcdcdc", accent_btn="#c0c0c0", accent_fg="#000080",
@@ -431,12 +431,22 @@ class App:
         left.pack_propagate(False)
         self.left = left
         ttk.Label(left, text="BRANI", style="Dim.TLabel").pack(anchor="w", pady=(0, 4))
-        self.lst = tk.Listbox(left, bg=C["field"], fg=C["fg"], selectbackground=C["sel"],
+        lf = tk.Frame(left, bg=C["field"])
+        lf.pack(fill="both", expand=True)
+        self.lst_frame = lf
+        # semaforo: un pallino colorato accanto a ogni brano, allineato alle righe
+        self.dots = tk.Canvas(lf, width=self.px(16), bg=C["field"], highlightthickness=0, bd=0)
+        self.dots.pack(side="left", fill="y")
+        self.lst = tk.Listbox(lf, bg=C["field"], fg=C["fg"], selectbackground=C["sel"],
                               selectforeground="#ffffff", highlightthickness=0, bd=0,
-                              activestyle="none", font=F, exportselection=False)
-        self.lst.pack(fill="both", expand=True)
+                              activestyle="none", font=F, exportselection=False,
+                              yscrollcommand=lambda *a: self._draw_dots())
+        self.lst.pack(side="left", fill="both", expand=True)
         self.lst.bind("<<ListboxSelect>>", lambda e: self._on_select())
-        ttk.Label(left, text="● pronto   ⚠ avvisi\n✓ esportato   ✗ errore\n… in analisi",
+        self.lst.bind("<Configure>", lambda e: self._draw_dots(), add="+")
+        self.dots.bind("<Button-1>", self._dot_click)
+        ttk.Label(left, text="● pronto   ⚠ avvisi\n✓ esportato   ✗ errore\n… in analisi\n"
+                  "semaforo: verde ok, giallo\ncontrolla, rosso correggi",
                   style="Dim.TLabel", justify="left").pack(anchor="w", pady=(6, 0))
 
         right = ttk.Frame(body, padding=(4, 4, 8, 8))
@@ -883,6 +893,9 @@ class App:
         self.root.configure(bg=C["bg"])
         self._style()
         self.lst.configure(bg=C["field"], fg=C["fg"], selectbackground=C["sel"])
+        self.lst_frame.configure(bg=C["field"])
+        self.dots.configure(bg=C["field"])
+        self._draw_dots()
         for cv in (self.ov, self.sc, self.wave):
             cv.configure(bg=C["canvas"])
         self.log.configure(bg=C["logbg"], fg=C["dim"])
@@ -1136,6 +1149,31 @@ class App:
             self.lst.selection_clear(0, "end")
             self.lst.selection_set(i)
             self.lst.see(i)
+        self.root.after_idle(self._draw_dots)
+
+    def _draw_dots(self):
+        """Pallini del semaforo, uno per riga visibile della lista."""
+        c = getattr(self, "dots", None)
+        if c is None:
+            return
+        c.delete("all")
+        cols = {"verde": C["green"], "giallo": C["yellow"], "rosso": C["red"]}
+        r = self.px(4)
+        x = self.px(9)
+        for i, t in enumerate(self.tracks):
+            bb = self.lst.bbox(i)
+            if not bb:
+                continue
+            lev, _why = t.reliability()
+            if lev is None:
+                continue
+            y = bb[1] + bb[3] / 2
+            c.create_oval(x - r, y - r, x + r, y + r, fill=cols[lev], outline="")
+
+    def _dot_click(self, e):
+        i = self.lst.nearest(e.y)
+        if 0 <= i < len(self.tracks):
+            self.select(self.tracks[i])
 
     def _on_select(self):
         sel = self.lst.curselection()
@@ -1903,7 +1941,10 @@ class App:
             else:
                 k.set("")
                 v.set("")
-        self.v_warn.set("\n".join("⚠ " + w for w in t.plan.warnings) if t.plan is not None else "")
+        lev, why = t.reliability()
+        sem = ["● " + w for w in why if not w.startswith("errore")] if lev in ("giallo", "rosso") else []
+        self.v_warn.set("\n".join(sem + (["⚠ " + w for w in t.plan.warnings]
+                                         if t.plan is not None else [])))
         self.v_range.set(f"ricerca BPM {t.settings.min_bpm:g}–{t.settings.max_bpm:g}")
         n = len(t.cuts)
         self.v_cuts.set("nessun taglio" if not n else

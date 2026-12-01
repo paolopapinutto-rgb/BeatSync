@@ -207,6 +207,46 @@ class Track:
             return "…"
         return "○"
 
+    def reliability(self):
+        """Semaforo dell'analisi → (livello, motivi). Livello: "verde" (tutto a posto),
+        "giallo" (da controllare), "rosso" (quasi certamente da correggere) o None se
+        il brano non è ancora analizzato. Le correzioni a mano contano come sicure."""
+        if self.error:
+            return "rosso", ["errore: " + str(self.error)]
+        if self.plan is None or self.analysis is None:
+            return None, []
+        an, p = self.analysis, self.plan
+        red, yellow = [], []
+        st = np.abs(np.asarray(p.bar_stretch_pct, float))
+        n = max(1, len(st))
+        if len(st) and st.max() > 25:
+            red.append("battute stirate oltre il 25%: forse BPM doppio o dimezzato")
+        nf = len(p.flagged_bars)
+        if nf and not self.beats_edited:
+            (red if nf / n > 0.05 else yellow).append(
+                f"{nf} battute oltre il limite di stretch")
+        if not (self.manual_downbeat or self.beats_edited):
+            if getattr(an, "downbeat_source", "classica") == "ai":
+                c = float(an.ai_confidence)
+                if c < 0.85:
+                    yellow.append(f"«1» dell'AI non del tutto sicuro ({c:.0%})")
+            else:
+                c = float(an.downbeat_confidence)
+                if np.isnan(c) or c <= 0.4:
+                    red.append("posizione dell'«1» incerta")
+                elif c <= 1.0:
+                    yellow.append("posizione dell'«1» abbastanza sicura, meglio controllare")
+        refined = np.asarray(getattr(an, "beats_refined", []), bool)
+        if len(refined) >= 16 and refined.mean() < 0.6 and not self.beats_edited:
+            yellow.append("molti battiti senza un attacco netto")
+        if abs(p.drift_pct) > 6 and not p.sections:
+            yellow.append(f"il tempo deriva del {p.drift_pct:+.1f}%")
+        if red:
+            return "rosso", red + yellow
+        if yellow:
+            return "giallo", yellow
+        return "verde", []
+
     # ------------------------------------------------------------ passi
     def load(self):
         if not self.loaded:
@@ -661,6 +701,10 @@ class Track:
             ("Affidabilità «1»", conf_txt),
             ("Battute oltre limite", f"{len(p.flagged_bars)}"),
         ]
+        lev, why = self.reliability()
+        if lev:
+            rows.append(("Semaforo", {"verde": "verde", "giallo": "giallo – controlla",
+                                      "rosso": "rosso – da correggere"}[lev]))
         if self.cuts:
             n = len(self.cuts)
             rows.append(("Tagli", f"{n} ({self.cut_seconds:.1f} s tolti)".replace(".", ",")))
