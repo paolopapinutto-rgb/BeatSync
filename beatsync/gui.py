@@ -393,6 +393,7 @@ class App:
                           style="Toolbutton", command=self._view_changed))
         A(ttk.Radiobutton(tb, text="Sincronizzato", value=True, variable=self.v_synced,
                           style="Toolbutton", command=self._view_changed), before=0)
+        A(ttk.Button(tb, text="⇄ A/B", command=self._toggle_view), before=4)
         tb.separator()
         A(ttk.Button(tb, text="−", width=3, command=lambda: self.zoom(1.6)))
         A(ttk.Button(tb, text="+", width=3, command=lambda: self.zoom(1 / 1.6)), before=4)
@@ -845,6 +846,8 @@ class App:
             r.bind(k, self._key(lambda: self.zoom(1.6)))
         r.bind("<Home>", self._key(lambda: self._goto(0.0)))
         r.bind("<Tab>", self._key(self._toggle_view))
+        for k in ("<b>", "<B>"):
+            r.bind(k, self._key(self._toggle_view))
         r.bind("<Control-o>", lambda e: self.open_files())
         r.bind("<Control-s>", lambda e: self.export_current())
         for k in ("<Delete>", "<BackSpace>", "<KP_Delete>"):
@@ -1440,10 +1443,18 @@ class App:
         return float(max(0.0, y))
 
     def _view_changed(self):
+        """Cambio tra Originale e Sincronizzato. Se si sta ascoltando, l'ascolto continua
+        nell'altra versione dallo stesso punto del brano (confronto A/B)."""
         t = self.cur
         synced = self.v_synced.get()
+        resume = False
         if self.player.playing:
+            pos = self.player.position()
+            same = self.play_track is t and self.play_synced != bool(synced)
             self.stop_play()
+            if pos is not None and same and t is not None and t.analyzed:
+                self.cursor = pos                 # posizione nella versione di prima
+                resume = True
         if t and t.analyzed:
             span = self.view[1] - self.view[0]
             c = self._map_time(t, (self.view[0] + self.view[1]) / 2, synced)
@@ -1457,6 +1468,8 @@ class App:
             if synced:
                 self.ensure_preview(t)
         self.refresh_all()
+        if resume:
+            self.start_play()
 
     def _toggle_view(self):
         self.v_synced.set(not self.v_synced.get())
@@ -2206,7 +2219,7 @@ class App:
             "Tagliare un tratto (per esempio l'inizio): trascina sulla forma d'onda per\n"
             "selezionarlo, poi «✂ Taglia» o Canc. Ctrl+Z annulla l'ultimo taglio.\n\n"
             "Mouse: clic = punto di ascolto · rotellina = scorri · Ctrl+rotellina = zoom\n"
-            "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab = cambia vista\n"
+            "Tastiera: Spazio = play/stop · ←/→ = scorri · +/− = zoom · Tab o B = cambia vista (anche ascoltando: confronto A/B)\n"
             "Ctrl+O = apri · Ctrl+S = esporta"))
 
 
