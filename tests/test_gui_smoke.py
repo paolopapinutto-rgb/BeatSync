@@ -127,6 +127,39 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         assert t.cuts[0][0] < 0.3 and t.cuts[0][1] > 0.1   # il silenzio aggiunto non conta
         app._toggle_view()
         _pump(root, lambda: app._active == 0)
+        # confronto A/B: cambiando vista durante l'ascolto si continua dallo stesso punto
+        class FakePlayer:
+            available, playing = True, False
+
+            def __init__(self):
+                self.started = []
+
+            def play(self, y, sr, start):
+                self.playing = True
+                self.started.append(start)
+
+            def stop(self):
+                self.playing = False
+
+            def position(self):
+                return 4.0 if self.playing else None
+        real_player, fp = app.player, FakePlayer()
+        app.player = fp
+        try:
+            assert not app.v_synced.get()
+            app.cursor = 4.0
+            app.start_play()
+            _pump(root, lambda: len(fp.started) == 1 and app._active == 0)
+            app._toggle_view()
+            _pump(root, lambda: len(fp.started) == 2 and app._active == 0, timeout=30)
+            assert fp.playing and app.play_synced
+            assert abs(fp.started[1] - app._map_time(t, 4.0, True)) < 0.01
+            app._toggle_view()
+            _pump(root, lambda: len(fp.started) == 3 and app._active == 0)
+            assert not app.play_synced and abs(fp.started[2] - app._map_time(t, 4.0, False)) < 0.01
+            app.stop_play()
+        finally:
+            app.player = real_player
         # la barra spaziatrice funziona anche dopo un clic su un pulsante
         app.btn_play.focus_set()
         root.update()
