@@ -88,7 +88,11 @@ def fmt_time(t):
 
 class FlowBar(ttk.Frame):
     """Barra strumenti che va a capo: con la finestra stretta i pulsanti passano
-    sulla riga sotto invece di sparire fuori dal bordo."""
+    sulla riga sotto invece di sparire fuori dal bordo.
+
+    I pulsanti tra due separatori formano un gruppo (es. Originale | Sincronizzato)
+    e vanno a capo tutti insieme; un gruppo si divide solo se da solo non sta in una
+    riga. I pulsanti di una riga hanno tutti la stessa altezza."""
 
     def __init__(self, parent, pad=(8, 6), gap=6, **kw):
         super().__init__(parent, **kw)
@@ -105,28 +109,44 @@ class FlowBar(ttk.Frame):
         s = ttk.Separator(self, orient="vertical")
         return self.add(s, before=10, sep=True)
 
-    def _rows(self, width):
-        """Divide i pulsanti in righe per la larghezza data. → (righe, altezza totale)."""
-        px, py = self.pad
-        rows, row, x = [], [], px
+    def _groups(self):
+        """[(separatore prima o None, [(widget, spazio prima, larghezza)])] dei visibili."""
+        groups, cur, sep_w = [], [], None
         for w, before, sep in self.items:
+            if sep:
+                if cur:
+                    groups.append((sep_w, cur))
+                cur, sep_w = [], w
+                continue
             if getattr(w, "_flow_hidden", False):
                 continue
-            ww = 1 if sep else w.winfo_reqwidth()
-            space = before if row else 0
-            if sep and not row:
-                continue                       # niente separatore a inizio riga
-            if row and x + space + ww + (10 if sep else 0) > width - px:
-                while row and row[-1][2]:
-                    row.pop()                  # né separatore a fine riga
+            cur.append((w, before, w.winfo_reqwidth()))
+        if cur:
+            groups.append((sep_w, cur))
+        return groups
+
+    def _rows(self, width):
+        """Divide i pulsanti in righe per la larghezza data. → (righe, altezze, altezza totale).
+        Ogni riga: [(widget, x, è_separatore, larghezza)]."""
+        px, py = self.pad
+        right = width - px
+        rows, row, x = [], [], px
+        for sep_w, items in self._groups():
+            gw = sum(ww for _, _, ww in items) + sum(b for _, b, _ in items[1:])
+            # 10 px + separatore + 10 px tra un gruppo e l'altro sulla stessa riga
+            if row and x + 21 + gw > right:
                 rows.append(row)
-                row, x, space = [], px, 0
-                if sep:
-                    continue
-            row.append((w, x + space, sep, ww))
-            x += space + ww + (10 if sep else 0)
-        while row and row[-1][2]:
-            row.pop()
+                row, x = [], px
+            if row:
+                row.append((sep_w, x + 10, True, 1))
+                x += 21
+            for k, (w, before, ww) in enumerate(items):
+                space = before if (k and row) else 0
+                if row and x + space + ww > right:          # gruppo troppo largo: si divide
+                    rows.append(row)
+                    row, x, space = [], px, 0
+                row.append((w, x + space, False, ww))
+                x += space + ww
         if row:
             rows.append(row)
         y = py
@@ -139,6 +159,14 @@ class FlowBar(ttk.Frame):
 
     def height_for(self, width):
         return self._rows(width)[2]
+
+    @staticmethod
+    def _stretch(w):
+        """Pulsanti veri (non le caselle di spunta): stessa altezza di tutta la riga."""
+        try:
+            return w.winfo_class() == "TButton" or str(w.cget("style")) == "Toolbutton"
+        except tk.TclError:
+            return False
 
     def relayout(self, force=False):
         width = self.winfo_width()
@@ -153,7 +181,9 @@ class FlowBar(ttk.Frame):
         for row, h in zip(rows, heights):
             for w, xx, sep, ww in row:
                 if sep:
-                    w.place(x=xx, y=y + 2, width=1, height=h - 4)
+                    w.place(x=xx, y=y + 3, width=1, height=h - 6)
+                elif self._stretch(w):
+                    w.place(x=xx, y=y, height=h)
                 else:
                     w.place(x=xx, y=y + (h - w.winfo_reqheight()) // 2)
                 shown.add(w)
@@ -363,8 +393,8 @@ class App:
         A(ttk.Radiobutton(tb, text="Sincronizzato", value=True, variable=self.v_synced,
                           style="Toolbutton", command=self._view_changed), before=0)
         tb.separator()
-        A(ttk.Button(tb, text="－", width=3, command=lambda: self.zoom(1.6)))
-        A(ttk.Button(tb, text="＋", width=3, command=lambda: self.zoom(1 / 1.6)), before=4)
+        A(ttk.Button(tb, text="−", width=3, command=lambda: self.zoom(1.6)))
+        A(ttk.Button(tb, text="+", width=3, command=lambda: self.zoom(1 / 1.6)), before=4)
         A(ttk.Button(tb, text="8 battute", command=self.zoom_bars), before=4)
         A(ttk.Button(tb, text="Tutto", command=self.zoom_all), before=4)
         tb.separator()
@@ -374,10 +404,12 @@ class App:
         tb.separator()
         A(ttk.Button(tb, text="💾  Esporta", command=self.export_current,
                      style="Accent.TButton"))
-        A(ttk.Button(tb, text="Esporta tutti", command=self.export_all))
+        A(ttk.Button(tb, text="Esporta tutti", command=self.export_all), before=4)
+        tb.separator()
         A(ttk.Button(tb, text="?", width=3, command=self.show_help))
         A(ttk.Button(tb, text="◐  Tema", command=self.toggle_theme), before=4)
         A(ttk.Button(tb, text="ⓘ  Info", command=self.show_about), before=4)
+        tb.separator()
         self.btn_update = A(ttk.Button(tb, text="", style="Accent.TButton"))   # nuova versione
         self.btn_update._flow_hidden = True
         st = ttk.Frame(tb)
@@ -386,7 +418,7 @@ class App:
         self.v_status = tk.StringVar(value="")
         ttk.Label(st, textvariable=self.v_status, style="Dim.TLabel", width=34,
                   anchor="w").pack(side="left", padx=(8, 0))
-        A(st, before=12)
+        A(st, before=12)       # nello stesso gruppo del pulsante «Nuova versione»
 
         # ---------------- corpo: lista | centro | impostazioni
         body = ttk.Frame(r, style="Bg.TFrame")
