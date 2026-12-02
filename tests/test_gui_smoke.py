@@ -280,8 +280,7 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app.v_enginedj.set(True)
         app._engine_toggled()
         assert app.v_enginedj.get() is True and len(asked) == 2
-        root.update()
-        assert t.settings.engine_dj is True
+        _pump(root, lambda: t.settings.engine_dj is True)
         # «Aggiorna»: scrive per i brani esportati (qui Engine finto)
         from beatsync import engine_dj
         monkeypatch.setattr(engine_dj, "engine_running", lambda: False)

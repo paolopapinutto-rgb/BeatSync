@@ -71,7 +71,9 @@ class Settings:
         """Impostazioni salvate → Settings; i campi mancanti o strani restano quelli di base."""
         s = (base or cls()).copy()
         for f in fields(cls):
-            if f.name not in d:
+            # la funzione beta di Engine DJ non si riaccende da sola alla riapertura:
+            # ogni volta va accesa a mano (con l'avviso)
+            if f.name not in d or f.name == "engine_dj":
                 continue
             old, v = getattr(s, f.name), d[f.name]
             try:
