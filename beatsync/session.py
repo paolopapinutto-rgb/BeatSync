@@ -38,6 +38,7 @@ class Settings:
     click_copy: bool = False
     report: bool = True
     dj_grid: bool = True         # griglia per Serato (nel WAV) e Rekordbox (xml)
+    engine_dj: bool = False      # BETA: griglia scritta nel database di Engine DJ (spenta)
     keep_pitch: bool = True      # BPM forzato lontano dal naturale: intonazione invariata
     out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
     sections: bool = True        # rileva i cambi di tempo voluti (più sezioni)
@@ -695,7 +696,7 @@ class Track:
         an = self.analysis
         s = asdict(self.settings)
         for f in ("bits", "markers", "click_copy", "report", "engine", "dj_grid",
-                  "out_format") + FX_FIELDS:  # non cambiano la griglia
+                  "out_format", "engine_dj") + FX_FIELDS:  # non cambiano la griglia
             s.pop(f)
         return (tuple(sorted(s.items())), an.downbeat_phase, len(an.beats),
                 id(an), self.edit_version)
@@ -835,6 +836,8 @@ class Track:
                                                 cues=self.cues_out(len(y)), key=key_tag))
             except OSError as e:
                 extra.append(f"(rekordbox.xml non scritto: {e})")
+        if s.engine_dj:
+            extra.append("(Engine DJ: " + self.engine_update(path_out) + ")")
         rep = make_report(self.path, path_out, self.analysis, p,
                           self.preview_engine, time.time() - t0)
         rep["downbeat_corretto_a_mano"] = self.manual_downbeat
@@ -860,6 +863,24 @@ class Track:
             extra += [base + "_report.json", base + "_battute.png"]
         self.exported_to = path_out
         return path_out, extra
+
+    def engine_update(self, path_out=None):
+        """BETA: scrive la griglia del file esportato nel database di Engine DJ.
+        Restituisce un messaggio (non solleva mai: l'esportazione resta valida)."""
+        from . import engine_dj
+        path_out = path_out or self.exported_to
+        if not path_out or not os.path.exists(path_out) or self.plan is None:
+            return "esporta prima il brano"
+        p = self.plan
+        try:
+            _lib, msg = engine_dj.write_grid(
+                path_out, engine_dj.sections_from_plan(p, self.sr), p.out_len / self.sr,
+                float(p.bpm_target), bpb=self.settings.bpb)
+            return msg
+        except engine_dj.EngineError as e:
+            return str(e)
+        except Exception as e:  # noqa: BLE001
+            return f"errore inatteso, Engine DJ non modificato ({e})"
 
     # ------------------------------------------------------------ testo info
     def summary_lines(self):
