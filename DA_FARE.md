@@ -1,5 +1,8 @@
 # Da fare – prossima release
 
+0.9.2 (ramo lavoro-0.9.2), richiesta da Paolo il 02/12/2026: Engine DJ (beta) nella
+build normale, spenta di base e con avviso – FATTO, da provare con l'exe di prova.
+
 0.9.1 (ramo fix-0.9.1, unito in main), richiesta da Paolo il 01/12/2026 – FATTO,
 pubblicazione programmata il 02/12/2026 alle 12:00 (suo ok):
 griglia che deriva verso la fine, griglia sopra l'onda, cue sulla griglia e
