@@ -590,7 +590,14 @@ class Track:
     def apply_settings(self, new):
         """Aggiorna le impostazioni; restituisce True se serve rianalizzare."""
         need = any(getattr(new, f) != getattr(self.settings, f) for f in ANALYSIS_FIELDS)
+        a, b = asdict(self.settings), asdict(new)
+        only_engine = [k for k in a if a[k] != b[k]] == ["engine_dj"]
         self.settings = new.copy()
+        if only_engine:
+            # accendere/spegnere Engine DJ non cambia griglia né file esportato
+            # (si accende dopo aver esportato, per poi premere «Aggiorna»)
+            self.remember()
+            return False
         if self.analyzed and not need:
             self.replan()
             self.remember()
