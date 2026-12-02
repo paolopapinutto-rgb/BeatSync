@@ -266,5 +266,29 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._export([(t, str(out))])
         _pump(root, lambda: out.exists() and app._active == 0)
         assert (tmp_path / "BeatSync_rekordbox.xml").exists()
+        # Engine DJ (beta): spenta di base; accendendola c'è l'avviso, con Annulla resta spenta
+        assert app.v_enginedj.get() is False and t.settings.engine_dj is False
+        answers, asked = [False, True], []
+
+        def ask(title, msg, **k):
+            asked.append(title)
+            return answers.pop(0)
+        monkeypatch.setattr(gui.messagebox, "askokcancel", ask)
+        app.v_enginedj.set(True)
+        app._engine_toggled()
+        assert app.v_enginedj.get() is False and len(asked) == 1 and "BETA" in asked[0]
+        app.v_enginedj.set(True)
+        app._engine_toggled()
+        assert app.v_enginedj.get() is True and len(asked) == 2
+        root.update()
+        assert t.settings.engine_dj is True
+        # «Aggiorna»: scrive per i brani esportati (qui Engine finto)
+        from beatsync import engine_dj
+        monkeypatch.setattr(engine_dj, "engine_running", lambda: False)
+        monkeypatch.setattr(type(t), "engine_update", lambda self, path_out=None: "griglia scritta in Engine DJ (prova)")
+        app.engine_update_all()
+        _pump(root, lambda: app._active == 0)
+        assert "Engine DJ" in app.log.get("1.0", "end")
+        app.v_enginedj.set(False)
     finally:
         root.destroy()
