@@ -228,3 +228,22 @@ def test_not_turned_on_again_at_restart(tmp_path, monkeypatch):
     assert config.save_defaults(s)
     assert config.load_defaults(Settings).engine_dj is False
     assert Settings.from_dict(s.to_dict()).engine_dj is False
+
+
+def test_turning_on_keeps_exported_file(tmp_path):
+    """Si accende dopo aver esportato: il brano resta «esportato» per «Aggiorna»."""
+    import synth
+    from beatsync.session import Settings, Track
+    from beatsync.wavtags import write_wav
+    audio, sr, _ = synth.live(bars=8)
+    src = tmp_path / "prova.wav"
+    write_wav(str(src), audio, sr, bits=16)
+    s = Settings()
+    s.report = False
+    t = Track(str(src), s)
+    path, _ = t.export(str(tmp_path / "prova_sync.wav"))
+    plan = t.plan
+    s2 = t.settings.copy()
+    s2.engine_dj = True
+    assert t.apply_settings(s2) is False
+    assert t.exported_to == path and t.plan is plan and t.settings.engine_dj
