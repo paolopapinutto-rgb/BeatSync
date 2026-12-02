@@ -11,6 +11,10 @@ if __name__ == "__main__":
     # logo di avvio subito, mentre si caricano le librerie pesanti
     from beatsync import splash
     sp = splash.show()
-    from beatsync.gui import main
+
+    def _load():
+        from beatsync.gui import main as gui_main
+        return gui_main
+    main = splash.load_while(sp, _load)
     splash.close(sp)
     main()

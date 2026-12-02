@@ -23,6 +23,14 @@ def test_close_none_is_harmless():
     splash.close(None)
 
 
+def test_load_while_without_splash():
+    """Senza logo (niente schermo) il caricamento si fa e basta, errori compresi."""
+    from beatsync import splash
+    assert splash.load_while(None, lambda: 42) == 42
+    with pytest.raises(ValueError):
+        splash.load_while(None, lambda: (_ for _ in ()).throw(ValueError("x")))
+
+
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="nessun display")
 def test_splash_shows_and_closes():
@@ -33,6 +41,19 @@ def test_splash_shows_and_closes():
     assert sp is not None
     r, _t0 = sp
     assert r.winfo_viewable()
+    # il caricamento gira in sottofondo e intanto il trattino rosso si muove
+    c = r._beatsync_canvas
+    red = c._beatsync_anim[0]
+    x_start = c.coords(red)[0]
+    import time
+
+    def slow():
+        time.sleep(0.5)
+        return "caricato"
+    assert splash.load_while(sp, slow) == "caricato"
+    assert c.coords(red)[0] != x_start
+    with pytest.raises(RuntimeError):
+        splash.load_while(sp, lambda: (_ for _ in ()).throw(RuntimeError("x")))
     splash.close(sp, min_s=0.2)
     root = tk.Tk()                      # dopo il logo la finestra principale parte normalmente
     root.update()
