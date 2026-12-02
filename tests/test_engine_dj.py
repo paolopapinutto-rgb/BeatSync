@@ -216,3 +216,15 @@ def test_off_by_default_and_export_untouched(tmp_path, monkeypatch):
     t = Track(str(src), s)
     _path, extra = t.export(str(tmp_path / "prova_sync.wav"))
     assert not called and not any("Engine DJ" in x for x in extra)
+
+
+def test_not_turned_on_again_at_restart(tmp_path, monkeypatch):
+    """Accesa e salvata nelle impostazioni generali: alla riapertura è di nuovo spenta."""
+    from beatsync import config
+    from beatsync.session import Settings
+    monkeypatch.setattr(config, "path", lambda: str(tmp_path / "impostazioni.json"))
+    s = Settings()
+    s.engine_dj = True
+    assert config.save_defaults(s)
+    assert config.load_defaults(Settings).engine_dj is False
+    assert Settings.from_dict(s.to_dict()).engine_dj is False

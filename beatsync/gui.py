@@ -863,11 +863,12 @@ class App:
                   wraplength=self.px(250), justify="left").grid(row=9, column=0, columnspan=2,
                                                                sticky="w")
         # BETA: griglia scritta nel database di Engine DJ (spenta, con avviso all'accensione)
+        # (il pulsante sulla riga sotto: sulla stessa riga la scheda si allargava oltre 800x600)
         ttk.Checkbutton(e, text="Griglia in Engine DJ (BETA)", variable=self.v_enginedj,
-                        command=self._engine_toggled).grid(row=10, column=0, sticky="w",
-                                                           pady=(6, 0))
+                        command=self._engine_toggled).grid(row=10, column=0, columnspan=2,
+                                                           sticky="w", pady=(6, 0))
         ttk.Button(e, text="Aggiorna", command=self.engine_update_all).grid(
-            row=10, column=1, sticky="e", pady=(6, 0))
+            row=11, column=1, sticky="e")
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
