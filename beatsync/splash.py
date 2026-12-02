@@ -1,16 +1,21 @@
 """Logo di avvio: rettangolo nero con «BeatSync by AudioLab», mostrato subito
 all'apertura mentre si caricano le librerie (numpy, scipy, il motore AI…).
+Il trattino rosso scorre avanti e indietro sui quattro battiti finché il caricamento,
+fatto in sottofondo (load_while), non è finito.
 
 Usa solo tkinter: si apre prima di importare il resto del programma. È una finestra
 Tk a sé, chiusa prima che parta la finestra principale. Se qualcosa non va
 (niente schermo, Tk assente) non si mostra e il programma parte lo stesso.
 """
+import math
 import sys
+import threading
 import time
 
 from . import __version__
 
 BG = "#000000"
+PERIOD = 1.44          # s per un andata e ritorno del trattino rosso
 
 
 def _dpi_aware():
@@ -53,16 +58,57 @@ def show():
         y = h * 0.62
         for i in range(4):
             x = x0 + i * (bw + gap)
-            c.create_rectangle(x, y, x + bw, y + 5 * k, outline="",
-                               fill="#ff5c5c" if i == 0 else "#3ddc97")
+            c.create_rectangle(x, y, x + bw, y + 5 * k, outline="", fill="#3ddc97")
+        # il trattino rosso, sopra i verdi: lo muove _animate
+        red = c.create_rectangle(x0, y, x0 + bw, y + 5 * k, outline="", fill="#ff5c5c")
+        c._beatsync_anim = (red, x0, y, bw, 5 * k, 3 * (bw + gap))
         c.create_text(w / 2, h * 0.79, text="by AudioLab", fill="#bbbbbb", font=(fam, 13))
         c.create_text(w - 12 * k, h - 10 * k, anchor="se", text="v" + __version__,
                       fill="#666666", font=(fam, 9))
+        r._beatsync_canvas = c
         r.deiconify()
         r.update()
         return r, time.monotonic()
     except Exception:  # noqa: BLE001
         return None
+
+
+def _animate(sp):
+    """Un passo dell'animazione: il trattino rosso va e viene, morbido agli estremi."""
+    r, t0 = sp
+    c = r._beatsync_canvas
+    red, x0, y, bw, bh, span = c._beatsync_anim
+    ph = (1 - math.cos(2 * math.pi * ((time.monotonic() - t0) / PERIOD))) / 2
+    x = x0 + ph * span
+    c.coords(red, x, y, x + bw, y + bh)
+    r.update()
+
+
+def load_while(sp, fn):
+    """Esegue fn() in sottofondo animando il logo, e ne restituisce il risultato
+    (un errore di fn viene rilanciato qui). Senza logo esegue fn() e basta."""
+    if not sp:
+        return fn()
+    box = {}
+
+    def work():
+        try:
+            box["ok"] = fn()
+        except BaseException as e:  # noqa: BLE001
+            box["err"] = e
+    th = threading.Thread(target=work, name="BeatSync-caricamento", daemon=True)
+    th.start()
+    alive = True
+    while th.is_alive():
+        if alive:
+            try:
+                _animate(sp)
+            except Exception:  # noqa: BLE001
+                alive = False           # il logo non risponde: si aspetta e basta
+        th.join(0.02)
+    if "err" in box:
+        raise box["err"]
+    return box.get("ok")
 
 
 def close(sp, min_s=1.5):
@@ -73,8 +119,11 @@ def close(sp, min_s=1.5):
     try:
         end = t0 + min_s
         while time.monotonic() < end:
-            r.update()
+            _animate(sp)
             time.sleep(0.02)
         r.destroy()
     except Exception:  # noqa: BLE001
-        pass
+        try:
+            r.destroy()
+        except Exception:  # noqa: BLE001
+            pass
