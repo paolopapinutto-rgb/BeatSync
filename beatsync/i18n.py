@@ -239,10 +239,60 @@ EN = {
         "· ←/→ = scroll · +/− = zoom · Tab or B = switch view (also while playing: A/B "
         "comparison)\nCue: «◆ Cue» or keys 1–8 = hot cue at the current point, on the nearest "
         "beat · drag a cue to move it (Alt = no snapping) · right-click a cue = color, go, remove\nCtrl+O = open · Ctrl+S = export",
+    # Engine DJ (beta)
+    "Griglia in Engine DJ (BETA)": "Grid in Engine DJ (BETA)",
+    "Aggiorna": "Update",
+    "Engine DJ – funzione BETA": "Engine DJ – BETA feature",
+    ("«Griglia in Engine DJ» è una funzione BETA: scrive la griglia di BeatSync dentro il "
+     "database di Engine DJ (il file «Engine Library/Database2/m.db»), dove ci sono anche "
+     "cue, loop e playlist.\n\n"
+     "Prima di usarla:\n"
+     "1. fai una copia di tutta la cartella «Engine Library»;\n"
+     "2. chiudi Engine DJ;\n"
+     "3. prova con un brano solo e controlla la griglia in Engine DJ.\n\n"
+     "BeatSync fa comunque una copia di sicurezza del database prima di modificarlo e non "
+     "scrive se Engine DJ è aperto.\n\nAttivare la funzione?"):
+    ("«Grid in Engine DJ» is a BETA feature: it writes the BeatSync grid into the Engine DJ "
+     "database (the file «Engine Library/Database2/m.db»), which also holds your cues, loops "
+     "and playlists.\n\n"
+     "Before using it:\n"
+     "1. make a copy of the whole «Engine Library» folder;\n"
+     "2. close Engine DJ;\n"
+     "3. try with a single track and check the grid in Engine DJ.\n\n"
+     "BeatSync still makes a backup of the database before changing it and does not write "
+     "while Engine DJ is open.\n\nTurn the feature on?"),
+    "Attiva prima «Griglia in Engine DJ (BETA)».": "First turn on «Grid in Engine DJ (BETA)».",
+    "Esporta prima i brani: la griglia scritta in Engine DJ è quella del file esportato.":
+        "Export the tracks first: the grid written to Engine DJ is the one of the exported file.",
+    "✗ Engine DJ è aperto: chiudilo e riprova.": "✗ Engine DJ is open: close it and try again.",
+    "Aggiorno Engine DJ…": "Updating Engine DJ…",
+    "esporta prima il brano": "export the track first",
+    "questo non sembra un database di Engine DJ": "this does not look like an Engine DJ database",
+    "database di Engine DJ senza versione": "Engine DJ database without a version",
+    "tabella dei brani di Engine DJ non riconosciuta": "Engine DJ track table not recognised",
+    "non trovo dove Engine DJ tiene la griglia in questo database":
+        "cannot find where Engine DJ keeps the grid in this database",
+    "Engine DJ è aperto: chiudilo e riprova (scrivere con Engine DJ aperto può rovinare la libreria)":
+        "Engine DJ is open: close it and try again (writing while Engine DJ is open can damage the library)",
+    "non trovo nessuna libreria di Engine DJ (cartella «Engine Library»)":
+        "no Engine DJ library found («Engine Library» folder)",
+    "Engine DJ non ha ancora analizzato il brano: aprilo in Engine DJ, lascia finire l'analisi, "
+    "chiudi Engine DJ e riprova":
+        "Engine DJ has not analysed the track yet: open it in Engine DJ, let the analysis finish, "
+        "close Engine DJ and try again",
+    "formato della griglia di Engine DJ non riconosciuto (la rilettura non torna): non tocco niente":
+        "Engine DJ grid format not recognised (re-reading does not match): nothing changed",
+    "Engine DJ non indica la frequenza del brano": "Engine DJ does not give the track's sample rate",
+    "il brano non è nella libreria di Engine DJ: aggiungilo in Engine DJ, lascialo analizzare, "
+    "chiudi Engine DJ e riprova":
+        "the track is not in the Engine DJ library: add it in Engine DJ, let it be analysed, "
+        "close Engine DJ and try again",
 }
 
 # testi con numeri o nomi: (espressione sull'italiano, inglese con \\1, \\2…)
 _P = [
+    # Engine DJ (beta): prima di «✓/✗ nome: messaggio», che la prenderebbe
+    (r"([✓✗]) (.+) → Engine DJ: (.+)", lambda m: f"{m[1]} {m[2]} → Engine DJ: {T(m[3])}"),
     (r"BeatSync (\S+) – Griglia e Sincronizzazione", r"BeatSync \1 – Grid and Synchronization"),
     (r"ricerca BPM (.+)", r"BPM search \1"),
     (r"⬆ Nuova versione (\S+)", r"⬆ New version \1"),
@@ -362,6 +412,22 @@ _P = [
      + (" · by hand" if m[5] else "")),
     (r"(\d+[AB] \S+) \(a mano\)", r"\1 (by hand)"),
     (r"\(rekordbox\.xml non scritto: (.+)\)", r"(rekordbox.xml not written: \1)"),
+    # Engine DJ (beta)
+    (r"Griglia scritta in Engine DJ per (\d+) brani su (\d+)\.\nDettagli nel registro\.",
+     r"Grid written to Engine DJ for \1 of \2 tracks.\nDetails in the log."),
+    (r"\(Engine DJ: (.+)\)", lambda m: f"(Engine DJ: {T(m[1])})"),
+    (r"griglia scritta in Engine DJ \((.+)\); copia di sicurezza: (.+)",
+     r"grid written to Engine DJ (\1); backup: \2"),
+    (r"griglia scritta in Engine DJ \((.+)\)", r"grid written to Engine DJ (\1)"),
+    (r"versione del database di Engine DJ non supportata \((.+)\)",
+     r"Engine DJ database version not supported (\1)"),
+    (r"formato della griglia di Engine DJ non riconosciuto \((.+)\)",
+     r"Engine DJ grid format not recognised (\1)"),
+    (r"verifica dopo la scrittura non riuscita: ripristina la copia di sicurezza ?(.*)",
+     r"check after writing failed: restore the backup \1"),
+    (r"database di Engine DJ non accessibile: (.+)", r"Engine DJ database not accessible: \1"),
+    (r"errore inatteso, Engine DJ non modificato \((.+)\)",
+     r"unexpected error, Engine DJ not changed (\1)"),
 ]
 PATTERNS = [(re.compile(p, re.S), r) for p, r in _P]
 _EN_VALUES = set(EN.values())

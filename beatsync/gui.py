@@ -662,6 +662,7 @@ class App:
         self.v_clickcopy = tk.BooleanVar(value=False)
         self.v_report = tk.BooleanVar(value=True)
         self.v_djgrid = tk.BooleanVar(value=True)
+        self.v_enginedj = tk.BooleanVar(value=False)    # BETA, spenta di base
         self.v_format = tk.StringVar(value=FORMAT_OPTS[0][0])
         self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
         self.v_sections = tk.BooleanVar(value=True)
@@ -861,6 +862,12 @@ class App:
                           "volume senza limiter; il picco resta sotto −0,3 dB.", style="Dim.TLabel",
                   wraplength=self.px(250), justify="left").grid(row=9, column=0, columnspan=2,
                                                                sticky="w")
+        # BETA: griglia scritta nel database di Engine DJ (spenta, con avviso all'accensione)
+        ttk.Checkbutton(e, text="Griglia in Engine DJ (BETA)", variable=self.v_enginedj,
+                        command=self._engine_toggled).grid(row=10, column=0, sticky="w",
+                                                           pady=(6, 0))
+        ttk.Button(e, text="Aggiorna", command=self.engine_update_all).grid(
+            row=10, column=1, sticky="e", pady=(6, 0))
         e.columnconfigure(1, weight=1)
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
@@ -881,7 +888,7 @@ class App:
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
-                  self.v_format, self.v_pitch, self.v_sections, self.v_ai,
+                  self.v_enginedj, self.v_format, self.v_pitch, self.v_sections, self.v_ai,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
                   self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm,
                   self.v_norm_how):
@@ -1353,6 +1360,7 @@ class App:
             self.v_clickcopy.set(s.click_copy)
             self.v_report.set(s.report)
             self.v_djgrid.set(getattr(s, "dj_grid", True))
+            self.v_enginedj.set(getattr(s, "engine_dj", False))
             self.v_format.set(_label_of(FORMAT_OPTS, getattr(s, "out_format", "wav")))
             self.v_pitch.set(_label_of(PITCH_OPTS, getattr(s, "keep_pitch", True)))
             self.v_sections.set(getattr(s, "sections", True))
@@ -1409,6 +1417,7 @@ class App:
         s.click_copy = bool(self.v_clickcopy.get())
         s.report = bool(self.v_report.get())
         s.dj_grid = bool(self.v_djgrid.get())
+        s.engine_dj = bool(self.v_enginedj.get())
         s.out_format = _value_of(FORMAT_OPTS, self.v_format.get())
         s.keep_pitch = bool(_value_of(PITCH_OPTS, self.v_pitch.get()))
         s.sections = bool(self.v_sections.get())
@@ -2222,6 +2231,58 @@ class App:
             self.start_play()
 
     # ============================================================ export
+    ENGINE_WARNING = (
+        "«Griglia in Engine DJ» è una funzione BETA: scrive la griglia di BeatSync dentro il "
+        "database di Engine DJ (il file «Engine Library/Database2/m.db»), dove ci sono anche "
+        "cue, loop e playlist.\n\n"
+        "Prima di usarla:\n"
+        "1. fai una copia di tutta la cartella «Engine Library»;\n"
+        "2. chiudi Engine DJ;\n"
+        "3. prova con un brano solo e controlla la griglia in Engine DJ.\n\n"
+        "BeatSync fa comunque una copia di sicurezza del database prima di modificarlo e non "
+        "scrive se Engine DJ è aperto.\n\nAttivare la funzione?")
+
+    def _engine_toggled(self):
+        """Accendendo la funzione beta: avviso ogni volta; con Annulla resta spenta."""
+        if not self.v_enginedj.get():
+            return
+        if not messagebox.askokcancel("Engine DJ – funzione BETA", self.ENGINE_WARNING,
+                                      icon="warning", parent=self.root):
+            self.v_enginedj.set(False)
+
+    def engine_update_all(self):
+        """BETA: scrive in Engine DJ la griglia di tutti i brani esportati della lista."""
+        if not self.v_enginedj.get():
+            messagebox.showinfo("Engine DJ", "Attiva prima «Griglia in Engine DJ (BETA)».",
+                                parent=self.root)
+            return
+        items = [t for t in self.tracks if t.exported_to and t.plan is not None]
+        if not items:
+            messagebox.showinfo("Engine DJ", "Esporta prima i brani: la griglia scritta in "
+                                             "Engine DJ è quella del file esportato.",
+                                parent=self.root)
+            return
+
+        def job():
+            from . import engine_dj
+            if engine_dj.engine_running():
+                self._post("log", "✗ Engine DJ è aperto: chiudilo e riprova.")
+                return 0
+            ok = 0
+            for t in items:
+                msg = t.engine_update()
+                good = msg.startswith("griglia scritta")
+                ok += good
+                self._post("log", ("✓ " if good else "✗ ") + f"{t.name} → Engine DJ: {msg}")
+            return ok
+
+        def done(ok):
+            if ok:
+                messagebox.showinfo("Engine DJ", f"Griglia scritta in Engine DJ per {ok} "
+                                                 f"brani su {len(items)}.\nDettagli nel registro.",
+                                    parent=self.root)
+        self.submit("Aggiorno Engine DJ…", job, done, key=("engine",))
+
     def export_current(self):
         t = self.cur
         if not (t and t.analyzed):
