@@ -9,6 +9,9 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.2
+- **Griglia in Engine DJ (BETA)**: torna la scrittura della griglia direttamente nel database di Engine DJ (Denon, Engine Prime), ora su Windows e Mac. È **spenta di base**: si accende nella scheda Export, con un avviso. Prima di usarla fai una copia della cartella «Engine Library», chiudi Engine DJ e prova con un brano solo. BeatSync fa comunque una copia di sicurezza del database e non scrive se Engine DJ è aperto. Il modo sicuro resta l'import da BeatSync_rekordbox.xml.
+
 ### Novità della 0.9.1
 - **Griglia giusta anche verso la fine**: nei brani quasi a tempo fisso in cui il tempo scivola piano in un tratto (per esempio verso la fine), BeatSync non li tratta più come «già a tempo» e li sincronizza battuta per battuta, così i colpi restano sulle linee fino all'ultimo.
 - **Linee della griglia sempre visibili**: sono disegnate sopra la forma d'onda e non vengono più coperte dove l'onda è alta.

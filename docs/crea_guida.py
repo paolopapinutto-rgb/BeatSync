@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.1). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.2). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.1 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.2 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.1, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.2, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -358,6 +358,16 @@ s += [P("6. Usare i brani nei software DJ", h2),
               "(A–H, con i loro colori). Ogni esportazione aggiunge o aggiorna i brani nello stesso file."],
              ["Engine DJ", "Importa lo stesso file <b>BeatSync_rekordbox.xml</b> (libreria Rekordbox in Engine DJ): "
               "arrivano griglia, tonalità e cue senza toccare il database di Engine."],
+             ["Engine DJ – scrittura diretta (BETA)",
+              "Funzione di prova, <b>spenta di base</b>. Scheda Export → <b>Griglia in Engine DJ (BETA)</b>: "
+              "accendendola compare un avviso. <b>Prima fai una copia di tutta la cartella «Engine Library»</b>. "
+              "1) Esporta il brano con BeatSync. 2) Aggiungi il file esportato a Engine DJ e lascialo analizzare. "
+              "3) <b>Chiudi Engine DJ</b>. 4) In BeatSync premi <b>Aggiorna</b> (accanto alla casella): la griglia "
+              "di Engine diventa quella di BeatSync (anche con più tempi), con il BPM, e viene bloccata perché "
+              "Engine non la rianalizzi. Prima della prima modifica BeatSync fa una copia di sicurezza del database "
+              "accanto a m.db (m.db.beatsync_backup_data_ora). Con Engine DJ aperto non scrive niente. Se l'«1» o "
+              "la griglia non tornano, chiudi Engine DJ e rimetti la copia di sicurezza al posto di m.db. Provata "
+              "con Engine DJ dalla 2.0 alla 5.0; consigliati WAV, AIFF o FLAC."],
              ["VirtualDJ, Traktor, Ableton, FL Studio", "Leggono il BPM (e VirtualDJ la tonalità) dai tag (ID3 e "
               "ACID): con un brano a tempo fisso la loro analisi trova subito la griglia giusta."]],
             [0.25, 0.75])]
