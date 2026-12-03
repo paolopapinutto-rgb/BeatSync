@@ -183,17 +183,12 @@ jobs:
   mac:
     name: Mac ${{ matrix.label }}
     needs: test
-    # versione di prova («test»): solo Windows, i Mac si saltano
-    if: ${{ !contains(inputs.versione, 'test') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # versione di prova («test»): solo il Mac Apple Silicon (oltre a Windows)
       matrix:
-        include:
-          - os: macos-15-intel
-            label: Intel
-          - os: macos-latest
-            label: AppleSilicon
+        include: ${{ fromJSON(contains(inputs.versione, 'test') && '[{"os":"macos-latest","label":"AppleSilicon"}]' || '[{"os":"macos-15-intel","label":"Intel"},{"os":"macos-latest","label":"AppleSilicon"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -372,17 +367,20 @@ jobs:
           echo "Ultima release normale: $L"
           case "$L" in *beta*) echo "La beta risulta come ultima release!"; exit 1;; esac
 
-      # versione di prova: pre-release solo Windows (il controllo aggiornamenti non la vede)
-      - name: Prova (solo Windows)
+      # versione di prova: pre-release Windows e Mac Apple Silicon (il controllo
+      # aggiornamenti non la vede)
+      - name: Prova (Windows e Mac Apple Silicon)
         if: ${{ contains(inputs.versione, 'test') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.versione }}
-          name: BeatSync ${{ inputs.versione }} (PROVA, solo Windows)
+          name: BeatSync ${{ inputs.versione }} (PROVA, Windows e Mac Apple Silicon)
           target_commitish: ${{ github.sha }}
           prerelease: true
           body: "Versione di prova, non per la distribuzione. Ramo ${{ github.ref_name }}."
-          files: pacchetti/BeatSync_Windows.zip
+          files: |
+            pacchetti/BeatSync_Windows.zip
+            pacchetti/BeatSync_Mac_AppleSilicon.zip
 
       - name: Verifica la prova
         if: ${{ contains(inputs.versione, 'test') }}

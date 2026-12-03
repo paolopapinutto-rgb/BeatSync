@@ -69,6 +69,21 @@ EN = {
     "Tempo di riferimento": "Reference tempo",
     "Mediana": "Median", "Media": "Mean",
     "Rileva i cambi di tempo voluti": "Detect intended tempo changes",
+    "Solo griglia elastica": "Elastic grid only",
+    "Griglia elastica: audio originale, la griglia segue i battiti":
+        "Elastic grid: original audio, the grid follows the beats",
+    "Con «Solo griglia elastica» il brano non si taglia":
+        "With «Elastic grid only» the track can't be cut",
+    "Salva la copia con griglia elastica (audio identico all'originale)":
+        "Save the copy with elastic grid (audio identical to the original)",
+    ("il brano ha dei tagli: annullali («Annulla tutti» nella scheda Correzioni), la griglia "
+     "elastica usa il file intero"):
+        "the track has cuts: undo them («Undo all» in the Corrections tab), the elastic grid "
+        "uses the whole file",
+    "scegli un nome diverso dall'originale: l'originale non si tocca":
+        "choose a name different from the original: the original is never touched",
+    "servono almeno due battute per la griglia elastica":
+        "the elastic grid needs at least two bars",
     "«1» con l'AI": "«1» with AI",
     "trova l'«1» anche con un levare; più lento": "finds the «1» even with a pickup; slower",
     "Sposta «1»": "Move «1»",
@@ -341,6 +356,9 @@ _P = [
      r"Exporting \1/\2: \3 with Rubber Band (high quality, may take a few minutes)…"),
     (r"Esporto (\d+)/(\d+): (.+)…", r"Exporting \1/\2: \3…"),
     (r"✓ (.+) → (.+)  \[motore: (.+)\]", lambda m: f"✓ {m[1]} → {m[2]}  [engine: {T(m[3])}]"),
+    (r"✓ (.+) → (.+)  \[griglia elastica: copia identica all'originale\]",
+     r"✓ \1 → \2  [elastic grid: copy identical to the original]"),
+    (r"griglia scritta \(elastica\) (.+)", lambda m: "elastic " + T("griglia scritta " + m[1])),
     (r"   griglia DJ: Serato nel file, Rekordbox in (.+)", r"   DJ grid: Serato in the file, Rekordbox in \1"),
     (r"\(griglia e cue per Serato non scritti nel file: (.+)\)", r"(Serato grid and cues not written to the file: \1)"),
     (r"   griglia DJ: Traktor in (.+)", r"   DJ grid: Traktor in \1"),

@@ -291,3 +291,51 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app.v_enginedj.set(False)
     finally:
         root.destroy()
+
+
+@needs_display
+def test_elastic_mode_disables_audio_controls(tmp_path, monkeypatch):
+    """«Solo griglia elastica»: si spengono i comandi che cambiano l'audio (slider grigi) e
+    si riaccendono togliendola; l'export è una copia identica dell'originale."""
+    import synth
+    from beatsync import gui
+    from beatsync.wavtags import write_wav
+    monkeypatch.setattr(gui.messagebox, "showinfo", lambda *a, **k: None)
+    audio, sr, _ = synth.live(bars=10)
+    src = tmp_path / "prova.wav"
+    write_wav(str(src), audio, sr, bits=16)
+    root = _tk()
+    try:
+        app = gui.App(root)
+        app.add_paths([str(src)])
+        _pump(root, lambda: app.tracks and app.tracks[0].plan is not None and app._active == 0)
+        t = app.tracks[0]
+        app._toggle_view()                                  # vista sincronizzata
+        _pump(root, lambda: app._active == 0)
+        assert app.v_synced.get() is True
+        off = app._elastic_off
+        scales = [w for w in off if isinstance(w, gui.ttk.Scale)]
+        assert len(scales) >= 8                             # effetti ed equalizzatore
+        assert all(not w.instate(["disabled"]) for w in off)
+        app.v_elastic.set(True)
+        _pump(root, lambda: t.settings.elastic is True and app._active == 0)
+        assert all(w.instate(["disabled"]) for w in off)
+        assert app.v_synced.get() is False                  # solo l'originale
+        app._toggle_view()
+        assert app.v_synced.get() is False
+        # restano attivi: Engine DJ, «Battiti per battuta», cue, ascolto
+        assert not app.cb_elastic.instate(["disabled"])
+        assert not app.btn_play.instate(["disabled"])
+        # slider spento grigio, riacceso torna al suo colore
+        st = gui.ttk.Style(root)
+        assert st.lookup("Horizontal.TScale", "background", ["disabled"]) == gui.C["border"]
+        assert st.lookup("Horizontal.TScale", "background") == gui.C["btn"]
+        out = tmp_path / "prova_griglia.wav"
+        app._export([(t, str(out))])
+        _pump(root, lambda: out.exists() and app._active == 0)
+        assert out.read_bytes() == src.read_bytes()
+        app.v_elastic.set(False)
+        _pump(root, lambda: t.settings.elastic is False and app._active == 0)
+        assert all(not w.instate(["disabled"]) for w in off)
+    finally:
+        root.destroy()
