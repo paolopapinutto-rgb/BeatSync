@@ -10,7 +10,7 @@ from dataclasses import dataclass, asdict, fields
 
 import numpy as np
 
-from . import djgrid, effects, memoria
+from . import djgrid, serato_tags, effects, memoria
 from . import key as keymod
 from .analysis import Analysis, analyze
 from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_cover, read_tags
@@ -822,6 +822,7 @@ class Track:
                   serato_cues=self.cues_out(len(y)) if s.dj_grid else None,
                   artist=tags.get("artist"), album=tags.get("album"), key=key_tag,
                   cover=read_cover(self.path) if fmt == "wav" else None)
+        extra = []
         if fmt != "wav":
             try:
                 convert_with_tags(wav_target, self.path, path_out, fmt, p.bpm_target,
@@ -831,8 +832,16 @@ class Track:
                     os.remove(wav_target)
                 except OSError:
                     pass
+            if s.dj_grid:
+                # griglia e cue per Serato anche fuori dal WAV
+                items = serato_tags.payloads(p.bpm_target, grid[1], djgrid.tempo_markers(p, self.sr),
+                                             self.cues_out(len(y)))
+                try:
+                    if fmt == "mp3":
+                        serato_tags.add_to_mp3(path_out, items)
+                except (OSError, serato_tags.TagError) as e:
+                    extra.append(f"(griglia e cue per Serato non scritti nel file: {e})")
         base = os.path.splitext(path_out)[0]
-        extra = []
         if s.click_copy:
             times, down, _ = self.grid_synced()
             clk = y + click_track(len(y), self.sr, times, down)[:, None]
