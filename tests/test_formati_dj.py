@@ -8,7 +8,6 @@ import base64
 import os
 import shutil
 import struct
-import subprocess
 import sys
 
 import numpy as np
@@ -162,11 +161,11 @@ def _check(t, path, extra, want):
     assert abs(bpm - t.plan.bpm_target) < 0.01
     got = sorted((num, ms) for num, ms, _rgb in decode_markers2(sera["Serato Markers2"]))
     assert got == want and len(got) == 3
-    # l'audio si apre ancora ed è lungo quanto deve
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                        "-of", "csv=p=0", path], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    assert abs(float(r.stdout) - t.plan.out_len / t.sr) < 0.1
+    # l'audio si apre ancora ed è lungo quanto deve (con il lettore di BeatSync: su
+    # Windows c'è ffmpeg ma non ffprobe)
+    from beatsync.audio_io import load_audio
+    y, sr = load_audio(path)[:2]
+    assert abs(len(y) / sr - t.plan.out_len / t.sr) < 0.1
 
 
 def test_wav(tmp_path):
