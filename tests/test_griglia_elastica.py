@@ -57,9 +57,8 @@ def test_export_is_identical_copy(track, tmp_path):
     assert out.endswith("prova_griglia.wav")                           # stesso formato
     assert open(out, "rb").read() == open(track.path, "rb").read()      # bit per bit
     assert track.exported_elastic and track.exported_to == out
-    # rekordbox e Serato non ancora: solo Traktor
-    assert not (tmp_path / "BeatSync_rekordbox.xml").exists()
-    assert extra == [str(tmp_path / "BeatSync_traktor.nml")]
+    # Serato non ancora: rekordbox e Traktor sì
+    assert extra == [str(tmp_path / "BeatSync_rekordbox.xml"), str(tmp_path / "BeatSync_traktor.nml")]
     assert os.path.basename(track.default_output()) == "prova_griglia.wav"
 
 
@@ -127,3 +126,32 @@ def test_traktor_off_when_dj_grid_off(track, tmp_path):
     track.settings.dj_grid = False
     _out, extra = track.export(str(tmp_path / "prova_griglia.wav"))
     assert extra == [] and not (tmp_path / "BeatSync_traktor.nml").exists()
+    assert not (tmp_path / "BeatSync_rekordbox.xml").exists()
+
+
+def test_rekordbox_tempo_on_each_bar(track, tmp_path):
+    """rekordbox: un TEMPO su ogni «1» col BPM della sua battuta (Battito 1), hot cue ai
+    tempi dell'originale, file indicato con il percorso della copia."""
+    dur = len(track.audio) / track.sr
+    track.set_cue(1, 0.4 * dur)
+    out, _ = track.export(str(tmp_path / "prova_griglia.wav"))
+    root = ET.parse(tmp_path / "BeatSync_rekordbox.xml").getroot()
+    t = root.find("COLLECTION").find("TRACK")
+    assert t.get("Location").endswith("/prova_griglia.wav")
+    tempos = t.findall("TEMPO")
+    downs = track.elastic_downbeats()
+    on_one = [x for x in tempos if x.get("Battito") == "1"]
+    assert len(on_one) == len(downs)
+    assert np.allclose([float(x.get("Inizio")) for x in on_one], downs, atol=1e-3)
+    want = [240.0 / (b - a) for a, b in zip(downs, downs[1:])]
+    assert np.allclose([float(x.get("Bpm")) for x in on_one][:-1], want, atol=0.006)
+    assert len(tempos) - len(on_one) <= 1                 # al più la levata
+    assert float(tempos[0].get("Inizio")) >= 0
+    hot = [p for p in t.findall("POSITION_MARK") if p.get("Num") == "1"]
+    assert len(hot) == 1 and abs(float(hot[0].get("Start")) - track.cue(1)["t"]) < 1e-3
+
+
+def test_rekordbox_pickup_before_first_one():
+    from beatsync.djgrid import elastic_tempo_markers
+    m = elastic_tempo_markers([1.5, 3.5, 5.6], bpb=4)     # battito = 0,5 s: 3 battiti prima
+    assert m[0][2] == 2 and abs(m[0][0] - 0.0) < 1e-9 and m[1] == (1.5, 120.0, 1)

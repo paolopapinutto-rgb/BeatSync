@@ -2443,7 +2443,9 @@ class App:
                     else:
                         self._post("log", f"✓ {t.name} → {path}  [motore: {t.preview_engine}]")
                     for x in extra:
-                        if x.endswith("_rekordbox.xml"):
+                        if x.endswith("_rekordbox.xml") and t.exported_elastic:
+                            self._post("log", f"   griglia DJ: Rekordbox in {x}")
+                        elif x.endswith("_rekordbox.xml"):
                             self._post("log", f"   griglia DJ: Serato nel file, Rekordbox in {x}")
                         elif x.endswith("_traktor.nml"):
                             self._post("log", f"   griglia DJ: Traktor in {x}")

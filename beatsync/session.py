@@ -839,6 +839,14 @@ class Track:
         if self.settings.dj_grid:
             # hot cue: nel file originale i tempi sono già quelli giusti
             cues = [(c["num"], float(c["t"]), c["color"], "") for c in self.cues]
+            stem = os.path.splitext(self.name)[0]
+            key_tag = keymod.key_name(self.key) if self.key is not None else None
+            try:
+                extra.append(djgrid.export_grid_elastic(
+                    self.elastic_downbeats(), self.settings.bpb, self.elastic_bpm(), self.sr,
+                    path_out, stem, len(self.audio) / self.sr, cues=cues, key=key_tag))
+            except (OSError, ValueError) as e:
+                extra.append(f"(rekordbox.xml non scritto: {e})")
             try:
                 extra.append(traktor_nml.export_nml_elastic(
                     self.elastic_downbeats(), self.settings.bpb, self.elastic_bpm(), path_out,
