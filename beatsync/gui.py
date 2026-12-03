@@ -376,24 +376,52 @@ class App:
         st.configure("Accent.TButton", background=C["accent_btn"], foreground=C["accent_fg"],
                      font=F_BOLD)
         st.map("Accent.TButton", background=[("active", C["accent_active"])])
+        # comandi spenti (es. con «Solo griglia elastica»): nel tema scuro i colori di serie
+        # di Tk danno pallini bianchi e menu che sembrano accesi; qui si scuriscono. Nel tema
+        # chiaro restano quelli di serie (si ripristinano dopo essere passati dallo scuro).
+        dark = C["bg"] == THEMES["scuro"]["bg"]
+        if not hasattr(self, "_tk_maps"):
+            self._tk_maps = {(w, o): st.map(w, o) for w in ("TCheckbutton", "TRadiobutton",
+                                                            "TCombobox", "TSpinbox")
+                             for o in ("indicatorbackground", "indicatorforeground",
+                                       "foreground", "fieldbackground", "arrowcolor")}
+
+        def off(widget, opt, value, rest=()):
+            """Mappa dell'opzione: con il comando spento `value` (solo tema scuro)."""
+            if dark:
+                return [("disabled", value)] + list(rest)
+            return list(rest) or self._tk_maps.get((widget, opt), [])
+        dis_fg, dis_bg = C["dim"], C["btn_disabled"]
         st.configure("TCheckbutton", background=C["panel"], foreground=C["fg"],
                      indicatorbackground=C["field"], indicatorforeground=C["fg"])
-        st.map("TCheckbutton", background=[("active", C["panel"])])
+        st.map("TCheckbutton", background=[("active", C["panel"])],
+               foreground=off("TCheckbutton", "foreground", dis_fg),
+               indicatorbackground=off("TCheckbutton", "indicatorbackground", dis_bg),
+               indicatorforeground=off("TCheckbutton", "indicatorforeground", dis_fg))
         st.configure("TRadiobutton", background=C["panel"], foreground=C["fg"],
                      indicatorbackground=C["field"], indicatorforeground=C["fg"])
-        st.map("TRadiobutton", background=[("active", C["panel"])])
+        st.map("TRadiobutton", background=[("active", C["panel"])],
+               foreground=off("TRadiobutton", "foreground", dis_fg),
+               indicatorbackground=off("TRadiobutton", "indicatorbackground", dis_bg),
+               indicatorforeground=off("TRadiobutton", "indicatorforeground", dis_fg))
         st.configure("About.TRadiobutton", background=C["bg"], foreground=C["fg"])
         st.map("About.TRadiobutton", background=[("active", C["bg"])])
         st.configure("Toolbutton", background=C["btn"], foreground=C["fg"],
                      padding=(12, 5), anchor="center")
-        st.map("Toolbutton", background=[("selected", C["sel"]), ("active", C["btn_active"])],
-               foreground=[("selected", C["sel_fg"])])
+        st.map("Toolbutton", background=([("disabled", dis_bg)] if dark else [])
+               + [("selected", C["sel"]), ("active", C["btn_active"])],
+               foreground=([("disabled", dis_fg)] if dark else []) + [("selected", C["sel_fg"])])
         st.configure("TCombobox", fieldbackground=C["field"], background=C["btn"],
                      foreground=C["fg"], arrowcolor=C["fg"])
-        st.map("TCombobox", fieldbackground=[("readonly", C["field"])],
-               foreground=[("readonly", C["fg"])])
+        st.map("TCombobox",
+               fieldbackground=off("TCombobox", "fieldbackground", dis_bg, [("readonly", C["field"])]),
+               foreground=off("TCombobox", "foreground", dis_fg, [("readonly", C["fg"])]),
+               arrowcolor=off("TCombobox", "arrowcolor", dis_fg))
         st.configure("TSpinbox", fieldbackground=C["field"], foreground=C["fg"],
                      arrowcolor=C["fg"], background=C["btn"])
+        st.map("TSpinbox", fieldbackground=off("TSpinbox", "fieldbackground", dis_bg),
+               foreground=off("TSpinbox", "foreground", dis_fg),
+               arrowcolor=off("TSpinbox", "arrowcolor", dis_fg))
         st.configure("TEntry", fieldbackground=C["field"], foreground=C["fg"],
                      insertcolor=C["fg"])
         st.configure("TNotebook", background=C["panel"], borderwidth=0)

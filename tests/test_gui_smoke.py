@@ -330,6 +330,11 @@ def test_elastic_mode_disables_audio_controls(tmp_path, monkeypatch):
         st = gui.ttk.Style(root)
         assert st.lookup("Horizontal.TScale", "background", ["disabled"]) == "#5a6272"
         assert st.lookup("Horizontal.TScale", "background") == "#ff8a3d"
+        # tema scuro: comandi spenti scuri (niente pallini bianchi, menu non «accesi»)
+        assert st.lookup("TRadiobutton", "indicatorbackground", ["disabled"]) == gui.C["btn_disabled"]
+        assert st.lookup("TCheckbutton", "indicatorbackground", ["disabled"]) == gui.C["btn_disabled"]
+        assert st.lookup("TCombobox", "foreground", ["disabled", "readonly"]) == gui.C["dim"]
+        assert st.lookup("TCombobox", "foreground", ["readonly"]) == gui.C["fg"]
         out = tmp_path / "prova_griglia.wav"
         app._export([(t, str(out))])
         _pump(root, lambda: out.exists() and app._active == 0)
