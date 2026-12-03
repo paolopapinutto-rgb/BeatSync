@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.2). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.3). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.2 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.3 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.2, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.3, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -121,8 +121,21 @@ s += [P("In breve", h2),
              ["Mac", "estrai lo zip giusto per il tuo Mac e trascina <b>BeatSync.app</b> in Applicazioni"],
              ["Formati letti", "WAV, AIFF, MP3, FLAC, M4A, OGG e altri"],
              ["Risultato", "<b>nomebrano_sync.wav</b> (oppure AIFF, FLAC, MP3) nella cartella dell'originale, "
-                           "con la griglia già pronta per Serato e Rekordbox"]],
+                           "con griglia e cue già pronti per Serato, Rekordbox, Traktor e VirtualDJ"]],
             [0.24, 0.76], header=False)]
+s += [P("Novità delle ultime versioni", h2),
+      table([["Versione", "Cosa cambia"],
+             ["0.9.3", "<b>Griglia e cue in tutti i formati</b>: dentro il file esportato anche in MP3, AIFF e FLAC "
+                       "(prima solo nel WAV), così li leggono Serato e VirtualDJ. <b>Traktor</b>: nuovo file "
+                       "<b>BeatSync_traktor.nml</b> con BPM, griglia e hot cue, da importare in Traktor (capitolo 6). "
+                       "La casella si chiama ora «Griglia e cue per i software DJ»."],
+             ["0.9.2", "<b>Griglia in Engine DJ (BETA)</b>: scrittura diretta nel database di Engine DJ, spenta di "
+                       "base, con avviso; da usare solo dopo una copia della cartella «Engine Library»."],
+             ["0.9.1", "Griglia giusta anche quando il tempo scivola verso la fine; linee della griglia sopra "
+                       "l'onda; cue agganciati alla griglia e trascinabili col mouse (Alt = senza aggancio); clic "
+                       "durante l'ascolto che sposta subito la riproduzione; metronomo con il suo volume e LED del "
+                       "battito accanto al BPM; logo di avvio."]],
+            [0.14, 0.86])]
 
 s += [P("1. Installazione", h2), P("Windows", h3)]
 s += steps([
@@ -303,7 +316,7 @@ s += [P("4. Impostazioni", h2),
               "attivo"],
              ["Copia con metronomo", "Salva anche nome_sync_click.wav con il metronomo sopra.", "a piacere"],
              ["Report e grafico", "Salva un report JSON e un'immagine con lo stretch per battuta.", "attivo"],
-             ["Griglia per Serato e Rekordbox", "Scrive la griglia dei battiti e i cue nel file esportato (Serato, tutti i formati) e nel file "
+             ["Griglia e cue per i software DJ", "Scrive la griglia dei battiti e i cue nel file esportato (Serato e VirtualDJ, tutti i formati), nel file BeatSync_traktor.nml (Traktor) e nel file "
               "BeatSync_rekordbox.xml (Rekordbox). Vedi capitolo 6.", "attivo"],
              ["Volume finale", "−14 LUFS (consigliato), −12, −10 LUFS oppure solo picco a −0,3 dB. Solo volume, "
               "senza limiter; il picco resta sotto −0,3 dB.", "−14 LUFS"],
@@ -363,14 +376,22 @@ s += [P("6. Usare i brani nei software DJ", h2),
               "Funzione di prova, <b>spenta di base</b>. Scheda Export → <b>Griglia in Engine DJ (BETA)</b>: "
               "accendendola compare un avviso. <b>Prima fai una copia di tutta la cartella «Engine Library»</b>. "
               "1) Esporta il brano con BeatSync. 2) Aggiungi il file esportato a Engine DJ e lascialo analizzare. "
-              "3) <b>Chiudi Engine DJ</b>. 4) In BeatSync premi <b>Aggiorna</b> (accanto alla casella): la griglia "
+              "3) <b>Chiudi Engine DJ</b>. 4) In BeatSync premi <b>Aggiorna</b> (sotto la casella): la griglia "
               "di Engine diventa quella di BeatSync (anche con più tempi), con il BPM, e viene bloccata perché "
               "Engine non la rianalizzi. Prima della prima modifica BeatSync fa una copia di sicurezza del database "
               "accanto a m.db (m.db.beatsync_backup_data_ora). Con Engine DJ aperto non scrive niente. Se l'«1» o "
               "la griglia non tornano, chiudi Engine DJ e rimetti la copia di sicurezza al posto di m.db. Provata "
               "con Engine DJ dalla 2.0 alla 5.0; consigliati WAV, AIFF o FLAC."],
-             ["VirtualDJ, Traktor, Ableton, FL Studio", "Leggono il BPM (e VirtualDJ la tonalità) dai tag (ID3 e "
-              "ACID): con un brano a tempo fisso la loro analisi trova subito la griglia giusta."]],
+             ["Traktor Pro", "Nella cartella dei file esportati c'è <b>BeatSync_traktor.nml</b>. In Traktor: tasto "
+              "destro su <b>Track Collection → Import another Collection</b> e scegli quel file. I brani che "
+              "contiene prendono BPM, griglia e hot cue (posti 1–8) di BeatSync; gli altri brani non cambiano. "
+              "Traktor ha un solo BPM per brano: nei brani con più tempi prende il tempo principale."],
+             ["VirtualDJ", "Legge gli hot cue dai dati Serato che BeatSync scrive dentro il file (tutti i formati) e "
+              "il BPM dai tag. Se il brano era già nel database di VirtualDJ, controlla nelle impostazioni "
+              "l'opzione che decide quando leggere i cue dai tag dei file. Con gli MP3 i cue possono risultare "
+              "spostati di pochi millesimi."],
+             ["Ableton, FL Studio", "Leggono il BPM dai tag (ID3 e ACID): con un brano a tempo fisso la loro analisi "
+              "trova subito la griglia giusta."]],
             [0.25, 0.75])]
 
 s += [P("7. Cosa viene salvato", h2),
@@ -378,6 +399,8 @@ s += [P("7. Cosa viene salvato", h2),
              ["nome_sync.wav (o .aiff, .flac, .mp3)", "Il brano a tempo fisso, con il BPM nei tag, i tag "
               "dell'originale, la griglia e i cue per Serato e (nel WAV) un marker per battuta."],
              ["BeatSync_rekordbox.xml", "La griglia di tutti i brani esportati in quella cartella, per Rekordbox."],
+             ["BeatSync_traktor.nml", "BPM, griglia e hot cue di tutti i brani esportati in quella cartella, per "
+              "Traktor (Import another Collection)."],
              ["nome_sync_click.wav", "La stessa versione con il metronomo (solo se attivato)."],
              ["nome_sync_report.json", "BPM, battute, stretch di ogni battuta, motore usato, tempo già fisso sì/no, "
               "tonalità, effetti applicati, volume in LUFS prima e dopo, avvisi."],

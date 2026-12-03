@@ -9,6 +9,12 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.3
+- **Griglia e cue in tutti i formati**: griglia e hot cue vengono scritti dentro il file esportato anche in **MP3, AIFF e FLAC** (prima solo nel WAV). Li leggono Serato DJ e VirtualDJ (che prende i cue dai dati Serato).
+- **Traktor**: accanto ai brani esportati c'è il nuovo file **BeatSync_traktor.nml** con BPM, griglia e hot cue. In Traktor: tasto destro su *Track Collection* → *Import another Collection* → scegli il file.
+- La casella nella scheda Export si chiama ora **«Griglia e cue per i software DJ»** (Serato, VirtualDJ, Rekordbox, Traktor).
+- Guida PDF aggiornata, con un capitolo sulle novità delle ultime versioni.
+
 ### Novità della 0.9.2
 - **Griglia in Engine DJ (BETA)**: torna la scrittura della griglia direttamente nel database di Engine DJ (Denon, Engine Prime), ora su Windows e Mac. È **spenta di base**: si accende nella scheda Export, con un avviso. Prima di usarla fai una copia della cartella «Engine Library», chiudi Engine DJ e prova con un brano solo. BeatSync fa comunque una copia di sicurezza del database e non scrive se Engine DJ è aperto. Il modo sicuro resta l'import da BeatSync_rekordbox.xml.
 
