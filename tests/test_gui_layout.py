@@ -401,6 +401,9 @@ def test_theme_toggle_light_win98(tmp_path, monkeypatch, env):
         assert app.theme == "chiaro" and gui.C["canvas"] == "#ffffff"
         assert app.wave.cget("bg") == "#ffffff" and app.lst.cget("bg") == "#ffffff"
         assert str(ttk.Style(root).lookup("TButton", "background")) == "#c0c0c0"
+        # comandi spenti: nel chiaro tornano i colori di serie di Tk (non quelli scuri)
+        assert str(ttk.Style(root).lookup("TRadiobutton", "indicatorbackground",
+                                          ["disabled"])) != gui.THEMES["scuro"]["btn_disabled"]
         mw, mh = root.minsize()
         try:
             root.state("normal")
