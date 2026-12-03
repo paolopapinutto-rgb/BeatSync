@@ -8,6 +8,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import xml.etree.ElementTree as ET  # noqa: E402
+
 import synth  # noqa: E402
 from beatsync import engine_dj as E  # noqa: E402
 from beatsync.session import Settings, Track  # noqa: E402
@@ -55,10 +57,9 @@ def test_export_is_identical_copy(track, tmp_path):
     assert out.endswith("prova_griglia.wav")                           # stesso formato
     assert open(out, "rb").read() == open(track.path, "rb").read()      # bit per bit
     assert track.exported_elastic and track.exported_to == out
-    # niente file per gli altri programmi in questa prima tappa
+    # rekordbox e Serato non ancora: solo Traktor
     assert not (tmp_path / "BeatSync_rekordbox.xml").exists()
-    assert not (tmp_path / "BeatSync_traktor.nml").exists()
-    assert extra == []
+    assert extra == [str(tmp_path / "BeatSync_traktor.nml")]
     assert os.path.basename(track.default_output()) == "prova_griglia.wav"
 
 
@@ -92,3 +93,37 @@ def test_effects_not_heard_in_elastic(track):
     track.settings.normalize = True
     y, _ = track.playback_parts(False)
     assert np.array_equal(y, track.audio)
+
+
+def test_traktor_flexible_grid(track, tmp_path):
+    """Traktor Pro 4: un marcatore di griglia per «1» con il BPM della sua battuta, hot cue
+    ai tempi dell'originale, collezione VERSION="20"."""
+    dur = len(track.audio) / track.sr
+    track.set_cue(0, 0.3 * dur)
+    track.set_cue(2, 0.6 * dur)
+    out, extra = track.export(str(tmp_path / "prova_griglia.wav"))
+    nml = tmp_path / "BeatSync_traktor.nml"
+    root = ET.parse(nml).getroot()
+    assert root.get("VERSION") == "20"
+    e = root.find("COLLECTION").find("ENTRY")
+    assert e.find("LOCATION").get("FILE") == "prova_griglia.wav"
+    grid = [c for c in e.findall("CUE_V2") if c.get("TYPE") == "4"]
+    downs = track.elastic_downbeats()
+    assert len(grid) == len(downs)
+    assert all(c.get("HOTCUE") == "-1" and c.find("GRID") is not None for c in grid)
+    starts = [float(c.get("START")) / 1000 for c in grid]
+    assert np.allclose(starts, downs, atol=1e-5)
+    bpms = [float(c.find("GRID").get("BPM")) for c in grid]
+    want = [240.0 / (b - a) for a, b in zip(downs, downs[1:])]
+    assert np.allclose(bpms[:-1], want, atol=1e-4) and bpms[-1] == bpms[-2]
+    assert abs(float(e.find("TEMPO").get("BPM")) - track.elastic_bpm()) < 1e-3
+    hot = sorted((int(c.get("HOTCUE")), float(c.get("START")) / 1000)
+                 for c in e.findall("CUE_V2") if c.get("TYPE") == "0")
+    assert [h[0] for h in hot] == [0, 2]
+    assert np.allclose([h[1] for h in hot], [track.cue(0)["t"], track.cue(2)["t"]], atol=1e-5)
+
+
+def test_traktor_off_when_dj_grid_off(track, tmp_path):
+    track.settings.dj_grid = False
+    _out, extra = track.export(str(tmp_path / "prova_griglia.wav"))
+    assert extra == [] and not (tmp_path / "BeatSync_traktor.nml").exists()

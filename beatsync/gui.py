@@ -881,7 +881,9 @@ class App:
             row=5, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Report e grafico", variable=self.v_report).grid(
             row=6, column=0, columnspan=2, sticky="w")
-        ttk.Checkbutton(e, text="Griglia e cue per i software DJ", variable=self.v_djgrid).grid(
+        self.cb_djgrid = ttk.Checkbutton(e, text="Griglia e cue per i software DJ",
+                                         variable=self.v_djgrid)
+        self.cb_djgrid.grid(
             row=7, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Volume finale", variable=self.v_norm).grid(
             row=8, column=0, sticky="w", pady=(6, 0))
@@ -893,8 +895,11 @@ class App:
                                                                sticky="w")
         # BETA: griglia scritta nel database di Engine DJ (spenta, con avviso all'accensione)
         # (il pulsante sulla riga sotto: sulla stessa riga la scheda si allargava oltre 800x600)
+        # «Griglia e cue per i software DJ» resta attiva: con la griglia elastica scrive
+        # il file per Traktor Pro 4
         off += [w for w in e.winfo_children()
-                if isinstance(w, (ttk.Combobox, ttk.Checkbutton, ttk.Button))]
+                if isinstance(w, (ttk.Combobox, ttk.Checkbutton, ttk.Button))
+                and w is not self.cb_djgrid]
         ttk.Checkbutton(e, text="Griglia in Engine DJ (BETA)", variable=self.v_enginedj,
                         command=self._engine_toggled).grid(row=10, column=0, columnspan=2,
                                                            sticky="w", pady=(6, 0))

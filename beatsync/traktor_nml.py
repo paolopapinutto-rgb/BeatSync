@@ -8,6 +8,10 @@ contiene prendono BPM, griglia e hot cue di BeatSync; gli altri brani non cambia
 Il file sta nella cartella degli export e raccoglie tutti i brani esportati lì (come
 BeatSync_rekordbox.xml). Traktor ha un solo BPM per brano: nei brani con più tempi
 si scrive il tempo principale e la griglia parte dal primo «1».
+
+Griglia elastica (Traktor Pro 4, «griglie flessibili»): un marcatore di griglia su ogni
+«1», ognuno con il tempo della sua battuta in un elemento <GRID BPM="…"/> dentro il
+CUE_V2 di tipo 4, e la collezione in formato VERSION="20" (quello di Traktor 4).
 """
 import os
 import re
@@ -64,9 +68,22 @@ def _new_root():
     return root
 
 
-def update_traktor_nml(nml_path, file_path, title, duration_s, bpm, first_down, cues=None):
+def elastic_grid(downbeats, bpb=4):
+    """[(inizio s, BPM della battuta che parte lì)] per le griglie flessibili di Traktor 4:
+    un marcatore per «1»; l'ultimo prende il tempo della battuta prima."""
+    d = [float(x) for x in downbeats]
+    if len(d) < 2 or any(b <= a for a, b in zip(d, d[1:])):
+        raise ValueError("servono almeno due battute in ordine per la griglia elastica")
+    out = [(a, 60.0 * bpb / (b - a)) for a, b in zip(d, d[1:])]
+    out.append((d[-1], out[-1][1]))
+    return out
+
+
+def update_traktor_nml(nml_path, file_path, title, duration_s, bpm, first_down, cues=None,
+                       grid=None):
     """Aggiunge (o aggiorna) il brano nel file .nml indicato e ne restituisce il percorso.
-    first_down: primo «1» (s) da cui parte la griglia; cues: [(posto 0–7, s, colore, nome)]."""
+    first_down: primo «1» (s) da cui parte la griglia; cues: [(posto 0–7, s, colore, nome)];
+    grid: [(inizio s, bpm)] per la griglia elastica di Traktor 4 (allora first_down non serve)."""
     root = None
     if os.path.exists(nml_path):
         try:
@@ -97,8 +114,17 @@ def update_traktor_nml(nml_path, file_path, title, duration_s, bpm, first_down, 
     ET.SubElement(entry, "INFO", COMMENT=f"BeatSync {__version__}",
                   PLAYTIME=str(int(round(duration_s))), PLAYTIME_FLOAT=f"{duration_s:.6f}")
     ET.SubElement(entry, "TEMPO", BPM=f"{bpm:.6f}", BPM_QUALITY="100.000000")
-    ET.SubElement(entry, "CUE_V2", NAME="Beat Marker", DISPL_ORDER="0", TYPE=GRID,
-                  START=f"{first_down * 1000.0:.6f}", LEN="0.000000", REPEATS="-1", HOTCUE="-1")
+    if grid:
+        root.set("VERSION", "20")                      # griglie flessibili: Traktor 4
+        for i, (t, b) in enumerate(grid):
+            m = ET.SubElement(entry, "CUE_V2", NAME="Beat Marker" if i == 0 else f"Grid {i + 1}",
+                              DISPL_ORDER="0", TYPE=GRID, START=f"{t * 1000.0:.6f}",
+                              LEN="0.000000", REPEATS="-1", HOTCUE="-1")
+            ET.SubElement(m, "GRID", BPM=f"{b:.6f}")
+    else:
+        ET.SubElement(entry, "CUE_V2", NAME="Beat Marker", DISPL_ORDER="0", TYPE=GRID,
+                      START=f"{first_down * 1000.0:.6f}", LEN="0.000000", REPEATS="-1",
+                      HOTCUE="-1")
     for num, t, _color, name in sorted(cues or [], key=lambda c: c[0]):
         if 0 <= int(num) <= 7:
             ET.SubElement(entry, "CUE_V2", NAME=name or f"Cue {int(num) + 1}", DISPL_ORDER="0",
@@ -112,6 +138,15 @@ def update_traktor_nml(nml_path, file_path, title, duration_s, bpm, first_down, 
         fh.write(ET.tostring(root, encoding="utf-8"))
     os.replace(tmp, nml_path)
     return nml_path
+
+
+def export_nml_elastic(downbeats, bpb, bpm, file_path, title, duration_s, cues=None,
+                       folder=None):
+    """Griglia elastica: scrive/aggiorna BeatSync_traktor.nml per la copia dell'originale."""
+    folder = folder or os.path.dirname(os.path.abspath(file_path))
+    return update_traktor_nml(os.path.join(folder, "BeatSync_traktor.nml"), file_path, title,
+                              duration_s, float(bpm), None, cues,
+                              grid=elastic_grid(downbeats, bpb))
 
 
 def export_nml(plan, sr, file_path, title, n_samples, cues=None, folder=None):

@@ -836,6 +836,15 @@ class Track:
         extra = []
         self.exported_to = path_out
         self.exported_elastic = True
+        if self.settings.dj_grid:
+            # hot cue: nel file originale i tempi sono già quelli giusti
+            cues = [(c["num"], float(c["t"]), c["color"], "") for c in self.cues]
+            try:
+                extra.append(traktor_nml.export_nml_elastic(
+                    self.elastic_downbeats(), self.settings.bpb, self.elastic_bpm(), path_out,
+                    os.path.splitext(self.name)[0], len(self.audio) / self.sr, cues=cues))
+            except (OSError, ValueError) as e:
+                extra.append(f"(file per Traktor non scritto: {e})")
         if self.settings.engine_dj:
             extra.append("(Engine DJ: " + self.engine_update(path_out) + ")")
         return path_out, extra
