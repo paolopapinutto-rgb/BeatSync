@@ -10,7 +10,7 @@ from dataclasses import dataclass, asdict, fields
 
 import numpy as np
 
-from . import djgrid, serato_tags, effects, memoria
+from . import djgrid, serato_tags, traktor_nml, effects, memoria
 from . import key as keymod
 from .analysis import Analysis, analyze
 from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_cover, read_tags
@@ -858,6 +858,11 @@ class Track:
                                                 cues=self.cues_out(len(y)), key=key_tag))
             except OSError as e:
                 extra.append(f"(rekordbox.xml non scritto: {e})")
+            try:
+                extra.append(traktor_nml.export_nml(p, self.sr, path_out, stem, len(y),
+                                                    cues=self.cues_out(len(y))))
+            except (OSError, ValueError) as e:
+                extra.append(f"(file per Traktor non scritto: {e})")
         if s.engine_dj:
             extra.append("(Engine DJ: " + self.engine_update(path_out) + ")")
         rep = make_report(self.path, path_out, self.analysis, p,
