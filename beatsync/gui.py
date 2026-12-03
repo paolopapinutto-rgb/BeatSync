@@ -852,7 +852,7 @@ class App:
             row=5, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Report e grafico", variable=self.v_report).grid(
             row=6, column=0, columnspan=2, sticky="w")
-        ttk.Checkbutton(e, text="Griglia per Serato e Rekordbox", variable=self.v_djgrid).grid(
+        ttk.Checkbutton(e, text="Griglia e cue per i software DJ", variable=self.v_djgrid).grid(
             row=7, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(e, text="Volume finale", variable=self.v_norm).grid(
             row=8, column=0, sticky="w", pady=(6, 0))
@@ -2350,6 +2350,8 @@ class App:
                     for x in extra:
                         if x.endswith("_rekordbox.xml"):
                             self._post("log", f"   griglia DJ: Serato nel file, Rekordbox in {x}")
+                        elif x.endswith("_traktor.nml"):
+                            self._post("log", f"   griglia DJ: Traktor in {x}")
                         elif x.startswith("("):
                             self._post("log", f"   {x}")
                 except Exception as e:  # noqa: BLE001
