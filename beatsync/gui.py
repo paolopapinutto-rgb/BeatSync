@@ -1734,7 +1734,7 @@ class App:
 
     def zoom_bars(self, n=8, at_start=False):
         t = self.cur
-        if not (t and t.analyzed):
+        if not (t and t.analyzed and t.plan is not None):
             return self.zoom_all()
         bar = t.plan.bar_len if self.v_synced.get() else float(np.median(t.plan.bar_src_durations))
         if self.v_synced.get():
@@ -2581,8 +2581,9 @@ class App:
             c.create_polygon(*np.concatenate([up, dn]).tolist(), fill=col, outline="")
         c.create_line(0, mid, w, mid, fill=C["line"])
 
-        # griglia sopra la forma d'onda (prima restava coperta dove l'onda è alta)
-        if t.analyzed:
+        # griglia sopra la forma d'onda (prima restava coperta dove l'onda è alta);
+        # durante l'analisi (in un altro thread) può esserci l'analisi ma non ancora il piano
+        if t.analyzed and t.plan is not None:
             times, down, bars = t.grid_synced() if synced else t.grid_original()
             px_beat = w / max(1e-9, (t1 - t0)) * (t.plan.bar_len / t.settings.bpb)
             vis = (times >= t0 - 1) & (times <= t1 + 1)
