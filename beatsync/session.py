@@ -839,6 +839,8 @@ class Track:
                 try:
                     if fmt == "mp3":
                         serato_tags.add_to_mp3(path_out, items)
+                    elif fmt == "aiff":
+                        serato_tags.add_to_aiff(path_out, items)
                 except (OSError, serato_tags.TagError) as e:
                     extra.append(f"(griglia e cue per Serato non scritti nel file: {e})")
         base = os.path.splitext(path_out)[0]

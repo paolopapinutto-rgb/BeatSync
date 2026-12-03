@@ -192,3 +192,14 @@ def test_mp3_twice_keeps_one_copy(tmp_path):
     fr = read_id3(open(path, "rb").read())
     assert len(fr["GEOB"]) == 2
     assert [c[:2] for c in decode_markers2(geobs(fr)["Serato Markers2"])] == [(0, 1500)]
+
+
+@needs_ffmpeg
+def test_aiff(tmp_path):
+    t, path, extra, want = _export(tmp_path, "aiff")
+    _check(t, path, extra, want)
+    _sera, tags = serato_from_file(path)
+    assert "TBPM" in tags and "TIT2" in tags          # i tag scritti da ffmpeg restano
+    # il FORM resta coerente: la lunghezza dichiarata è quella del file
+    data = open(path, "rb").read()
+    assert struct.unpack(">I", data[4:8])[0] == len(data) - 8
