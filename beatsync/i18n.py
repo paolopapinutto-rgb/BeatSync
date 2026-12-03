@@ -70,6 +70,7 @@ EN = {
     "Mediana": "Median", "Media": "Mean",
     "Rileva i cambi di tempo voluti": "Detect intended tempo changes",
     "Solo griglia elastica": "Elastic grid only",
+    "Riferimento": "Reference",
     "Griglia elastica: audio originale, la griglia segue i battiti":
         "Elastic grid: original audio, the grid follows the beats",
     "Con «Solo griglia elastica» il brano non si taglia":

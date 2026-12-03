@@ -731,10 +731,11 @@ class App:
             w.grid(row=i, column=1, sticky="e", pady=2)
         off += [w for _lab, w in rows[1:]]       # «Battiti per battuta» serve anche all'elastica
         self.cb_bpm = rows[1][1]
-        ttk.Label(g, text="Tempo di riferimento").grid(row=8, column=0, columnspan=2,
-                                                       sticky="w", pady=(6, 0))
+        # «Riferimento» e Mediana/Media sulla stessa riga (lascia posto a «Solo griglia
+        # elastica» senza allungare la scheda oltre 800x600)
+        ttk.Label(g, text="Riferimento").grid(row=8, column=0, sticky="w", pady=(4, 0))
         rf = ttk.Frame(g)
-        rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        rf.grid(row=8, column=1, sticky="e", pady=(4, 0))
         w = ttk.Checkbutton(g, text="Rileva i cambi di tempo voluti", variable=self.v_sections)
         w.grid(row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
         off.append(w)
