@@ -5,6 +5,7 @@ manuali. L'interfaccia chiama solo questi metodi.
 """
 import copy
 import os
+import shutil
 import time
 from dataclasses import dataclass, asdict, fields
 
@@ -57,6 +58,7 @@ class Settings:
     normalize: bool = False      # volume finale (anche senza effetti)
     norm_mode: str = "lufs"      # "lufs" = volume percepito uguale, "peak" = picco a −0,3 dB
     lufs_target: float = -14.0   # obiettivo in LUFS (il picco resta sotto −0,3 dB)
+    elastic: bool = False        # solo griglia elastica: audio originale, griglia sui battiti
 
     def copy(self):
         return copy.deepcopy(self)
@@ -180,6 +182,7 @@ class Track:
         self.preview_key = None      # impostazioni usate per l'anteprima
         self.error = None
         self.exported_to = None
+        self.exported_elastic = False  # l'ultimo export era la copia con griglia elastica
         self.manual_downbeat = False
         self.edit_version = 0          # cresce a ogni correzione manuale dei battiti
         self._beats_auto = None        # battiti dell'analisi, per annullare le correzioni
@@ -774,7 +777,8 @@ class Track:
         else:
             y = self.audio
             times, down, _ = self.grid_original() if self.analyzed else ([], [], [])
-        y, _ = effects.apply(y, self.sr, self.settings)
+        if not self.settings.elastic:
+            y, _ = effects.apply(y, self.sr, self.settings)
         if metronome and len(times):
             y = y + click_track(len(y), self.sr, times, down)[:, None]
         return y
@@ -788,17 +792,57 @@ class Track:
         else:
             y = self.audio
             times, down, _ = self.grid_original() if self.analyzed else ([], [], [])
-        y, _ = effects.apply(y, self.sr, self.settings)
+        if not self.settings.elastic:
+            y, _ = effects.apply(y, self.sr, self.settings)
         click = click_track(len(y), self.sr, times, down, gain=1.0) if len(times) else None
         return y, click
 
     # ------------------------------------------------------------ export
     def default_output(self, folder=None):
-        stem = os.path.splitext(self.name)[0]
+        stem, orig_ext = os.path.splitext(self.name)
+        if self.settings.elastic:              # copia dell'originale, stesso formato
+            return os.path.join(folder or os.path.dirname(self.path) or ".",
+                                stem + "_griglia" + orig_ext)
         ext = OUT_FORMATS.get(self.settings.out_format, OUT_FORMATS["wav"])[0]
         return os.path.join(folder or os.path.dirname(self.path) or ".", stem + "_sync" + ext)
 
+    # ------------------------------------------------------------ griglia elastica
+    def elastic_downbeats(self):
+        """Tempi (s) dei «1» sul brano originale: la griglia elastica li segue uno a uno."""
+        times, down, _ = self.grid_original()
+        return [float(x) for x in np.asarray(times)[np.asarray(down, dtype=bool)]]
+
+    def elastic_bpm(self):
+        """BPM indicativo del brano (mediana delle battute), per il campo BPM dei programmi DJ."""
+        d = np.diff(self.elastic_downbeats())
+        d = d[d > 0]
+        return float(60.0 * self.settings.bpb / np.median(d)) if len(d) else 0.0
+
+    def export_elastic(self, path_out=None):
+        """Solo griglia elastica: copia identica (bit per bit) del file originale, poi la
+        griglia che segue i battiti nei programmi DJ scelti. L'originale non si tocca."""
+        if self.cuts:
+            raise ValueError("il brano ha dei tagli: annullali («Annulla tutti» nella scheda "
+                             "Correzioni), la griglia elastica usa il file intero")
+        orig_ext = os.path.splitext(self.path)[1]
+        path_out = path_out or self.default_output()
+        if os.path.splitext(path_out)[1].lower() != orig_ext.lower():
+            path_out = os.path.splitext(path_out)[0] + orig_ext
+        if os.path.exists(path_out) and os.path.samefile(path_out, self.path):
+            raise ValueError("scegli un nome diverso dall'originale: l'originale non si tocca")
+        if len(self.elastic_downbeats()) < 2:
+            raise ValueError("servono almeno due battute per la griglia elastica")
+        shutil.copyfile(self.path, path_out)
+        extra = []
+        self.exported_to = path_out
+        self.exported_elastic = True
+        if self.settings.engine_dj:
+            extra.append("(Engine DJ: " + self.engine_update(path_out) + ")")
+        return path_out, extra
+
     def export(self, path_out=None):
+        if self.settings.elastic:
+            return self.export_elastic(path_out)
         t0 = time.time()
         y = self.render_preview(fast=False)
         vol = {}
@@ -889,6 +933,7 @@ class Track:
             save_plot(p, base + "_battute.png", stem)
             extra += [base + "_report.json", base + "_battute.png"]
         self.exported_to = path_out
+        self.exported_elastic = False
         return path_out, extra
 
     def engine_update(self, path_out=None):
@@ -899,6 +944,16 @@ class Track:
         if not path_out or not os.path.exists(path_out) or self.plan is None:
             return "esporta prima il brano"
         p = self.plan
+        if self.exported_elastic:
+            try:
+                _lib, msg = engine_dj.write_grid(
+                    path_out, None, len(self.audio) / self.sr, self.elastic_bpm(),
+                    bpb=self.settings.bpb, downbeats=self.elastic_downbeats())
+                return msg.replace("griglia scritta", "griglia scritta (elastica)", 1)
+            except engine_dj.EngineError as e:
+                return str(e)
+            except Exception as e:  # noqa: BLE001
+                return f"errore inatteso, Engine DJ non modificato ({e})"
         try:
             _lib, msg = engine_dj.write_grid(
                 path_out, engine_dj.sections_from_plan(p, self.sr), p.out_len / self.sr,

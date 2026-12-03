@@ -399,6 +399,8 @@ class App:
         st.map("TNotebook.Tab", background=[("selected", C["panel"])],
                foreground=[("selected", C["tab_sel_fg"])])
         st.configure("Horizontal.TScale", background=C["btn"], troughcolor=C["trough"])
+        # spento (es. con «Solo griglia elastica») diventa grigio; riacceso torna com'era
+        st.map("Horizontal.TScale", background=[("disabled", C["border"])])
         st.configure("Horizontal.TProgressbar", background=C["bar"],
                      troughcolor=C["trough"])
         self.root.option_add("*TCombobox*Listbox.background", C["field"])
@@ -422,25 +424,27 @@ class App:
         self.btn_play = A(ttk.Button(tb, text="▶  Ascolta", width=11, command=self.toggle_play))
         self.v_fx = tk.BooleanVar(value=False)
         self.v_metro = tk.BooleanVar(value=False)
-        A(ttk.Checkbutton(tb, text="✨ Effetti", variable=self.v_fx, style="Toolbutton"), before=8)
+        self.cb_fx_bar = A(ttk.Checkbutton(tb, text="✨ Effetti", variable=self.v_fx,
+                                           style="Toolbutton"), before=8)
         A(ttk.Checkbutton(tb, text="Metronomo", variable=self.v_metro,
                           command=self._metro_changed), before=8)
         self.v_follow = tk.BooleanVar(value=True)
         A(ttk.Checkbutton(tb, text="Segui", variable=self.v_follow))
         tb.separator()
         self.v_synced = tk.BooleanVar(value=False)
-        A(ttk.Radiobutton(tb, text="Originale", value=False, variable=self.v_synced,
-                          style="Toolbutton", command=self._view_changed))
-        A(ttk.Radiobutton(tb, text="Sincronizzato", value=True, variable=self.v_synced,
-                          style="Toolbutton", command=self._view_changed), before=0)
-        A(ttk.Button(tb, text="⇄ A/B", command=self._toggle_view), before=4)
+        self.rb_orig = A(ttk.Radiobutton(tb, text="Originale", value=False, variable=self.v_synced,
+                                         style="Toolbutton", command=self._view_changed))
+        self.rb_sync = A(ttk.Radiobutton(tb, text="Sincronizzato", value=True,
+                                         variable=self.v_synced, style="Toolbutton",
+                                         command=self._view_changed), before=0)
+        self.btn_ab = A(ttk.Button(tb, text="⇄ A/B", command=self._toggle_view), before=4)
         tb.separator()
         A(ttk.Button(tb, text="−", width=3, command=lambda: self.zoom(1.6)))
         A(ttk.Button(tb, text="+", width=3, command=lambda: self.zoom(1 / 1.6)), before=4)
         A(ttk.Button(tb, text="8 battute", command=self.zoom_bars), before=4)
         A(ttk.Button(tb, text="Tutto", command=self.zoom_all), before=4)
         tb.separator()
-        A(ttk.Button(tb, text="✂  Taglia", command=self.cut_selection))
+        self.btn_cut = A(ttk.Button(tb, text="✂  Taglia", command=self.cut_selection))
         self.btn_undo = A(ttk.Button(tb, text="↶  Annulla", command=self.undo_cut), before=4)
         self.btn_undo.state(["disabled"])              # si attiva quando c'è un taglio
         tb.separator()
@@ -667,6 +671,7 @@ class App:
         self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
         self.v_sections = tk.BooleanVar(value=True)
         self.v_ai = tk.BooleanVar(value=False)
+        self.v_elastic = tk.BooleanVar(value=False)     # solo griglia elastica
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
         self.v_comp = tk.DoubleVar(value=30.0)
@@ -691,12 +696,22 @@ class App:
         if sys.platform == "darwin":
             nb.bind("<<NotebookTabChanged>>", lambda e: self._repaint_tab(), add=True)
 
+        # solo griglia elastica: l'audio resta l'originale e si spengono i comandi che
+        # servono a cambiarlo (elenco in self._elastic_off)
+        self.cb_elastic = ttk.Checkbutton(tab_grid, text="Solo griglia elastica",
+                                          variable=self.v_elastic, style="Toolbutton")
+        self.cb_elastic.pack(fill="x", pady=(0, 6))
+        off = []
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
         g.pack(fill="x")
-        ttk.Radiobutton(g, text="Per battuta – conserva il groove", value="bar",
-                        variable=self.v_mode).grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Radiobutton(g, text="Per battito – tutto quantizzato", value="beat",
-                        variable=self.v_mode).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        w = ttk.Radiobutton(g, text="Per battuta – conserva il groove", value="bar",
+                            variable=self.v_mode)
+        w.grid(row=0, column=0, columnspan=2, sticky="w")
+        off.append(w)
+        w = ttk.Radiobutton(g, text="Per battito – tutto quantizzato", value="beat",
+                            variable=self.v_mode)
+        w.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        off.append(w)
         rows = [
             ("Battiti per battuta", ttk.Spinbox(g, from_=2, to=12, width=8, textvariable=self.v_bpb)),
             ("BPM finale", ttk.Combobox(g, width=9, textvariable=self.v_bpm,
@@ -714,13 +729,15 @@ class App:
         for i, (lab, w) in enumerate(rows, start=2):
             ttk.Label(g, text=lab).grid(row=i, column=0, sticky="w", pady=2)
             w.grid(row=i, column=1, sticky="e", pady=2)
+        off += [w for _lab, w in rows[1:]]       # «Battiti per battuta» serve anche all'elastica
         self.cb_bpm = rows[1][1]
         ttk.Label(g, text="Tempo di riferimento").grid(row=8, column=0, columnspan=2,
                                                        sticky="w", pady=(6, 0))
         rf = ttk.Frame(g)
         rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(2, 0))
-        ttk.Checkbutton(g, text="Rileva i cambi di tempo voluti", variable=self.v_sections).grid(
-            row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        w = ttk.Checkbutton(g, text="Rileva i cambi di tempo voluti", variable=self.v_sections)
+        w.grid(row=10, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        off.append(w)
         from . import ai
         ai_ok, ai_why = ai.available()
         self.cb_ai = ttk.Checkbutton(g, text="«1» con l'AI", variable=self.v_ai)
@@ -732,8 +749,12 @@ class App:
                   style="Dim.TLabel", wraplength=self.px(250), justify="left").grid(
             row=12, column=0, columnspan=2, sticky="w")
         self.ai_ok = ai_ok
-        ttk.Radiobutton(rf, text="Mediana", value="median", variable=self.v_target).pack(side="left")
-        ttk.Radiobutton(rf, text="Media", value="mean", variable=self.v_target).pack(side="left", padx=(12, 0))
+        w = ttk.Radiobutton(rf, text="Mediana", value="median", variable=self.v_target)
+        w.pack(side="left")
+        off.append(w)
+        w = ttk.Radiobutton(rf, text="Media", value="mean", variable=self.v_target)
+        w.pack(side="left", padx=(12, 0))
+        off.append(w)
         g.columnconfigure(1, weight=1)
 
         c = ttk.Labelframe(tab_fix, text="Correzioni", padding=8)
@@ -831,6 +852,7 @@ class App:
         ttk.Label(fx, textvariable=self.v_fx_note, style="Warn.TLabel",
                   wraplength=self.px(270), justify="left").pack(anchor="w")
 
+        self._fx_frame = fx
         e = ttk.Labelframe(tab_export, text="Export", padding=8)
         e.pack(fill="x")
         ttk.Label(e, text="Formato").grid(row=0, column=0, sticky="w", pady=2)
@@ -864,12 +886,16 @@ class App:
                                                                sticky="w")
         # BETA: griglia scritta nel database di Engine DJ (spenta, con avviso all'accensione)
         # (il pulsante sulla riga sotto: sulla stessa riga la scheda si allargava oltre 800x600)
+        off += [w for w in e.winfo_children()
+                if isinstance(w, (ttk.Combobox, ttk.Checkbutton, ttk.Button))]
         ttk.Checkbutton(e, text="Griglia in Engine DJ (BETA)", variable=self.v_enginedj,
                         command=self._engine_toggled).grid(row=10, column=0, columnspan=2,
                                                            sticky="w", pady=(6, 0))
         ttk.Button(e, text="Aggiorna", command=self.engine_update_all).grid(
             row=11, column=1, sticky="e")
         e.columnconfigure(1, weight=1)
+        off += self._controls_in(self._fx_frame)
+        self._elastic_off = off + [self.cb_fx_bar, self.rb_sync, self.btn_ab, self.btn_cut]
 
         a = ttk.Labelframe(tab_info, text="Analisi", padding=8)
         a.pack(fill="both", expand=True)
@@ -892,8 +918,41 @@ class App:
                   self.v_enginedj, self.v_format, self.v_pitch, self.v_sections, self.v_ai,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
                   self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm,
-                  self.v_norm_how):
+                  self.v_norm_how, self.v_elastic):
             v.trace_add("write", lambda *a: self._on_var_change())
+        self.v_elastic.trace_add("write", lambda *a: self._elastic_ui())
+
+    @staticmethod
+    def _controls_in(w):
+        """Tutti i comandi (pulsanti, caselle, cursori, menu) dentro un riquadro."""
+        out = []
+        for c in w.winfo_children():
+            if isinstance(c, (ttk.Button, ttk.Checkbutton, ttk.Radiobutton, ttk.Scale,
+                              ttk.Combobox, ttk.Spinbox)):
+                out.append(c)
+            out += App._controls_in(c)
+        return out
+
+    def elastic_on(self):
+        try:
+            return bool(self.v_elastic.get())
+        except (AttributeError, tk.TclError):
+            return False
+
+    def _elastic_ui(self):
+        """«Solo griglia elastica»: spegne i comandi che cambiano l'audio (riaccesi quando
+        la si toglie) e porta la vista sull'originale."""
+        on = self.elastic_on()
+        for w in getattr(self, "_elastic_off", ()):
+            try:
+                w.state(["disabled"] if on else ["!disabled"])
+            except tk.TclError:
+                pass
+        if on and self.v_synced.get():
+            self.v_synced.set(False)
+            self._view_changed()
+        if on and not self._loading_vars:
+            self.v_status.set("Griglia elastica: audio originale, la griglia segue i battiti")
 
     # ============================================================ eventi
     def _bind(self):
@@ -1365,6 +1424,7 @@ class App:
             self.v_format.set(_label_of(FORMAT_OPTS, getattr(s, "out_format", "wav")))
             self.v_pitch.set(_label_of(PITCH_OPTS, getattr(s, "keep_pitch", True)))
             self.v_sections.set(getattr(s, "sections", True))
+            self.v_elastic.set(bool(getattr(s, "elastic", False)))
             self.v_ai.set(bool(getattr(s, "ai_downbeat", False)) and getattr(self, "ai_ok", False))
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
@@ -1422,6 +1482,7 @@ class App:
         s.out_format = _value_of(FORMAT_OPTS, self.v_format.get())
         s.keep_pitch = bool(_value_of(PITCH_OPTS, self.v_pitch.get()))
         s.sections = bool(self.v_sections.get())
+        s.elastic = bool(self.v_elastic.get())
         s.ai_downbeat = bool(self.v_ai.get()) and getattr(self, "ai_ok", False)
         s.fx_enabled = bool(self.v_fx.get())
         try:
@@ -1610,6 +1671,9 @@ class App:
     def _view_changed(self):
         """Cambio tra Originale e Sincronizzato. Se si sta ascoltando, l'ascolto continua
         nell'altra versione dallo stesso punto del brano (confronto A/B)."""
+        if self.v_synced.get() and self.elastic_on():     # griglia elastica: solo originale
+            self.v_synced.set(False)
+            return
         t = self.cur
         synced = self.v_synced.get()
         resume = False
@@ -1868,6 +1932,9 @@ class App:
     def cut_selection(self):
         t = self.cur
         if not (t and t.loaded):
+            return
+        if self.elastic_on():
+            self.v_status.set("Con «Solo griglia elastica» il brano non si taglia")
             return
         if not self.sel or self.sel[1] - self.sel[0] < 0.01:
             self.v_status.set("Prima seleziona un tratto: trascina sulla forma d'onda")
@@ -2289,6 +2356,17 @@ class App:
         if not (t and t.analyzed):
             messagebox.showinfo("Esporta", "Apri e analizza un brano prima di esportare.")
             return
+        if t.settings.elastic:
+            ext = os.path.splitext(t.path)[1]
+            out = filedialog.asksaveasfilename(
+                title="Salva la copia con griglia elastica (audio identico all'originale)",
+                initialdir=os.path.dirname(t.path) or ".",
+                initialfile=os.path.basename(t.default_output()),
+                defaultextension=ext,
+                filetypes=[(ext.lstrip(".").upper() or "Audio", "*" + ext)])
+            if out:
+                self._export([(t, out)])
+            return
         out = filedialog.asksaveasfilename(
             title="Salva il brano sincronizzato",
             initialdir=os.path.dirname(t.path) or ".",
@@ -2341,12 +2419,17 @@ class App:
                 try:
                     if not t.analyzed:
                         t.analyze()
-                    if t.settings.engine != "wsola" and rubberband_available():
+                    if (not t.settings.elastic and t.settings.engine != "wsola"
+                            and rubberband_available()):
                         self._post("status", f"Esporto {i}/{len(items)}: {t.name} con Rubber Band "
                                              "(qualità alta, può richiedere qualche minuto)…")
                     path, extra = t.export(out)
                     done_list.append(path)
-                    self._post("log", f"✓ {t.name} → {path}  [motore: {t.preview_engine}]")
+                    if t.exported_elastic:
+                        self._post("log", f"✓ {t.name} → {path}  [griglia elastica: copia "
+                                          "identica all'originale]")
+                    else:
+                        self._post("log", f"✓ {t.name} → {path}  [motore: {t.preview_engine}]")
                     for x in extra:
                         if x.endswith("_rekordbox.xml"):
                             self._post("log", f"   griglia DJ: Serato nel file, Rekordbox in {x}")

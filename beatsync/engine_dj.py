@@ -107,6 +107,32 @@ def grid_markers(sections, duration_s, sr, bpb=4):
     return out
 
 
+def elastic_markers(downbeats, duration_s, sr, bpb=4):
+    """Griglia elastica (audio originale): un marcatore su ogni «1» del brano, così tra
+    due marcatori c'è sempre una battuta intera e la griglia segue il tempo che cambia.
+
+    downbeats: tempi (s) dei «1» nel file originale, in ordine. Come fa Engine: il primo
+    marcatore è prima dell'inizio del brano, l'ultimo dopo la fine (si prolungano la
+    prima e l'ultima battuta)."""
+    d = [float(x) for x in downbeats]
+    if len(d) < 2:
+        raise ValueError("servono almeno due battute per la griglia elastica")
+    first_len = d[1] - d[0]
+    last_len = d[-1] - d[-2]
+    if first_len <= 0 or last_len <= 0 or any(b <= a for a, b in zip(d, d[1:])):
+        raise ValueError("«1» non in ordine: controlla la griglia")
+    k = int(np.floor(d[0] / first_len)) + 1                 # battute prima del primo «1»
+    marks = [(d[0] - k * first_len, -k * bpb)]
+    marks += [(t, i * bpb) for i, t in enumerate(d)]
+    m = max(1, int(np.floor((duration_s - d[-1]) / last_len)) + 1)
+    marks.append((d[-1] + m * last_len, (len(d) - 1 + m) * bpb))
+    out = []
+    for i, (t, b) in enumerate(marks):
+        nb = marks[i + 1][1] - b if i + 1 < len(marks) else 0
+        out.append((t * sr, b, nb, 0))
+    return out
+
+
 def sections_from_plan(plan, sr):
     """[(inizio s, bpm)] del file sincronizzato, dal piano di BeatSync."""
     from .djgrid import grid_info, tempo_markers
@@ -232,8 +258,9 @@ def backup(db_path):
 
 
 def write_grid(audio_path, sections, duration_s, bpm, bpb=4, libraries=(), check_running=True,
-               lock_grid=True):
+               lock_grid=True, downbeats=None):
     """Scrive la griglia del file sincronizzato `audio_path` in Engine DJ.
+    Con `downbeats` (tempi dei «1» del file originale) scrive invece la griglia elastica.
 
     Restituisce (libreria, messaggio). Solleva EngineError con la spiegazione se non
     si può fare (Engine aperto, brano non importato o non analizzato, formato
@@ -267,7 +294,13 @@ def write_grid(audio_path, sections, duration_s, bpm, bpb=4, libraries=(), check
             sr = old["sample_rate"]
             if not sr or sr < 8000:
                 raise EngineError("Engine DJ non indica la frequenza del brano")
-            marks = grid_markers(sections, duration_s, sr, bpb)
+            if downbeats is not None:
+                try:
+                    marks = elastic_markers(downbeats, duration_s, sr, bpb)
+                except ValueError as e:
+                    raise EngineError(str(e))
+            else:
+                marks = grid_markers(sections, duration_s, sr, bpb)
             new = dict(old, is_set=1, default=marks, adjusted=marks)
             new_blob, new_raw = encode_beat_data(new)
             saved = backup(db_path)
