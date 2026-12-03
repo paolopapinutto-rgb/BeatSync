@@ -112,9 +112,11 @@ OUT_FORMATS = {           # estensione, argomenti ffmpeg
 }
 
 
-def convert_with_tags(wav_path, original, out_path, fmt, bpm, bits=24, title=None, key=None):
+def convert_with_tags(wav_path, original, out_path, fmt, bpm, bits=24, title=None, key=None,
+                      extra_meta=None):
     """Converte il WAV sincronizzato in AIFF/FLAC/MP3 copiando i tag e la copertina
-    dell'originale e scrivendo il BPM. Richiede ffmpeg."""
+    dell'originale e scrivendo il BPM. extra_meta: altri tag {nome: valore} (es. i
+    commenti Serato nel FLAC). Richiede ffmpeg."""
     ffmpeg = find_tool("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("Per salvare in AIFF, FLAC o MP3 serve ffmpeg.")
@@ -129,6 +131,8 @@ def convert_with_tags(wav_path, original, out_path, fmt, bpm, bits=24, title=Non
         cmd += ["-metadata", f"title={title}"]
     if key:                                  # tonalità: TKEY (MP3/AIFF), INITIALKEY (FLAC)
         cmd += ["-metadata", f"TKEY={key}", "-metadata", f"INITIALKEY={key}"]
+    for k, v in (extra_meta or {}).items():
+        cmd += ["-metadata", f"{k}={v}"]
     cmd += ["-c:v", "copy", "-disposition:v", "attached_pic", *codec, out_path]
     r = subprocess.run(cmd, capture_output=True, **NO_WINDOW)
     if r.returncode != 0:

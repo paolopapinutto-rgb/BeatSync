@@ -37,7 +37,7 @@ class Settings:
     markers: bool = True
     click_copy: bool = False
     report: bool = True
-    dj_grid: bool = True         # griglia per Serato (nel WAV) e Rekordbox (xml)
+    dj_grid: bool = True         # griglia e cue per Serato (nel file, tutti i formati) e Rekordbox (xml)
     engine_dj: bool = False      # BETA: griglia scritta nel database di Engine DJ (spenta)
     keep_pitch: bool = True      # BPM forzato lontano dal naturale: intonazione invariata
     out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
@@ -824,18 +824,20 @@ class Track:
                   cover=read_cover(self.path) if fmt == "wav" else None)
         extra = []
         if fmt != "wav":
+            # griglia e cue per Serato anche fuori dal WAV: nei commenti del FLAC (li scrive
+            # ffmpeg), nel tag ID3 di MP3 e AIFF (aggiunti dopo la conversione)
+            items = serato_tags.payloads(p.bpm_target, grid[1], djgrid.tempo_markers(p, self.sr),
+                                         self.cues_out(len(y))) if s.dj_grid else []
+            meta = serato_tags.flac_comments(items) if (items and fmt == "flac") else None
             try:
                 convert_with_tags(wav_target, self.path, path_out, fmt, p.bpm_target,
-                                  bits=s.bits, title=title, key=key_tag)
+                                  bits=s.bits, title=title, key=key_tag, extra_meta=meta)
             finally:
                 try:
                     os.remove(wav_target)
                 except OSError:
                     pass
-            if s.dj_grid:
-                # griglia e cue per Serato anche fuori dal WAV
-                items = serato_tags.payloads(p.bpm_target, grid[1], djgrid.tempo_markers(p, self.sr),
-                                             self.cues_out(len(y)))
+            if items and fmt in ("mp3", "aiff"):
                 try:
                     if fmt == "mp3":
                         serato_tags.add_to_mp3(path_out, items)
