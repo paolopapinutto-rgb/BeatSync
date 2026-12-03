@@ -328,8 +328,8 @@ def test_elastic_mode_disables_audio_controls(tmp_path, monkeypatch):
         assert not app.btn_play.instate(["disabled"])
         # slider spento grigio, riacceso torna al suo colore
         st = gui.ttk.Style(root)
-        assert st.lookup("Horizontal.TScale", "background", ["disabled"]) == gui.C["border"]
-        assert st.lookup("Horizontal.TScale", "background") == gui.C["btn"]
+        assert st.lookup("Horizontal.TScale", "background", ["disabled"]) == "#5a6272"
+        assert st.lookup("Horizontal.TScale", "background") == "#ff8a3d"
         out = tmp_path / "prova_griglia.wav"
         app._export([(t, str(out))])
         _pump(root, lambda: out.exists() and app._active == 0)
