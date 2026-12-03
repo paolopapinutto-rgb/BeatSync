@@ -426,6 +426,12 @@ def test_theme_toggle_light_win98(tmp_path, monkeypatch, env):
         app.toggle_theme()
         _pump(root)
         assert app.theme == "scuro" and app.wave.cget("bg") == gui.THEMES["scuro"]["canvas"]
+        # slider visibili nel tema scuro: cursore arancio, barra più chiara del pannello
+        from tkinter import ttk
+        st = ttk.Style(root)
+        assert st.lookup("Horizontal.TScale", "background") == "#ff8a3d"
+        assert st.lookup("Horizontal.TScale", "troughcolor") == "#3a4150"
+        assert st.lookup("Horizontal.TScale", "background", ["pressed"]) == "#ffb37a"
     finally:
         app._quit()
 

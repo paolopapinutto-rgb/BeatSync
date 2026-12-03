@@ -38,7 +38,9 @@ THEMES = {
         canvas="#1b1e25", logbg="#1b1e25", bevel_l="#252a33", bevel_d="#1b1e25",
         border="#2e3440", trough="#252a33", accent_btn="#ff8a3d", accent_fg="#1a1a1a",
         accent_active="#ffb37a", tab="#252a33", tab_fg="#8a93a3", tab_sel_fg="#ffb37a",
-        sel_fg="#ffffff", frame_label="#ffb37a", big="#ff8a3d", bar="#ff8a3d"),
+        sel_fg="#ffffff", frame_label="#ffb37a", big="#ff8a3d", bar="#ff8a3d",
+        # slider: cursore arancio su barra più chiara (prima cursore e barra erano uguali)
+        scale_handle="#ff8a3d", scale_handle_hl="#ffb37a", scale_trough="#3a4150"),
     # chiaro, grigio "Windows 98": pulsanti in rilievo, campi bianchi, selezioni blu scuro
     "chiaro": dict(
         bg="#c0c0c0", panel="#c0c0c0", panel2="#ffffff", line="#808080",
@@ -398,7 +400,10 @@ class App:
                      padding=(6, 4))
         st.map("TNotebook.Tab", background=[("selected", C["panel"])],
                foreground=[("selected", C["tab_sel_fg"])])
-        st.configure("Horizontal.TScale", background=C["btn"], troughcolor=C["trough"])
+        st.configure("Horizontal.TScale", background=C.get("scale_handle", C["btn"]),
+                     troughcolor=C.get("scale_trough", C["trough"]))
+        hl = C.get("scale_handle_hl", C["btn_active"])
+        st.map("Horizontal.TScale", background=[("pressed", hl), ("active", hl)])
         st.configure("Horizontal.TProgressbar", background=C["bar"],
                      troughcolor=C["trough"])
         self.root.option_add("*TCombobox*Listbox.background", C["field"])
