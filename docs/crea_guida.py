@@ -303,7 +303,7 @@ s += [P("4. Impostazioni", h2),
               "attivo"],
              ["Copia con metronomo", "Salva anche nome_sync_click.wav con il metronomo sopra.", "a piacere"],
              ["Report e grafico", "Salva un report JSON e un'immagine con lo stretch per battuta.", "attivo"],
-             ["Griglia per Serato e Rekordbox", "Scrive la griglia dei battiti e i cue nel WAV (Serato) e nel file "
+             ["Griglia per Serato e Rekordbox", "Scrive la griglia dei battiti e i cue nel file esportato (Serato, tutti i formati) e nel file "
               "BeatSync_rekordbox.xml (Rekordbox). Vedi capitolo 6.", "attivo"],
              ["Volume finale", "−14 LUFS (consigliato), −12, −10 LUFS oppure solo picco a −0,3 dB. Solo volume, "
               "senza limiter; il picco resta sotto −0,3 dB.", "−14 LUFS"],
@@ -348,9 +348,10 @@ s += [P("5. Come BeatSync corregge il tempo", h2),
 
 s += [P("6. Usare i brani nei software DJ", h2),
       table([["Programma", "Cosa fare"],
-             ["Serato DJ", "Niente: griglia e cue sono dentro il WAV (tag «Serato BeatGrid» e «Serato Markers2»). "
-              "Apri il file in Serato e la griglia è già allineata, con gli hot cue nei loro colori. Vale per i "
-              "file WAV; per MP3, FLAC e AIFF Serato legge solo BPM e tonalità."],
+             ["Serato DJ", "Niente: griglia e cue sono dentro il file esportato, in tutti i formati (WAV, AIFF, "
+              "FLAC e MP3: dati «Serato BeatGrid» e «Serato Markers2»). Apri il file in Serato e la griglia è già "
+              "allineata, con gli hot cue nei loro colori. Se il brano era già nella libreria di Serato con una "
+              "sua griglia, toglilo e aggiungilo di nuovo."],
              ["Rekordbox", "Nella cartella dei file esportati c'è <b>BeatSync_rekordbox.xml</b>. In Rekordbox: "
               "<i>Preferenze → Avanzate → Database → rekordbox xml</i>, scegli quel file; poi nella colonna di "
               "sinistra apri <i>rekordbox xml → BeatSync</i>, seleziona i brani e scegli <i>Importa nella "
@@ -375,7 +376,7 @@ s += [P("6. Usare i brani nei software DJ", h2),
 s += [P("7. Cosa viene salvato", h2),
       table([["File", "Contenuto"],
              ["nome_sync.wav (o .aiff, .flac, .mp3)", "Il brano a tempo fisso, con il BPM nei tag, i tag "
-              "dell'originale, un marker per battuta e (nel WAV) la griglia per Serato."],
+              "dell'originale, la griglia e i cue per Serato e (nel WAV) un marker per battuta."],
              ["BeatSync_rekordbox.xml", "La griglia di tutti i brani esportati in quella cartella, per Rekordbox."],
              ["nome_sync_click.wav", "La stessa versione con il metronomo (solo se attivato)."],
              ["nome_sync_report.json", "BPM, battute, stretch di ogni battuta, motore usato, tempo già fisso sì/no, "

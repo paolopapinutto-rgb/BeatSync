@@ -2349,7 +2349,7 @@ class App:
                     self._post("log", f"✓ {t.name} → {path}  [motore: {t.preview_engine}]")
                     for x in extra:
                         if x.endswith("_rekordbox.xml"):
-                            self._post("log", f"   griglia DJ: Serato nel WAV, Rekordbox in {x}")
+                            self._post("log", f"   griglia DJ: Serato nel file, Rekordbox in {x}")
                         elif x.startswith("("):
                             self._post("log", f"   {x}")
                 except Exception as e:  # noqa: BLE001

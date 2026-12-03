@@ -203,3 +203,11 @@ def test_aiff(tmp_path):
     # il FORM resta coerente: la lunghezza dichiarata è quella del file
     data = open(path, "rb").read()
     assert struct.unpack(">I", data[4:8])[0] == len(data) - 8
+
+
+@needs_ffmpeg
+def test_flac(tmp_path):
+    t, path, extra, want = _export(tmp_path, "flac")
+    _check(t, path, extra, want)
+    _sera, comments = serato_from_file(path)
+    assert comments.get("BPM") == f"{t.plan.bpm_target:g}" or comments.get("TBPM")
