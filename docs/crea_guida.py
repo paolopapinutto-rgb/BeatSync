@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.3). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.4). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.3 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.4 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.3, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.4, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,9 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.4", "<b>Solo griglia elastica</b>: l'audio resta l'originale (copia identica «nome_griglia») "
+                       "e la griglia segue il tempo battuta per battuta, per Engine DJ, Traktor Pro 4 e rekordbox "
+                       "(capitolo 4). Slider arancio nel tema scuro; comandi spenti più leggibili."],
              ["0.9.3", "<b>Griglia e cue in tutti i formati</b>: dentro il file esportato anche in MP3, AIFF e FLAC "
                        "(prima solo nel WAV), così li leggono Serato e VirtualDJ. <b>Traktor</b>: nuovo file "
                        "<b>BeatSync_traktor.nml</b> con BPM, griglia e hot cue, da importare in Traktor (capitolo 6). "
@@ -327,6 +330,25 @@ s += [P("4. Impostazioni", h2),
               "quella trovata.", "automatica; controlla a orecchio"]],
             [0.22, 0.53, 0.25])]
 
+s += [P("Solo griglia elastica", h3),
+      P("In cima alla scheda Griglia. Il brano <b>non viene modificato</b>: invece di metterlo a tempo fisso, "
+        "BeatSync crea una griglia che segue il tempo battuta per battuta, anche quando ondeggia (batteria "
+        "suonata, disco, funk). All'export salva una <b>copia identica bit per bit</b> dell'originale, "
+        "«nome_griglia» nello stesso formato, e la griglia per i software DJ; l'originale non si tocca. I comandi "
+        "che servono a cambiare l'audio (tempo, tagli, effetti, volume, formato) si spengono e si riaccendono "
+        "togliendo la modalità; restano ascolto, metronomo, cue, correzione dei battiti e tonalità."),
+      table([["Programma", "Cosa fare"],
+             ["Engine DJ", "Accendi «Griglia in Engine DJ (BETA)», esporta, aggiungi la copia a Engine DJ, lasciala "
+              "analizzare, chiudi Engine DJ e premi <b>Aggiorna</b>: un marcatore su ogni «1»."],
+             ["Traktor Pro 4", "Con «Griglia e cue per i software DJ» accesa: importa BeatSync_traktor.nml "
+              "(Import another Collection). Usa le griglie flessibili di Traktor 4 (Traktor 3 non le ha)."],
+             ["rekordbox", "Con la stessa casella: BeatSync_rekordbox.xml con un punto di tempo su ogni «1»."],
+             ["Serato", "Non ancora."]],
+            [0.22, 0.78])]
+s += note("Il sync del lettore deve inseguire il tempo che cambia: funziona solo nei programmi con griglie "
+          "variabili. Per suonare il brano ovunque, anche su lettori senza griglia flessibile, usa la modalità "
+          "normale a tempo fisso. Se il brano ha dei tagli, annullali prima: la copia è sempre il file intero.")
+
 s += [P("5. Come BeatSync corregge il tempo", h2),
       table([["Caso", "Cosa fa BeatSync"],
              ["Brano già a tempo fisso (elettronica, brani suonati col click)",
@@ -401,6 +423,8 @@ s += [P("7. Cosa viene salvato", h2),
              ["BeatSync_rekordbox.xml", "La griglia di tutti i brani esportati in quella cartella, per Rekordbox."],
              ["BeatSync_traktor.nml", "BPM, griglia e hot cue di tutti i brani esportati in quella cartella, per "
               "Traktor (Import another Collection)."],
+             ["nome_griglia (stesso formato)", "Solo con «Solo griglia elastica»: copia identica dell'originale, "
+              "con la griglia elastica in BeatSync_rekordbox.xml, BeatSync_traktor.nml ed Engine DJ."],
              ["nome_sync_click.wav", "La stessa versione con il metronomo (solo se attivato)."],
              ["nome_sync_report.json", "BPM, battute, stretch di ogni battuta, motore usato, tempo già fisso sì/no, "
               "tonalità, effetti applicati, volume in LUFS prima e dopo, avvisi."],

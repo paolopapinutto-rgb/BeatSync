@@ -9,6 +9,16 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.4
+- **Solo griglia elastica** (scheda Griglia, in alto): il brano **non viene modificato**. BeatSync salva una copia identica bit per bit dell'originale («nome_griglia», stesso formato) e una griglia che **segue il tempo battuta per battuta**, anche quando ondeggia (batteria suonata, disco, funk). I comandi che servono a cambiare l'audio si spengono da soli e si riaccendono togliendo la modalità.
+  - **Engine DJ** (con «Griglia in Engine DJ (BETA)»): un marcatore su ogni «1»; aggiungi la copia a Engine DJ, lasciala analizzare, chiudi Engine DJ e premi **Aggiorna**.
+  - **Traktor Pro 4** (con «Griglia e cue per i software DJ»): BeatSync_traktor.nml con le griglie flessibili di Traktor 4 e gli hot cue.
+  - **rekordbox**: BeatSync_rekordbox.xml con un punto di tempo su ogni «1» e gli hot cue.
+  - Serato non ancora.
+- **Slider arancio** nel tema scuro (prima il cursore si confondeva con la barra); da spenti diventano grigi.
+- **Tema scuro**: i comandi spenti si vedono scuri e grigi (prima pallini bianchi e menu che sembravano accesi).
+- Corretto un blocco della finestra che poteva capitare ridisegnando a metà analisi (soprattutto sui Mac lenti).
+
 ### Novità della 0.9.3
 - **Griglia e cue in tutti i formati**: griglia e hot cue vengono scritti dentro il file esportato anche in **MP3, AIFF e FLAC** (prima solo nel WAV). Li leggono Serato DJ e VirtualDJ (che prende i cue dai dati Serato).
 - **Traktor**: accanto ai brani esportati c'è il nuovo file **BeatSync_traktor.nml** con BPM, griglia e hot cue. In Traktor: tasto destro su *Track Collection* → *Import another Collection* → scegli il file.
