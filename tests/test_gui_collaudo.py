@@ -76,7 +76,7 @@ def test_collaudo_finestra(tmp_path, monkeypatch, env):
                 for i, name in enumerate(["griglia", "correzioni", "effetti", "export", "analisi"]):
                     app.nb.select(i)
                     _pump(root, at_least=0.15)
-                    _shot(root, f"collaudo_{label}_{name}")
+                    _shot(root, f"collaudo_{label}_{name}.png")
                 # export dalla finestra
                 if elastic:
                     out = out_dir / f"{label}_griglia.wav"
