@@ -94,6 +94,9 @@ def _value_of(opts, label):
     return opts[0][1]
 
 
+SEL_MIN_PX = 6      # trascinamento minimo (px) per una selezione: sotto è un clic
+
+
 class _Same:
     """Confronto per identità dentro una chiave (un oggetto è uguale solo a sé stesso)."""
     __slots__ = ("obj",)
@@ -1916,7 +1919,7 @@ class App:
             return
         if self._drag.get("sel"):
             self._drag["x"] = e.x
-            if abs(e.x - self._drag["x0"]) >= 3:
+            if abs(e.x - self._drag["x0"]) >= SEL_MIN_PX:
                 self._set_selection(self._drag["t0"], self._x2t(e.x))
                 self._draw_selection()
             return
@@ -1932,9 +1935,8 @@ class App:
             self._cue_release(d, e)
             return
         if d and d.get("sel"):
-            if abs(d["x"] - d["x0"]) < 3:          # solo un clic: niente selezione
-                if self.sel:
-                    self.sel = None
+            if abs(d["x"] - d["x0"]) < SEL_MIN_PX:   # solo un clic: niente selezione
+                if self._drop_selection():
                     self.redraw()
             else:
                 self._set_selection(d["t0"], self._x2t(e.x))
@@ -1946,6 +1948,8 @@ class App:
             return
         if abs(d.get("x", d["x0"]) - d["x0"]) < 2:
             # clic su una linea senza trascinarla: come un clic normale, sposta l'ascolto
+            # e toglie la selezione
+            self._drop_selection()
             self.cursor = max(0.0, self._x2t(e.x))
             self._seek_to_cursor()
             self.redraw()
@@ -2025,17 +2029,23 @@ class App:
         self.sel = (max(0.0, a), min(dur, b))
         self.sel_synced = bool(self.v_synced.get())
 
+    def _drop_selection(self):
+        """Toglie la selezione (senza ridisegnare). True se c'era."""
+        if not self.sel:
+            return False
+        self.sel = None
+        self.v_status.set("")
+        return True
+
     def clear_selection(self):
-        if self.sel:
-            self.sel = None
-            self.v_status.set("")
+        if self._drop_selection():
             self.redraw()
 
     def _sel_status(self):
         if self.sel:
             a, b = self.sel
             self.v_status.set(f"Selezione {fmt_time(a)} – {fmt_time(b)} ({b - a:.2f} s)".replace(".", ",")
-                              + " · Canc = taglia")
+                              + " · Canc = taglia · Esc = togli selezione")
 
     def _draw_selection(self):
         c = self.wave
@@ -2237,6 +2247,7 @@ class App:
             return
         synced = bool(self.v_synced.get())
         if abs(d["x"] - d["x0"]) < 3:
+            self._drop_selection()                  # un clic semplice toglie la selezione
             tm = t.cue_time(c, synced) if d["flag"] else self._x2t(e.x)
             self.cursor = max(0.0, tm)
             self._seek_to_cursor()

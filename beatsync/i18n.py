@@ -182,6 +182,7 @@ EN = {
     "(dalla memoria, senza rianalizzare)": "(from memory, without re-analyzing)",
     "Spostamenti dei battiti annullati": "Beat moves undone",
     "Canc = taglia": "Del = cut",
+    "Esc = togli selezione": "Esc = clear selection",
     "Prima seleziona un tratto: trascina sulla forma d'onda":
         "First select a section: drag on the waveform",
     "Non puoi tagliare tutto il brano": "You can't cut the whole track",

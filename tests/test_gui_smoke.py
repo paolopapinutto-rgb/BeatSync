@@ -108,6 +108,20 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._wave_drag(type("E", (), {"x": xb, "y": 10}))
         app._wave_release(type("E", (), {"x": xb, "y": 10}))
         assert app.sel and app.sel[1] - app.sel[0] > 1.0
+        assert "Esc" in app.v_status.get()
+        # un clic semplice su una linea della griglia (senza trascinarla) toglie la selezione
+        xl = int(round(float(app._t2x(np.array([b[3]]), w)[0])))
+        assert app._beat_near(xl) is not None
+        sel0 = app.sel
+        app._wave_click(type("E", (), {"x": xl, "y": 10, "state": 0}))
+        app._wave_release(type("E", (), {"x": xl, "y": 10, "state": 0}))
+        assert app.sel is None
+        # un trascinamento di pochi pixel resta un clic: nessuna selezione accidentale
+        app._wave_click(type("E", (), {"x": xa, "y": 10}))
+        app._wave_drag(type("E", (), {"x": xa + 4, "y": 10}))
+        app._wave_release(type("E", (), {"x": xa + 4, "y": 10}))
+        assert app.sel is None
+        app._set_selection(*sel0)                          # di nuovo, per il taglio
         assert app.btn_undo.instate(["disabled"])          # niente da annullare
         app.cut_selection()
         _pump(root, lambda: t.cuts and app._active == 0)
