@@ -155,3 +155,58 @@ def test_rekordbox_pickup_before_first_one():
     from beatsync.djgrid import elastic_tempo_markers
     m = elastic_tempo_markers([1.5, 3.5, 5.6], bpb=4)     # battito = 0,5 s: 3 battiti prima
     assert m[0][2] == 2 and abs(m[0][0] - 0.0) < 1e-9 and m[1] == (1.5, 120.0, 1)
+
+
+# ------------------------------------------------------------ un marcatore per battito
+def test_engine_markers_every_beat():
+    beats = [(0.3 + 0.5 * j + 0.01 * (j % 3), j - 2) for j in range(14)]   # levata di 2
+    downs = [t for t, i in beats if i % 4 == 0 and i >= 0]
+    m = E.elastic_markers(downs, 8.0, SR, bpb=4, beats=beats)
+    assert len(m) == len(beats) + 2
+    assert m[0][0] <= 0 and m[-1][0] / SR > 8.0
+    inner = m[1:-1]
+    assert [round(x[0] / SR, 6) for x in inner] == [round(t, 6) for t, _ in beats]
+    assert [x[1] for x in inner] == [i for _, i in beats]                  # «1» sui multipli di 4
+    assert all(x[2] == 1 for x in inner[:-1])
+
+
+def test_traktor_and_rekordbox_every_beat():
+    from beatsync.djgrid import elastic_tempo_markers
+    from beatsync.traktor_nml import elastic_grid
+    beats = [(1.0 + 0.5 * j, j - 1) for j in range(9)]                     # levata di 1
+    g = elastic_grid(None, 4, beats=beats)
+    assert g[0][0] == 1.5                                                  # parte dal primo «1»
+    assert len(g) == 8 and all(abs(b - 120.0) < 1e-9 for _t, b in g)
+    r = elastic_tempo_markers(None, 4, beats=beats)
+    assert len(r) == 9 and r[0][2] == 4 and r[1][2] == 1 and r[2][2] == 2  # levata = battito 4
+    assert all(abs(b - 120.0) < 1e-9 for _t, b, _n in r)
+
+
+def test_export_every_beat(track, tmp_path):
+    (tmp_path / "Music").mkdir()
+    track.settings.elastic_beats = True
+    out, extra = track.export(str(tmp_path / "Music" / "prova_griglia.wav"))
+    times, down, _ = track.grid_original()
+    first_one = list(down).index(True)
+    nml = ET.parse(tmp_path / "Music" / "BeatSync_traktor.nml").getroot()
+    grid = [c for c in nml.find("COLLECTION").find("ENTRY").findall("CUE_V2")
+            if c.get("TYPE") == "4"]
+    assert len(grid) == len(times) - first_one                            # ogni battito dal «1»
+    xml = ET.parse(tmp_path / "Music" / "BeatSync_rekordbox.xml").getroot()
+    tempos = xml.find("COLLECTION").find("TRACK").findall("TEMPO")
+    assert len(tempos) == len(times)
+    assert np.allclose([float(x.get("Inizio")) for x in tempos], times, atol=1e-3)
+    assert [x.get("Battito") for x in tempos][first_one] == "1"
+    lib, table, key, tid = _library(tmp_path, V3, out)
+    track.settings.engine_dj = True
+    assert track.engine_update().startswith("griglia scritta (elastica)")
+    blob, _ = _read(lib, table, key, tid)
+    assert len(E.decode_beat_data(blob)["adjusted"]) == len(times) + 2
+    # cambiare i marcatori dopo l'export non chiede di riesportare
+    new = track.settings.copy()
+    new.elastic_beats = False
+    track.apply_settings(new)
+    assert track.exported_to == out
+    assert track.engine_update().startswith("griglia scritta (elastica)")
+    blob, _ = _read(lib, table, key, tid)
+    assert len(E.decode_beat_data(blob)["adjusted"]) == len(track.elastic_downbeats()) + 2

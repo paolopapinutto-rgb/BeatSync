@@ -107,25 +107,31 @@ def grid_markers(sections, duration_s, sr, bpb=4):
     return out
 
 
-def elastic_markers(downbeats, duration_s, sr, bpb=4):
+def elastic_markers(downbeats, duration_s, sr, bpb=4, beats=None):
     """Griglia elastica (audio originale): un marcatore su ogni «1» del brano, così tra
     due marcatori c'è sempre una battuta intera e la griglia segue il tempo che cambia.
+    Con `beats` ([(s, numero del battito)], i «1» sui multipli di bpb) un marcatore su
+    ogni battito.
 
     downbeats: tempi (s) dei «1» nel file originale, in ordine. Come fa Engine: il primo
-    marcatore è prima dell'inizio del brano, l'ultimo dopo la fine (si prolungano la
-    prima e l'ultima battuta)."""
-    d = [float(x) for x in downbeats]
-    if len(d) < 2:
-        raise ValueError("servono almeno due battute per la griglia elastica")
-    first_len = d[1] - d[0]
-    last_len = d[-1] - d[-2]
-    if first_len <= 0 or last_len <= 0 or any(b <= a for a, b in zip(d, d[1:])):
+    marcatore è prima dell'inizio del brano, l'ultimo dopo la fine (si prolungano il
+    primo e l'ultimo intervallo)."""
+    if beats is not None:
+        pts = [(float(t), int(i)) for t, i in beats]
+        what = "battiti"
+    else:
+        pts = [(float(t), i * bpb) for i, t in enumerate(downbeats)]
+        what = "battute"
+    if len(pts) < 2:
+        raise ValueError(f"servono almeno due {what} per la griglia elastica")
+    if any(b[0] <= a[0] or b[1] <= a[1] for a, b in zip(pts, pts[1:])):
         raise ValueError("«1» non in ordine: controlla la griglia")
-    k = int(np.floor(d[0] / first_len)) + 1                 # battute prima del primo «1»
-    marks = [(d[0] - k * first_len, -k * bpb)]
-    marks += [(t, i * bpb) for i, t in enumerate(d)]
-    m = max(1, int(np.floor((duration_s - d[-1]) / last_len)) + 1)
-    marks.append((d[-1] + m * last_len, (len(d) - 1 + m) * bpb))
+    (t0, i0), (t1, i1) = pts[0], pts[1]
+    (ta, ia), (tb, ib) = pts[-2], pts[-1]
+    k = int(np.floor(t0 / (t1 - t0))) + 1                   # intervalli prima del primo
+    marks = [(t0 - k * (t1 - t0), i0 - k * (i1 - i0))] + pts
+    m = max(1, int(np.floor((duration_s - tb) / (tb - ta))) + 1)
+    marks.append((tb + m * (tb - ta), ib + m * (ib - ia)))
     out = []
     for i, (t, b) in enumerate(marks):
         nb = marks[i + 1][1] - b if i + 1 < len(marks) else 0
@@ -258,7 +264,7 @@ def backup(db_path):
 
 
 def write_grid(audio_path, sections, duration_s, bpm, bpb=4, libraries=(), check_running=True,
-               lock_grid=True, downbeats=None):
+               lock_grid=True, downbeats=None, beats=None):
     """Scrive la griglia del file sincronizzato `audio_path` in Engine DJ.
     Con `downbeats` (tempi dei «1» del file originale) scrive invece la griglia elastica.
 
@@ -296,7 +302,7 @@ def write_grid(audio_path, sections, duration_s, bpm, bpb=4, libraries=(), check
                 raise EngineError("Engine DJ non indica la frequenza del brano")
             if downbeats is not None:
                 try:
-                    marks = elastic_markers(downbeats, duration_s, sr, bpb)
+                    marks = elastic_markers(downbeats, duration_s, sr, bpb, beats=beats)
                 except ValueError as e:
                     raise EngineError(str(e))
             else:

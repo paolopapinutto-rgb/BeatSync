@@ -194,9 +194,17 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
     return xml_path
 
 
-def elastic_tempo_markers(downbeats, bpb=4):
+def elastic_tempo_markers(downbeats, bpb=4, beats=None):
     """Griglia elastica per rekordbox: [(inizio s, BPM, numero del battito)], un TEMPO su
-    ogni «1» col BPM della sua battuta; prima del primo «1» i battiti della levata."""
+    ogni «1» col BPM della sua battuta; prima del primo «1» i battiti della levata.
+    Con `beats` ([(s, numero del battito)], «1» sui multipli di bpb) un TEMPO per battito."""
+    if beats is not None:
+        pts = [(float(t), int(i)) for t, i in beats]
+        if len(pts) < 2 or any(b[0] <= a[0] or b[1] <= a[1] for a, b in zip(pts, pts[1:])):
+            raise ValueError("servono almeno due battiti in ordine per la griglia elastica")
+        out = [(a, 60.0 * (j - i) / (b - a), i % bpb + 1) for (a, i), (b, j) in zip(pts, pts[1:])]
+        out.append((pts[-1][0], out[-1][1], pts[-1][1] % bpb + 1))
+        return out
     d = [float(x) for x in downbeats]
     if len(d) < 2 or any(b <= a for a, b in zip(d, d[1:])):
         raise ValueError("servono almeno due battute in ordine per la griglia elastica")
@@ -211,11 +219,11 @@ def elastic_tempo_markers(downbeats, bpb=4):
 
 
 def export_grid_elastic(downbeats, bpb, bpm, sr, file_path, title, duration_s, folder=None,
-                        cues=None, key=None):
+                        cues=None, key=None, beats=None):
     """Griglia elastica: scrive/aggiorna BeatSync_rekordbox.xml per la copia dell'originale."""
     folder = folder or os.path.dirname(os.path.abspath(file_path))
     xml_path = os.path.join(folder, "BeatSync_rekordbox.xml")
-    marks = elastic_tempo_markers(downbeats, bpb)
+    marks = elastic_tempo_markers(downbeats, bpb, beats=beats)
     first_down = float(downbeats[0])
     return update_rekordbox_xml(xml_path, file_path, title, duration_s, sr, bpm, marks[0][0],
                                 marks[0][2], first_down, bpb=bpb, markers=marks, cues=cues,

@@ -79,9 +79,14 @@ def test_collaudo_finestra(tmp_path, monkeypatch, env):
                     _shot(root, f"collaudo_{label}_{name}.png")
                 # export dalla finestra
                 if elastic:
-                    out = out_dir / f"{label}_griglia.wav"
-                    _export_one(app, root, t, out)
-                    assert out.read_bytes() == open(t.path, "rb").read()
+                    for marks in ("ogni battuta", "ogni battito"):
+                        app.v_marks.set(marks)
+                        _wait_settings(app, root, lambda: t.settings.elastic_beats is
+                                       (marks == "ogni battito"))
+                        out = out_dir / f"{label}_{marks[5:]}_griglia.wav"
+                        _export_one(app, root, t, out)
+                        assert out.read_bytes() == open(t.path, "rb").read()
+                    app.v_marks.set("ogni battuta")
                 else:
                     for fmt in FORMATI:
                         _set_format(app, gui, fmt)

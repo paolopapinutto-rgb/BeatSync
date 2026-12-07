@@ -70,6 +70,7 @@ FORMAT_OPTS = [("WAV", "wav"), ("AIFF", "aiff"), ("FLAC", "flac"), ("MP3 320k", 
 PITCH_OPTS = [("mantieni intonazione", True), ("come un giradischi", False)]
 NORM_OPTS = [("−14 LUFS (consigliato)", ("lufs", -14.0)), ("−12 LUFS", ("lufs", -12.0)),
              ("−10 LUFS", ("lufs", -10.0)), ("solo picco a −0,3 dB", ("peak", -14.0))]
+MARKS_OPTS = [("ogni battuta", False), ("ogni battito", True)]   # griglia elastica
 ENGINE_OPTS = [("Trasparente (consigliato)", "auto"), ("Rubber Band", "rubberband"),
                ("WSOLA", "wsola")]
 
@@ -706,6 +707,7 @@ class App:
         self.v_sections = tk.BooleanVar(value=True)
         self.v_ai = tk.BooleanVar(value=False)
         self.v_elastic = tk.BooleanVar(value=False)     # solo griglia elastica
+        self.v_marks = tk.StringVar(value=MARKS_OPTS[0][0])   # marcatori: battuta / battito
         self.v_width = tk.DoubleVar(value=130.0)
         self.v_warm = tk.DoubleVar(value=40.0)
         self.v_comp = tk.DoubleVar(value=30.0)
@@ -732,9 +734,17 @@ class App:
 
         # solo griglia elastica: l'audio resta l'originale e si spengono i comandi che
         # servono a cambiarlo (elenco in self._elastic_off)
-        self.cb_elastic = ttk.Checkbutton(tab_grid, text="Solo griglia elastica",
+        # accanto, i marcatori della griglia elastica: uno per battuta o uno per battito
+        # (stessa riga, così la scheda non si allunga oltre 800x600)
+        er = ttk.Frame(tab_grid)
+        er.pack(fill="x", pady=(0, 6))
+        self.cb_elastic = ttk.Checkbutton(er, text="Solo griglia elastica",
                                           variable=self.v_elastic, style="Toolbutton")
-        self.cb_elastic.pack(fill="x", pady=(0, 6))
+        self.cb_elastic.pack(side="left", fill="x", expand=True)
+        self.cb_marks = ttk.Combobox(er, textvariable=self.v_marks, width=11, state="readonly",
+                                     values=[o[0] for o in MARKS_OPTS])
+        self.cb_marks.pack(side="left", padx=(6, 0))
+        self.cb_marks.state(["disabled"])            # si accende con la griglia elastica
         off = []
         g = ttk.Labelframe(tab_grid, text="Griglia", padding=8)
         g.pack(fill="x")
@@ -958,7 +968,7 @@ class App:
                   self.v_enginedj, self.v_format, self.v_pitch, self.v_sections, self.v_ai,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
                   self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm,
-                  self.v_norm_how, self.v_elastic):
+                  self.v_norm_how, self.v_elastic, self.v_marks):
             v.trace_add("write", lambda *a: self._on_var_change())
         self.v_elastic.trace_add("write", lambda *a: self._elastic_ui())
 
@@ -988,6 +998,8 @@ class App:
                 w.state(["disabled"] if on else ["!disabled"])
             except tk.TclError:
                 pass
+        if hasattr(self, "cb_marks"):                # i marcatori servono solo all'elastica
+            self.cb_marks.state(["!disabled"] if on else ["disabled"])
         if on and self.v_synced.get():
             self.v_synced.set(False)
             self._view_changed()
@@ -1481,6 +1493,7 @@ class App:
             if lab is None:                          # obiettivo fuori elenco (da impostazioni.json)
                 lab = f"{how[1]:g} LUFS".replace("-", "−")
             self.v_norm_how.set(lab)
+            self.v_marks.set(_label_of(MARKS_OPTS, bool(getattr(s, "elastic_beats", False))))
             for var, g in zip(self.v_eq, s.fx_eq):
                 var.set(float(g))
             self._fx_labels()
@@ -1535,6 +1548,7 @@ class App:
         s.fx_eq_on = bool(self.v_eq_on.get())
         s.fx_comp_on = bool(self.v_comp_on.get())
         s.normalize = bool(self.v_norm.get())
+        s.elastic_beats = bool(_value_of(MARKS_OPTS, self.v_marks.get()))
         how = dict(NORM_OPTS).get(self.v_norm_how.get())
         if how is not None:
             s.norm_mode = how[0]
