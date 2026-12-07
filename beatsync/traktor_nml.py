@@ -68,14 +68,19 @@ def _new_root():
     return root
 
 
-def elastic_grid(downbeats, bpb=4):
-    """[(inizio s, BPM della battuta che parte lì)] per le griglie flessibili di Traktor 4:
-    un marcatore per «1»; l'ultimo prende il tempo della battuta prima."""
-    d = [float(x) for x in downbeats]
-    if len(d) < 2 or any(b <= a for a, b in zip(d, d[1:])):
+def elastic_grid(downbeats, bpb=4, beats=None):
+    """[(inizio s, BPM fino al marcatore dopo)] per le griglie flessibili di Traktor 4:
+    un marcatore per «1» (o, con `beats` = [(s, numero del battito)], per battito);
+    l'ultimo prende il tempo di quello prima. Il primo marcatore è sempre un «1»: Traktor
+    conta le battute da lì (i battiti della levata li ricava da solo, all'indietro)."""
+    if beats is not None:
+        pts = [(float(t), int(i)) for t, i in beats if int(i) >= 0]
+    else:
+        pts = [(float(t), i * bpb) for i, t in enumerate(downbeats)]
+    if len(pts) < 2 or any(b[0] <= a[0] or b[1] <= a[1] for a, b in zip(pts, pts[1:])):
         raise ValueError("servono almeno due battute in ordine per la griglia elastica")
-    out = [(a, 60.0 * bpb / (b - a)) for a, b in zip(d, d[1:])]
-    out.append((d[-1], out[-1][1]))
+    out = [(a, 60.0 * (j - i) / (b - a)) for (a, i), (b, j) in zip(pts, pts[1:])]
+    out.append((pts[-1][0], out[-1][1]))
     return out
 
 
@@ -141,12 +146,12 @@ def update_traktor_nml(nml_path, file_path, title, duration_s, bpm, first_down, 
 
 
 def export_nml_elastic(downbeats, bpb, bpm, file_path, title, duration_s, cues=None,
-                       folder=None):
+                       folder=None, beats=None):
     """Griglia elastica: scrive/aggiorna BeatSync_traktor.nml per la copia dell'originale."""
     folder = folder or os.path.dirname(os.path.abspath(file_path))
     return update_traktor_nml(os.path.join(folder, "BeatSync_traktor.nml"), file_path, title,
                               duration_s, float(bpm), None, cues,
-                              grid=elastic_grid(downbeats, bpb))
+                              grid=elastic_grid(downbeats, bpb, beats=beats))
 
 
 def export_nml(plan, sr, file_path, title, n_samples, cues=None, folder=None):

@@ -59,6 +59,7 @@ class Settings:
     norm_mode: str = "lufs"      # "lufs" = volume percepito uguale, "peak" = picco a −0,3 dB
     lufs_target: float = -14.0   # obiettivo in LUFS (il picco resta sotto −0,3 dB)
     elastic: bool = False        # solo griglia elastica: audio originale, griglia sui battiti
+    elastic_beats: bool = False  # griglia elastica: un marcatore per battito (no: per battuta)
 
     def copy(self):
         return copy.deepcopy(self)
@@ -594,11 +595,12 @@ class Track:
         """Aggiorna le impostazioni; restituisce True se serve rianalizzare."""
         need = any(getattr(new, f) != getattr(self.settings, f) for f in ANALYSIS_FIELDS)
         a, b = asdict(self.settings), asdict(new)
-        only_engine = [k for k in a if a[k] != b[k]] == ["engine_dj"]
+        changed = [k for k in a if a[k] != b[k]]
+        only_engine = bool(changed) and set(changed) <= {"engine_dj", "elastic_beats"}
         self.settings = new.copy()
         if only_engine:
-            # accendere/spegnere Engine DJ non cambia griglia né file esportato
-            # (si accende dopo aver esportato, per poi premere «Aggiorna»)
+            # accendere/spegnere Engine DJ, o scegliere i marcatori della griglia elastica,
+            # non cambia il file esportato (si può cambiare dopo e premere «Aggiorna»)
             self.remember()
             return False
         if self.analyzed and not need:
@@ -812,6 +814,19 @@ class Track:
         times, down, _ = self.grid_original()
         return [float(x) for x in np.asarray(times)[np.asarray(down, dtype=bool)]]
 
+    def elastic_beats(self):
+        """Con «ogni battito»: [(s, numero del battito)] di tutti i battiti dell'originale,
+        con i «1» sui multipli dei battiti per battuta (la levata ha numeri negativi);
+        altrimenti None (un marcatore per battuta)."""
+        if not self.settings.elastic_beats:
+            return None
+        times, down, _ = self.grid_original()
+        down = np.asarray(down, dtype=bool)
+        if not down.any():
+            return None
+        k0 = int(np.argmax(down))
+        return [(float(t), j - k0) for j, t in enumerate(times)]
+
     def elastic_bpm(self):
         """BPM indicativo del brano (mediana delle battute), per il campo BPM dei programmi DJ."""
         d = np.diff(self.elastic_downbeats())
@@ -844,13 +859,15 @@ class Track:
             try:
                 extra.append(djgrid.export_grid_elastic(
                     self.elastic_downbeats(), self.settings.bpb, self.elastic_bpm(), self.sr,
-                    path_out, stem, len(self.audio) / self.sr, cues=cues, key=key_tag))
+                    path_out, stem, len(self.audio) / self.sr, cues=cues, key=key_tag,
+                    beats=self.elastic_beats()))
             except (OSError, ValueError) as e:
                 extra.append(f"(rekordbox.xml non scritto: {e})")
             try:
                 extra.append(traktor_nml.export_nml_elastic(
                     self.elastic_downbeats(), self.settings.bpb, self.elastic_bpm(), path_out,
-                    os.path.splitext(self.name)[0], len(self.audio) / self.sr, cues=cues))
+                    os.path.splitext(self.name)[0], len(self.audio) / self.sr, cues=cues,
+                    beats=self.elastic_beats()))
             except (OSError, ValueError) as e:
                 extra.append(f"(file per Traktor non scritto: {e})")
         if self.settings.engine_dj:
@@ -965,7 +982,8 @@ class Track:
             try:
                 _lib, msg = engine_dj.write_grid(
                     path_out, None, len(self.audio) / self.sr, self.elastic_bpm(),
-                    bpb=self.settings.bpb, downbeats=self.elastic_downbeats())
+                    bpb=self.settings.bpb, downbeats=self.elastic_downbeats(),
+                    beats=self.elastic_beats())
                 return msg.replace("griglia scritta", "griglia scritta (elastica)", 1)
             except engine_dj.EngineError as e:
                 return str(e)

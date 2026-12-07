@@ -317,9 +317,13 @@ def test_elastic_mode_disables_audio_controls(tmp_path, monkeypatch):
         scales = [w for w in off if isinstance(w, gui.ttk.Scale)]
         assert len(scales) >= 8                             # effetti ed equalizzatore
         assert all(not w.instate(["disabled"]) for w in off)
+        assert app.cb_marks.instate(["disabled"])            # marcatori: solo con l'elastica
         app.v_elastic.set(True)
         _pump(root, lambda: t.settings.elastic is True and app._active == 0)
         assert all(w.instate(["disabled"]) for w in off)
+        assert not app.cb_marks.instate(["disabled"])
+        app.v_marks.set("ogni battito")
+        _pump(root, lambda: t.settings.elastic_beats is True and app._active == 0)
         assert app.v_synced.get() is False                  # solo l'originale
         app._toggle_view()
         assert app.v_synced.get() is False
