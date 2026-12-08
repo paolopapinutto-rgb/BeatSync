@@ -184,6 +184,124 @@ def session():
         return _session
 
 
+def fix_beats(beats, ai_b, min_run=4, chunk=32, tol=0.045):
+    """Corregge i battiti dell'analisi classica con quelli dell'AI dove non sono d'accordo.
+
+    L'analisi classica è precisa sul colpo (si aggancia all'attacco) e non salta battiti,
+    ma a volte si mette fuori tempo per un tratto (intro poco ritmati, battiti in
+    controtempo). L'AI capisce dove sono i battiti anche lì, ma è meno precisa (frame da
+    20 ms, un po' in ritardo sull'attacco) e a volte ne aggiunge o ne salta uno.
+    Quindi: dove le due sono d'accordo restano i battiti classici; un tratto di almeno
+    min_run battiti classici lontani dall'AI viene sostituito dai battiti dell'AI di quel
+    tratto, solo se lì l'AI è regolare (stesso numero di battiti, niente doppi o buchi).
+    → (battiti, maschera dei battiti presi dall'AI, numero di tratti corretti)
+    """
+    c = np.asarray(beats, float)
+    a = np.asarray(ai_b, float)
+    n = len(c)
+    from_ai = np.zeros(n, bool)
+    if n < 16 or len(a) < 16:
+        return c.copy(), from_ai, 0
+    near = a[np.clip(np.searchsorted(a, c), 1, len(a) - 1) - 1]
+    near2 = a[np.clip(np.searchsorted(a, c), 0, len(a) - 1)]
+    d = np.where(np.abs(near - c) < np.abs(near2 - c), near - c, near2 - c)
+    close = np.abs(d) < 0.06
+    if close.sum() < 8:
+        return c.copy(), from_ai, 0
+    lag = float(np.median(d[close]))             # l'AI arriva qualche ms dopo l'attacco
+    a = a - lag
+    ok = np.abs(d - lag) < tol
+    # tratti di battiti classici lontani dall'AI (un battito d'accordo in mezzo non li spezza)
+    runs, i = [], 0
+    while i < n:
+        if ok[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and (not ok[j + 1] or (j + 2 < n and not ok[j + 2])):
+            j += 1
+        if j - i + 1 >= min_run:
+            runs.append((i, j))
+        i = j + 1
+    repl = {}                                    # primo indice del tratto → (ultimo, battiti AI)
+    for i0, i1 in runs:
+        for k0 in range(i0, i1 + 1, chunk):
+            k1 = min(i1, k0 + chunk - 1)
+            lo = c[k0 - 1] if k0 > 0 else c[k0] - (c[1] - c[0])
+            hi = c[k1 + 1] if k1 + 1 < n else c[k1] + (c[-1] - c[-2])
+            ibi = float(np.median(np.diff(c[max(0, k0 - 8):min(n, k1 + 9)])))
+            seg = a[(a > lo + 0.4 * ibi) & (a < hi - 0.4 * ibi)]
+            if abs(len(seg) - (k1 - k0 + 1)) > 1 or len(seg) < 2:
+                continue
+            r = np.diff(np.concatenate([[lo], seg, [hi]])) / ibi
+            if r.min() < 0.75 or r.max() > 1.3:
+                continue                         # lì l'AI non è regolare: meglio non toccare
+            repl[k0] = (k1, seg)
+    nb, nm, k = [], [], 0
+    while k < n:
+        if k in repl:
+            k1, seg = repl[k]
+            nb.extend(seg.tolist())
+            nm.extend([True] * len(seg))
+            k = k1 + 1
+        else:
+            nb.append(float(c[k]))
+            nm.append(False)
+            k += 1
+    return np.asarray(nb, float), np.asarray(nm, bool), len(repl)
+
+
+def improve_analysis(an, mono, sr, beats=True, downbeat=False):
+    """Usa l'AI sull'analisi classica: corregge i tratti di battiti fuori tempo (beats) e
+    sceglie l'«1» (downbeat). Il modello gira una volta sola. → messaggio per il registro."""
+    if not (beats or downbeat):
+        return None
+    ok, why = available()
+    if not ok:
+        return f"AI non usata: {why}"
+    try:
+        ai_b, downs = ai_beats(session(), mono, sr)
+    except Exception as e:  # noqa: BLE001
+        return f"AI non usata: errore ({e})"
+    msgs = []
+    if beats:
+        from .analysis import refine_beats
+        nb, from_ai, fixed = fix_beats(an.beats, ai_b)
+        if fixed:
+            # i battiti presi dall'AI si agganciano all'attacco del colpo, come gli altri
+            rb, rr = refine_beats(mono, sr, nb[from_ai])
+            nb[from_ai] = rb
+            refined = np.zeros(len(nb), bool)
+            old = {round(float(x), 6): bool(f) for x, f in zip(an.beats, an.beats_refined)}
+            for k, x in enumerate(nb):
+                refined[k] = old.get(round(float(x), 6), False)
+            refined[from_ai] = rr
+            order = np.argsort(nb)
+            nb, refined = nb[order], refined[order]
+            keep = np.concatenate([[True], np.diff(nb) > 0.05])
+            an.beats, an.beats_refined = nb[keep], refined[keep]
+            an.downbeat_phase %= an.bpb
+            msgs.append(f"Battiti corretti dall'AI in {fixed} tratt{'o' if fixed == 1 else 'i'} "
+                        f"({int(from_ai.sum())} battiti)")
+        else:
+            msgs.append("Battiti confermati dall'AI")
+    if downbeat:
+        msgs.append(_choose_downbeat(an, downs))
+    return " · ".join(msgs)
+
+
+def _choose_downbeat(an, downs):
+    ph, conf = downbeat_phase(an.beats, downs, an.bpb)
+    an.ai_confidence = conf
+    if ph is None or conf < MIN_CONFIDENCE:
+        return f"AI incerta sull'«1» ({conf:.0%}): resta la scelta classica"
+    changed = ph != an.downbeat_phase
+    an.downbeat_phase = ph
+    an.downbeat_source = "ai"
+    return (f"«1» scelto dall'AI ({conf:.0%} d'accordo)"
+            + ("; diverso da quello classico" if changed else "; uguale a quello classico"))
+
+
 def apply_to_analysis(an, mono, sr):
     """Sceglie l'«1» con l'AI sui battiti già trovati dall'analisi classica (che non
     cambiano). Se l'AI è incerta, resta la scelta classica. → messaggio per il registro."""

@@ -89,6 +89,10 @@ EN = {
         "the elastic grid needs at least two bars",
     "«1» con l'AI": "«1» with AI",
     "trova l'«1» anche con un levare; più lento": "finds the «1» even with a pickup; slower",
+    "Battiti con l'AI": "Beats with AI",
+    "Battiti confermati dall'AI": "Beats confirmed by AI",
+    "l'AI corregge i tratti fuori tempo e trova l'«1» anche con un levare":
+        "the AI fixes sections that are off the beat and finds the «1» even with a pickup",
     "Sposta «1»": "Move «1»",
     "oppure tasto destro sulla forma d'onda (vista Originale)":
         "or right-click on the waveform (Original view)",
@@ -226,9 +230,9 @@ EN = {
     "Gratuito. Funziona tutto sul tuo computer, anche senza internet.":
         "Free. Everything runs on your computer, even offline.",
     "Codice, aggiornamenti e guida:": "Code, updates and guide:",
-    "«1» con l'AI: modello Beat This! dell'Università di Linz (licenza MIT).\n"
+    "Battiti e «1» con l'AI: modello Beat This! dell'Università di Linz (licenza MIT).\n"
     "Realizzato con Python, NumPy, SciPy, ffmpeg e ONNX Runtime.":
-        "«1» with AI: Beat This! model by the University of Linz (MIT license).\n"
+        "Beats and «1» with AI: Beat This! model by the University of Linz (MIT license).\n"
         "Built with Python, NumPy, SciPy, ffmpeg and ONNX Runtime.",
     "Realizzato da AudioLab": "Made by AudioLab",
     "Chiudi": "Close",
@@ -438,6 +442,12 @@ _P = [
     (r"AI non usata: non disponibile su questo sistema \(serve macOS 11 o più recente\)",
      r"AI not used: not available on this system (macOS 11 or newer needed)"),
     (r"AI non usata: (.+)", r"AI not used: \1"),
+    (r"Controllo battiti: (\d+) doppi tolti, (\d+) mancanti aggiunti",
+     r"Beat check: \1 doubles removed, \2 missing added"),
+    (r"Battiti corretti dall'AI in 1 tratto \((\d+) battiti\)",
+     r"Beats fixed by AI in 1 section (\1 beats)"),
+    (r"Battiti corretti dall'AI in (\d+) tratti \((\d+) battiti\)",
+     r"Beats fixed by AI in \1 sections (\2 beats)"),
     (r"AI incerta sull'«1» \((.+)\): resta la scelta classica",
      r"AI unsure about the «1» (\1): the classic choice stays"),
     (r"«1» scelto dall'AI \((.+) d'accordo\); diverso da quello classico",

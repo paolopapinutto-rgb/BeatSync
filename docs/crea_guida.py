@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.4). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.5). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.4 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.5 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.4, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.5, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,12 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.5", "<b>Battiti con l'AI</b>: il modello grande di Beat This! controlla i battiti e corregge da solo "
+                       "i tratti fuori tempo (intro poco ritmati, battiti in controtempo). <b>Griglia fluida</b>: con "
+                       "«Solo griglia elastica» la griglia segue il tempo senza scalini, niente più pitch che salta nei "
+                       "programmi DJ in sync; marcatori <b>ogni battuta / ogni battito</b>. <b>Controllo dei battiti</b>: "
+                       "niente battiti doppi né buchi. Il registro dice di quanto si è spostato davvero un battito "
+                       "trascinato (capitoli 3 e 4)."],
              ["0.9.4", "<b>Solo griglia elastica</b>: l'audio resta l'originale (copia identica «nome_griglia») "
                        "e la griglia segue il tempo battuta per battuta, per Engine DJ, Traktor Pro 4 e rekordbox "
                        "(capitolo 4). Slider arancio nel tema scuro; comandi spenti più leggibili."],
@@ -228,7 +234,9 @@ s += steps([
     ("Correggi se serve", "«1» nel posto sbagliato: tasto destro sul colpo che dovrebbe essere l'«1», oppure ◀ ▶ "
      "in Correzioni. Un battito fuori posto: <b>trascina la sua linea</b> sulla forma d'onda (il puntatore diventa "
      "una doppia freccia); con <b>Maiusc</b> sposti anche tutti i battiti dopo, utile se la griglia è sfasata "
-     "di poco. <b>Annulla</b> in Correzioni toglie tutti gli spostamenti. BPM doppio (es. 184 invece di 92): "
+     "di poco. Due battiti non si avvicinano mai a meno di 50 ms: se un battito vicino ferma lo spostamento, "
+     "il registro lo dice («fermati a 50 ms dal battito n. 4») invece di scrivere lo spostamento chiesto. "
+     "<b>Annulla</b> in Correzioni toglie tutti gli spostamenti. BPM doppio (es. 184 invece di 92): "
      "premi ÷2. BPM dimezzato: premi ×2. Con ↺ torni alla ricerca normale (70–180 BPM)."),
     ("Ascolta e verifica", "Clicca sulla forma d'onda per scegliere da dove partire, attiva <b>Metronomo</b> e premi "
      "Spazio. Nella vista Originale il metronomo segue i battiti rilevati, così senti subito se la griglia è giusta. "
@@ -293,6 +301,13 @@ s += [P("4. Impostazioni", h2),
               "e aggiunge silenzio fino a una battuta intera. <i>taglia</i>: elimina. <i>automatico</i>: taglia solo "
               "se è silenzio.", "automatico"],
              ["Mediana / Media", "Come calcolare il tempo di riferimento.", "Mediana: ignora fill ed errori"],
+             ["Battiti con l'AI", "Dopo l'analisi normale, un modello di intelligenza artificiale (Beat This!, "
+              "Università di Linz, modello grande) ascolta il brano e controlla i battiti. Dove sono d'accordo restano "
+              "quelli normali, che sono agganciati al colpo con precisione al millisecondo; un tratto di almeno una "
+              "battuta fuori tempo (tipico degli intro lenti o poco ritmati) viene sostituito dai battiti dell'AI, "
+              "agganciati anche loro al colpo. Se lì l'AI non è regolare non si tocca niente. Il registro dice quanti "
+              "tratti ha corretto. L'analisi richiede qualche decina di secondi in più.",
+              "acceso; spegnilo per un'analisi più veloce"],
              ["«1» con l'AI", "L'«1» di ogni battuta lo sceglie un modello di intelligenza artificiale (Beat This!, "
               "Università di Linz). I battiti restano quelli dell'analisi normale: cambia solo dove cade l'«1». "
               "Utile soprattutto con i brani che iniziano con un levare. Gira tutto sul computer, senza internet; "
@@ -345,6 +360,17 @@ s += [P("Solo griglia elastica", h3),
              ["rekordbox", "Con la stessa casella: BeatSync_rekordbox.xml con un punto di tempo su ogni «1»."],
              ["Serato", "Non ancora."]],
             [0.22, 0.78])]
+s += [P("Griglia fluida e marcatori", h3),
+      P("Con «Solo griglia elastica» la griglia non segue i battiti uno per uno ma una <b>curva di tempo liscia</b>, "
+        "come le griglie variabili dei programmi DJ più moderni. Ogni battito trovato porta con sé un piccolo errore "
+        "di pochi millesimi di secondo: su un battito da mezzo secondo bastano 5 ms per far cambiare il BPM dell'1%, "
+        "e un lettore in sync correggerebbe il pitch a ogni battito. La curva toglie questi errori e tiene solo le "
+        "variazioni vere, quelle che durano qualche battuta (un batterista che accelera o rallenta). Sui brani di "
+        "prova lo sbalzo di tempo da un battito all'altro è sceso da circa il 3% a meno dello 0,2%, con la griglia "
+        "sempre entro pochi millisecondi dai colpi. I battiti spostati a mano restano esattamente dove li metti."),
+      P("Accanto all'interruttore scegli i marcatori: <b>ogni battuta</b> (uno su ogni «1», di base) oppure "
+        "<b>ogni battito</b> (uno su ogni colpo, la griglia segue anche i cambi più rapidi). Vale per Engine DJ, "
+        "Traktor Pro 4 e rekordbox; si può cambiare dopo l'export e premere Aggiorna.")]
 s += note("Il sync del lettore deve inseguire il tempo che cambia: funziona solo nei programmi con griglie "
           "variabili. Per suonare il brano ovunque, anche su lettori senza griglia flessibile, usa la modalità "
           "normale a tempo fisso. Se il brano ha dei tagli, annullali prima: la copia è sempre il file intero.")

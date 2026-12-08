@@ -706,6 +706,7 @@ class App:
         self.v_pitch = tk.StringVar(value=PITCH_OPTS[0][0])
         self.v_sections = tk.BooleanVar(value=True)
         self.v_ai = tk.BooleanVar(value=False)
+        self.v_ai_beats = tk.BooleanVar(value=True)     # l'AI corregge i battiti fuori tempo
         self.v_elastic = tk.BooleanVar(value=False)     # solo griglia elastica
         self.v_marks = tk.StringVar(value=MARKS_OPTS[0][0])   # marcatori: battuta / battito
         self.v_width = tk.DoubleVar(value=130.0)
@@ -785,12 +786,19 @@ class App:
         off.append(w)
         from . import ai
         ai_ok, ai_why = ai.available()
-        self.cb_ai = ttk.Checkbutton(g, text="«1» con l'AI", variable=self.v_ai)
-        self.cb_ai.grid(row=11, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        aif = ttk.Frame(g)
+        aif.grid(row=11, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.cb_ai_beats = ttk.Checkbutton(aif, text="Battiti con l'AI", variable=self.v_ai_beats)
+        self.cb_ai_beats.pack(side="left")
+        self.cb_ai = ttk.Checkbutton(aif, text="«1» con l'AI", variable=self.v_ai)
+        self.cb_ai.pack(side="left", padx=(self.px(10), 0))
         if not ai_ok:
             self.cb_ai.state(["disabled"])
+            self.cb_ai_beats.state(["disabled"])
             self.v_ai.set(False)
-        ttk.Label(g, text=("trova l'«1» anche con un levare; più lento" if ai_ok else ai_why),
+            self.v_ai_beats.set(False)
+        ttk.Label(g, text=("l'AI corregge i tratti fuori tempo e trova l'«1» anche con un levare"
+                           if ai_ok else ai_why),
                   style="Dim.TLabel", wraplength=self.px(250), justify="left").grid(
             row=12, column=0, columnspan=2, sticky="w")
         self.ai_ok = ai_ok
@@ -965,7 +973,7 @@ class App:
         for v in (self.v_mode, self.v_bpb, self.v_bpm, self.v_round, self.v_target,
                   self.v_maxs, self.v_intro, self.v_bits, self.v_engine,
                   self.v_markers, self.v_clickcopy, self.v_report, self.v_djgrid,
-                  self.v_enginedj, self.v_format, self.v_pitch, self.v_sections, self.v_ai,
+                  self.v_enginedj, self.v_format, self.v_pitch, self.v_sections, self.v_ai, self.v_ai_beats,
                   self.v_fx, self.v_width, self.v_warm, self.v_width_on, self.v_warm_on,
                   self.v_eq_on, *self.v_eq, self.v_comp, self.v_comp_on, self.v_norm,
                   self.v_norm_how, self.v_elastic, self.v_marks):
@@ -1478,6 +1486,7 @@ class App:
             self.v_sections.set(getattr(s, "sections", True))
             self.v_elastic.set(bool(getattr(s, "elastic", False)))
             self.v_ai.set(bool(getattr(s, "ai_downbeat", False)) and getattr(self, "ai_ok", False))
+            self.v_ai_beats.set(bool(getattr(s, "ai_beats", True)) and getattr(self, "ai_ok", False))
             self.v_fx.set(s.fx_enabled)
             self.v_width.set(round(s.fx_width * 100))
             self.v_warm.set(round(s.fx_warmth * 100))
@@ -1537,6 +1546,7 @@ class App:
         s.sections = bool(self.v_sections.get())
         s.elastic = bool(self.v_elastic.get())
         s.ai_downbeat = bool(self.v_ai.get()) and getattr(self, "ai_ok", False)
+        s.ai_beats = bool(self.v_ai_beats.get()) and getattr(self, "ai_ok", False)
         s.fx_enabled = bool(self.v_fx.get())
         try:
             s.fx_width = round(min(160.0, max(100.0, float(self.v_width.get())))) / 100.0
@@ -2839,7 +2849,7 @@ class App:
         link = label("github.com/paolopapinutto-rgb/BeatSync", font=(FAMILY, 10, "underline"),
                      fg=C["accent"], cursor="hand2", pady=(0, self.px(12)))
         link.bind("<Button-1>", lambda e: webbrowser.open(self.ABOUT_URL))
-        label("«1» con l'AI: modello Beat This! dell'Università di Linz (licenza MIT).\n"
+        label("Battiti e «1» con l'AI: modello Beat This! dell'Università di Linz (licenza MIT).\n"
               "Realizzato con Python, NumPy, SciPy, ffmpeg e ONNX Runtime.",
               font=F_SMALL, fg=C["dim"], pady=(0, self.px(10)))
         label("Realizzato da AudioLab", font=F_BOLD, pady=(0, self.px(14)))

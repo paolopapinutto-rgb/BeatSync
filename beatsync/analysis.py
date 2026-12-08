@@ -453,3 +453,56 @@ def smooth_beats_segments(beats, anchors=(), breaks=(), half=6):
         if out[i] < out[i - 1] + 0.05:
             out[i] = out[i - 1] + 0.05
     return out
+
+
+# ----------------------------------------------------------------- controllo di coerenza
+def check_beats(beats, refined, close=0.45, gap=1.6):
+    """Controllo di coerenza dei battiti trovati: nessun battito impossibile.
+
+    - due battiti più vicini di close × l'intervallo locale: uno dei due è un doppio, resta
+      quello agganciato a un attacco (o, a parità, quello più in tempo con i vicini);
+    - un buco più lungo di gap × l'intervallo locale: mancano dei battiti, si aggiungono
+      a distanza regolare (non agganciati a un attacco).
+    L'intervallo locale è la mediana dei 9 intervalli attorno.
+    → (battiti, maschera agganciati, tolti, aggiunti)
+    """
+    b = np.asarray(beats, float).copy()
+    r = np.asarray(refined, bool).copy()
+    removed = added = 0
+    if len(b) < 8:
+        return b, r, 0, 0
+    for _ in range(3):
+        ibi = np.diff(b)
+        loc = ndimage.median_filter(ibi, size=9, mode="nearest")
+        bad = np.nonzero(ibi < close * loc)[0]
+        if not len(bad):
+            break
+        drop = set()
+        for i in bad:                                   # battiti i e i+1 troppo vicini
+            if i in drop or i + 1 in drop:
+                continue
+            if r[i] != r[i + 1]:
+                drop.add(i if not r[i] else i + 1)
+                continue
+            # quello più vicino alla posizione attesa tra il battito prima e quello dopo
+            prev = b[i - 1] if i > 0 else b[i] - loc[i]
+            nxt = b[i + 2] if i + 2 < len(b) else b[i + 1] + loc[i]
+            mid = (prev + nxt) / 2
+            drop.add(i if abs(b[i] - mid) > abs(b[i + 1] - mid) else i + 1)
+        keep = np.ones(len(b), bool)
+        keep[list(drop)] = False
+        removed += len(drop)
+        b, r = b[keep], r[keep]
+    ibi = np.diff(b)
+    loc = ndimage.median_filter(ibi, size=9, mode="nearest")
+    nb, nr = [b[0]], [r[0]]
+    for i, d in enumerate(ibi):
+        if d > gap * loc[i]:
+            k = int(round(d / loc[i]))
+            for j in range(1, k):
+                nb.append(b[i] + d * j / k)
+                nr.append(False)
+            added += k - 1
+        nb.append(b[i + 1])
+        nr.append(r[i + 1])
+    return np.asarray(nb), np.asarray(nr, bool), removed, added

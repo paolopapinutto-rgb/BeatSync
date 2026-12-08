@@ -52,9 +52,45 @@ def _track(tmp_path, ai_on, fn="pickup"):
 def test_off_by_default_and_unchanged(tmp_path):
     from beatsync.session import Settings
     assert Settings().ai_downbeat is False
+    assert Settings().ai_beats is True                  # i battiti li controlla l'AI (se c'è)
     t, _ = _track(tmp_path, False)
+    t.settings.ai_beats = False
     t.analyze()
     assert t.analysis.downbeat_source == "classica" and t.ai_message is None
+
+
+# ------------------------------------------------------------ battiti corretti dall'AI
+def test_fix_beats_replaces_only_a_wrong_section():
+    true = 0.5 + 0.6 * np.arange(120)
+    classic = true.copy()
+    classic[20:40] += 0.09                              # un tratto fuori tempo di 90 ms
+    ai_b = true + 0.02                                  # l'AI: giusta ma 20 ms in ritardo
+    nb, from_ai, fixed = ai.fix_beats(classic, ai_b)
+    assert fixed == 1 and from_ai.sum() == 20 and len(nb) == 120
+    assert np.max(np.abs(nb - true)) < 0.005            # tratto corretto, ritardo dell'AI tolto
+    assert np.array_equal(nb[~from_ai], classic[~from_ai])      # il resto non si tocca
+
+
+def test_fix_beats_ignores_irregular_ai():
+    true = 0.5 + 0.6 * np.arange(120)
+    classic = true.copy()
+    classic[20:40] += 0.09
+    ai_b = np.sort(np.concatenate([true, true[20:40] + 0.3]))   # lì l'AI raddoppia
+    nb, from_ai, fixed = ai.fix_beats(classic, ai_b)
+    assert fixed == 0 and np.array_equal(nb, classic)
+
+
+def test_fix_beats_agreeing_changes_nothing():
+    true = 0.5 + 0.6 * np.arange(80)
+    nb, from_ai, fixed = ai.fix_beats(true, true + 0.015)
+    assert fixed == 0 and np.array_equal(nb, true)
+
+
+@needs_ai
+def test_ai_beats_message_in_analysis(tmp_path):
+    t, _ = _track(tmp_path, False, fn="live")
+    t.analyze()
+    assert t.ai_message and "Battiti" in t.ai_message
 
 
 @needs_ai
