@@ -154,6 +154,9 @@ def apply_cuts(y, sr, cuts):
     return y
 
 
+MIN_BEAT_GAP = 0.05   # s: due battiti spostati a mano non si avvicinano più di così
+
+
 def make_plan(audio, sr, analysis, s, steady="auto"):
     """Griglia del brano. Se il BPM forzato è lontano da quello naturale, la griglia
     si sistema al BPM naturale e poi tutto il brano cambia velocità in modo uniforme
@@ -640,27 +643,31 @@ class Track:
 
     def move_beat(self, i, t_new):
         """Sposta il battito i al tempo t_new (s, brano originale). Il battito diventa
-        affidabile: la griglia e lo stretch lo seguono."""
+        affidabile: la griglia e lo stretch lo seguono. Non si avvicina a meno di
+        MIN_BEAT_GAP s ai vicini: restituisce lo spostamento fatto davvero (s)."""
         if not self.analyzed or not (0 <= i < len(self.analysis.beats)):
-            return
+            return 0.0
         self._start_edit()
         b = self.analysis.beats
-        lo = b[i - 1] + 0.05 if i > 0 else 0.0
-        hi = b[i + 1] - 0.05 if i + 1 < len(b) else self.duration
+        old = float(b[i])
+        lo = b[i - 1] + MIN_BEAT_GAP if i > 0 else 0.0
+        hi = b[i + 1] - MIN_BEAT_GAP if i + 1 < len(b) else self.duration
         b[i] = float(np.clip(t_new, lo, max(lo, hi)))
         self.analysis.beats_refined[i] = True
         self._single_edit = True
         self.edit_version += 1
         self.replan()
         self.remember()
+        return float(b[i]) - old
 
     def shift_beats_from(self, i, delta):
-        """Sposta di delta secondi il battito i e tutti quelli dopo."""
+        """Sposta di delta secondi il battito i e tutti quelli dopo. Indietro si ferma
+        a MIN_BEAT_GAP s dal battito prima: restituisce lo spostamento fatto davvero (s)."""
         if not self.analyzed or not (0 <= i < len(self.analysis.beats)):
-            return
+            return 0.0
         self._start_edit()
         b = self.analysis.beats
-        lo = (b[i - 1] + 0.05 - b[i]) if i > 0 else -b[i]
+        lo = (b[i - 1] + MIN_BEAT_GAP - b[i]) if i > 0 else -b[i]
         delta = max(float(delta), lo)
         b[i:] += delta
         keep = b < self.duration - 0.01
@@ -670,6 +677,7 @@ class Track:
         self.edit_version += 1
         self.replan()
         self.remember()
+        return delta
 
     def reset_beats(self):
         if self._beats_auto is None:

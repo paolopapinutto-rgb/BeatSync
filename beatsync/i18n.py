@@ -334,6 +334,18 @@ _P = [
     (r"«1» spostato di (.+) battito", r"«1» moved by \1 beat"),
     (r"Rianalizzo cercando circa (.+) BPM", r"Re-analyzing around \1 BPM"),
     (r"Creo l'anteprima di (.+)…", r"Creating the preview of \1…"),
+    (r"Battiti dal n\. (\d+) in poi non spostati: il battito n\. (\d+) è a (\d+) ms "
+     r"\(servono almeno (\d+) ms tra due battiti\)",
+     r"Beats from no. \1 on not moved: beat no. \2 is \3 ms away (beats must be at least \4 ms apart)"),
+    (r"Battito a (.+) non spostato: il battito n\. (\d+) è a (\d+) ms "
+     r"\(servono almeno (\d+) ms tra due battiti\)",
+     r"Beat at \1 not moved: beat no. \2 is \3 ms away (beats must be at least \4 ms apart)"),
+    (r"Battiti dal n\. (\d+) in poi spostati di (\S+) ms invece di (\S+) "
+     r"\(fermati a (\d+) ms dal battito n\. (\d+)\)",
+     r"Beats from no. \1 on moved by \2 ms instead of \3 (stopped \4 ms from beat no. \5)"),
+    (r"Battito a (.+) spostato di (\S+) ms invece di (\S+) "
+     r"\(fermato a (\d+) ms dal battito n\. (\d+)\)",
+     r"Beat at \1 moved by \2 ms instead of \3 (stopped \4 ms from beat no. \5)"),
     (r"Battiti dal n\. (\d+) in poi spostati di (.+) ms", r"Beats from no. \1 on moved by \2 ms"),
     (r"Battito a (.+) spostato di (.+) ms", r"Beat at \1 moved by \2 ms"),
     (r"Selezione (.+) – (.+) \((.+) s\)", r"Selection \1 – \2 (\3 s)"),
