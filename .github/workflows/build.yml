@@ -204,7 +204,7 @@ jobs:
       fail-fast: false
       # versione di prova («test»): solo il Mac Apple Silicon (oltre a Windows)
       matrix:
-        include: ${{ fromJSON(contains(inputs.versione, 'test') && '[{"os":"macos-latest","label":"AppleSilicon"}]' || '[{"os":"macos-15-intel","label":"Intel"},{"os":"macos-latest","label":"AppleSilicon"}]') }}
+        include: ${{ fromJSON(contains(inputs.versione, 'test') && '[{"os":"macos-15","label":"AppleSilicon"}]' || '[{"os":"macos-15-intel","label":"Intel"},{"os":"macos-15","label":"AppleSilicon"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -349,6 +349,12 @@ jobs:
           if [ "${{ inputs.solo_windows }}" = "true" ]; then
             printf '> **Per ora solo Windows**: le versioni per Mac arriveranno a breve in questa stessa pagina.\n\n' | cat - NOTE_RELEASE.md > note.md
           fi
+      # versione ricompilata con lo stesso numero: il tag passa sulla nuova compilazione
+      - name: Tag sulla compilazione nuova
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.versione != '' && !contains(inputs.versione, 'beta') && !contains(inputs.versione, 'test') }}
+        run: |
+          git tag -f "${{ inputs.versione }}" "${{ github.sha }}"
+          git push -f origin "refs/tags/${{ inputs.versione }}"
       - name: Release normale
         if: ${{ !contains(inputs.versione, 'beta') && !contains(inputs.versione, 'test') }}
         uses: softprops/action-gh-release@v2

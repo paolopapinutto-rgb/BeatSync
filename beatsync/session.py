@@ -338,7 +338,7 @@ class Track:
         # controllo di coerenza: niente battiti doppi né buchi
         from .analysis import check_beats
         an = self.analysis
-        first = float(an.beats[an.downbeat_phase]) if len(an.beats) > an.downbeat_phase else None
+        first = float(an.beats[an.first_down]) if len(an.beats) > an.first_down else None
         nb, nr, removed, added = check_beats(an.beats, an.beats_refined)
         if removed or added:
             an.beats, an.beats_refined = nb, nr
@@ -371,6 +371,7 @@ class Track:
                 "tempo_estimate": float(an.tempo_estimate),
                 "beats": memoria.arr(an.beats), "beats_refined": memoria.bools(an.beats_refined),
                 "downbeat_phase": int(an.downbeat_phase),
+                "prima_battuta": int(an.first_bar or 0),
                 "downbeat_confidence": float(an.downbeat_confidence),
                 "phase_scores": [float(v) for v in an.phase_scores],
                 "downbeat_source": an.downbeat_source,
@@ -417,7 +418,8 @@ class Track:
                           downbeat_confidence=float(a["downbeat_confidence"]),
                           phase_scores=list(a.get("phase_scores", [])),
                           downbeat_source=str(a.get("downbeat_source", "classica")),
-                          ai_confidence=float(a.get("ai_confidence", float("nan"))))
+                          ai_confidence=float(a.get("ai_confidence", float("nan"))),
+                          first_bar=int(a.get("prima_battuta", 0)))
             cuts = [(float(x), float(y)) for x, y in e.get("tagli", [])]
             cues = self._cues_from(e)
             c = e.get("correzioni", {})
@@ -650,6 +652,8 @@ class Track:
         an = self.analysis
         i = int(np.argmin(np.abs(an.beats - t)))
         an.downbeat_phase = i % an.bpb
+        if an.first_bar and i < an.first_bar:          # un «1» nell'intro: si conta da lì
+            an.first_bar = i
         self.manual_downbeat = True
         self.replan()
         self.remember()
@@ -718,6 +722,28 @@ class Track:
         self.replan()
         self.remember()
 
+    def set_first_bar_near(self, t):
+        """«Prima battuta qui»: il battito più vicino al tempo t (s, brano originale)
+        diventa il «1» della battuta 1. Quello che c'è prima resta nel brano come intro
+        (l'impostazione «Intro» decide se tenerlo o tagliarlo) e non conta come battute."""
+        if not self.analyzed:
+            return
+        an = self.analysis
+        i = int(np.argmin(np.abs(an.beats - t)))
+        an.first_bar = i
+        an.downbeat_phase = i % an.bpb
+        self.manual_downbeat = True
+        self.replan()
+        self.remember()
+
+    def clear_first_bar(self):
+        """Le battute si contano di nuovo dall'inizio del brano (il «1» resta dov'è)."""
+        if not self.analyzed or not self.analysis.first_bar:
+            return
+        self.analysis.first_bar = 0
+        self.replan()
+        self.remember()
+
     def shift_downbeat(self, n):
         if not self.analyzed:
             return
@@ -749,7 +775,7 @@ class Track:
         for f in ("bits", "markers", "click_copy", "report", "engine", "dj_grid",
                   "out_format", "engine_dj") + FX_FIELDS:  # non cambiano la griglia
             s.pop(f)
-        return (tuple(sorted(s.items())), an.downbeat_phase, len(an.beats),
+        return (tuple(sorted(s.items())), an.downbeat_phase, an.first_bar, len(an.beats),
                 id(an), self.edit_version)
 
     def preview_fresh(self, fast=True):
@@ -800,8 +826,8 @@ class Track:
         """(tempi battiti, è_downbeat, numero battuta) sul brano originale."""
         an = self.analysis
         beats = self.grid_beats()
-        idx = np.arange(len(beats)) - an.downbeat_phase
-        is_down = idx % an.bpb == 0
+        idx = np.arange(len(beats)) - an.first_down
+        is_down = (idx % an.bpb == 0) & (idx >= 0)      # prima della prima battuta: intro
         bar_no = np.floor_divide(idx, an.bpb) + 1
         return beats, is_down, bar_no
 

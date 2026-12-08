@@ -200,7 +200,7 @@ def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
             # tempo fisso: i battiti vengono messi esattamente sulla retta
             per, t0 = steady_fit
             beats = t0 + per * np.arange(len(beats))
-    down = beats[an.downbeat_phase::bpb]
+    down = beats[an.first_down::bpb]
     if len(down) < 3:
         raise RuntimeError("Troppo poche battute rilevate per creare la griglia.")
     bar_durs = np.diff(down)
@@ -236,7 +236,7 @@ def build_plan(audio, sr, an, mode="bar", bpm=None, round_to=1.0,
     starts_down = np.concatenate([[0.0], np.cumsum(Tk)])  # inizio di ogni «1» in uscita
 
     # ---- ancore: (tempo sorgente s, tempo griglia s) con il primo "1" a 0
-    p = an.downbeat_phase
+    p = an.first_down
     if mode == "beat":
         rel = np.arange(len(beats)) - p
         src = beats.astype(float)

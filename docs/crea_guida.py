@@ -129,8 +129,8 @@ s += [P("Novità delle ultime versioni", h2),
                        "i tratti fuori tempo (intro poco ritmati, battiti in controtempo). <b>Griglia fluida</b>: con "
                        "«Solo griglia elastica» la griglia segue il tempo senza scalini, niente più pitch che salta nei "
                        "programmi DJ in sync; marcatori <b>ogni battuta / ogni battito</b>. <b>Controllo dei battiti</b>: "
-                       "niente battiti doppi né buchi. Il registro dice di quanto si è spostato davvero un battito "
-                       "trascinato (capitoli 3 e 4)."],
+                       "niente battiti doppi né buchi. <b>Prima battuta qui</b> e <b>Rianalizza</b> con il tasto destro. "
+                       "Il registro dice di quanto si è spostato davvero un battito trascinato (capitoli 3 e 4)."],
              ["0.9.4", "<b>Solo griglia elastica</b>: l'audio resta l'originale (copia identica «nome_griglia») "
                        "e la griglia segue il tempo battuta per battuta, per Engine DJ, Traktor Pro 4 e rekordbox "
                        "(capitolo 4). Slider arancio nel tema scuro; comandi spenti più leggibili."],
@@ -231,8 +231,11 @@ s += steps([
     ("Controlla la griglia nella vista Originale", "Le linee gialle devono cadere sui colpi principali (di solito "
      "la cassa) all'inizio di ogni battuta. Guarda anche la scheda Analisi: se l'affidabilità dell'«1» è «bassa», "
      "controlla con più attenzione."),
-    ("Correggi se serve", "«1» nel posto sbagliato: tasto destro sul colpo che dovrebbe essere l'«1», oppure ◀ ▶ "
-     "in Correzioni. Un battito fuori posto: <b>trascina la sua linea</b> sulla forma d'onda (il puntatore diventa "
+    ("Correggi se serve", "«1» nel posto sbagliato: tasto destro sul colpo che dovrebbe essere l'«1» → <b>«1» qui</b>, "
+     "oppure ◀ ▶ in Correzioni. Il brano comincia dopo qualche secondo di intro: tasto destro sul colpo dove "
+     "parte la battuta 1 → <b>Prima battuta qui</b>; quello che c'è prima resta nel file come intro (lo toglie solo "
+     "«Intro: taglia», se lo scegli tu) e non conta come battute. Per tornare indietro: tasto destro → <b>Conta le "
+     "battute dall'inizio</b>. Un battito fuori posto: <b>trascina la sua linea</b> sulla forma d'onda (il puntatore diventa "
      "una doppia freccia); con <b>Maiusc</b> sposti anche tutti i battiti dopo, utile se la griglia è sfasata "
      "di poco. Due battiti non si avvicinano mai a meno di 50 ms: se un battito vicino ferma lo spostamento, "
      "il registro lo dice («fermati a 50 ms dal battito n. 4») invece di scrivere lo spostamento chiesto. "
@@ -466,7 +469,9 @@ s += [P("8. Comandi rapidi", h2),
              ["Trascina su un punto vuoto", "Seleziona un tratto (Maiusc+clic allunga la selezione)"],
              ["Canc / Ctrl+Z / Esc", "Taglia la selezione / annulla l'ultimo taglio / toglie la selezione"],
              ["Trascina una linea della griglia", "Sposta quel battito (vista Originale); con Maiusc anche i successivi"],
-             ["Tasto destro", "Imposta qui l'«1» (solo nella vista Originale); su un cue: colore, vai, rimuovi"],
+             ["Tasto destro", "Sulla forma d'onda (vista Originale): «1» qui, Prima battuta qui; su un cue: colore, "
+              "vai, rimuovi. Su un brano della lista: <b>Rianalizza</b> (analisi da capo con le impostazioni attuali, "
+              "le correzioni a mano dei battiti e dell'«1» si perdono), Rimuovi"],
              ["1 … 8 / «◆ Cue»", "Hot cue 1–8 nel punto attuale (sul battito più vicino) / primo cue libero"],
              ["Rotellina / Ctrl + rotellina", "Scorre / zoom attorno al puntatore"],
              ["Spazio", "Play / Stop"],
@@ -489,7 +494,9 @@ s += [P("9. Problemi comuni", h2),
               "Originale e correggi: dopo una correzione a mano il pallino tiene conto che l'hai verificata tu."],
              ["La tonalità non torna", "Scegli quella giusta nella scheda Correzioni: vale per l'export e resta "
               "ricordata."],
-             ["L'«1» cade sul 2, 3 o 4", "Tasto destro sul colpo giusto nella vista Originale, oppure ◀ ▶."],
+             ["L'«1» cade sul 2, 3 o 4", "Tasto destro sul colpo giusto nella vista Originale → «1» qui, oppure ◀ ▶."],
+             ["La battuta 1 deve partire più avanti", "Tasto destro sul colpo giusto nella vista Originale → "
+              "Prima battuta qui. L'intro prima resta nel file."],
              ["Molte battute rosse", "Il brano cambia tempo di proposito (rallentando, break) oppure c'è un errore di "
               "rilevamento in quel punto. Clicca le barre rosse e ascolta."],
              ["Avviso «il tempo deriva»", "Il brano accelera o rallenta molto dall'inizio alla fine: con un solo BPM gli "
