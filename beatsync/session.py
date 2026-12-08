@@ -13,7 +13,7 @@ import numpy as np
 
 from . import djgrid, serato_tags, traktor_nml, effects, memoria
 from . import key as keymod
-from .analysis import Analysis, analyze
+from .analysis import Analysis, analyze, smooth_beats_segments
 from .audio_io import OUT_FORMATS, convert_with_tags, load_audio, read_cover, read_tags
 from .report import make_report, save_plot, save_report
 from .warp import (VARISPEED_MAX, build_plan, out_bar_starts, out_beat_times, render,
@@ -191,6 +191,9 @@ class Track:
         self.edit_version = 0          # cresce a ogni correzione manuale dei battiti
         self._beats_auto = None        # battiti dell'analisi, per annullare le correzioni
         self._single_edit = False      # almeno un battito spostato da solo
+        self._anchors = set()          # battiti messi a mano: la curva liscia ci passa sopra
+        self._breaks = set()           # battiti da cui in poi tutto è stato spostato (Maiusc)
+        self._smooth_cache = None      # (chiave, battiti lisci) della griglia elastica
         self.from_memory = False       # analisi ripresa dal file di memoria
         self.ai_message = None         # cosa ha fatto l'AI all'ultima analisi
         self.cuts = []                 # tagli a mano: (inizio, fine) in s, uno dopo l'altro
@@ -361,6 +364,8 @@ class Track:
                 "battiti_originali": (None if self._beats_auto is None else
                                       [memoria.arr(self._beats_auto[0]),
                                        memoria.bools(self._beats_auto[1])]),
+                "battiti_fissati": sorted(int(i) for i in self._anchors),
+                "spostati_da": sorted(int(i) for i in self._breaks),
             }
         return e
 
@@ -416,6 +421,8 @@ class Track:
             self._key_from(e)
             self._beats_auto = beats_auto
             self._single_edit = bool(c.get("battiti_singoli", False)) and beats_auto is not None
+            self._anchors = {int(i) for i in c.get("battiti_fissati", [])} if beats_auto is not None else set()
+            self._breaks = {int(i) for i in c.get("spostati_da", [])} if beats_auto is not None else set()
             self.manual_downbeat = bool(c.get("downbeat_a_mano", False))
             try:
                 self.replan()
@@ -655,6 +662,7 @@ class Track:
         b[i] = float(np.clip(t_new, lo, max(lo, hi)))
         self.analysis.beats_refined[i] = True
         self._single_edit = True
+        self._anchors.add(i)
         self.edit_version += 1
         self.replan()
         self.remember()
@@ -670,6 +678,8 @@ class Track:
         lo = (b[i - 1] + MIN_BEAT_GAP - b[i]) if i > 0 else -b[i]
         delta = max(float(delta), lo)
         b[i:] += delta
+        self._anchors.add(i)
+        self._breaks.add(i)
         keep = b < self.duration - 0.01
         if not keep.all():
             self.analysis.beats = b[keep]
@@ -685,6 +695,7 @@ class Track:
         self.analysis.beats, self.analysis.beats_refined = self._beats_auto
         self._beats_auto = None
         self._single_edit = False
+        self._anchors, self._breaks = set(), set()
         self.edit_version += 1
         self.replan()
         self.remember()
@@ -747,13 +758,34 @@ class Track:
         return self.preview
 
     # ------------------------------------------------------------ griglie
+    def smooth_beats(self):
+        """Battiti dell'originale su una curva di tempo liscia (griglia fluida, come nei
+        programmi DJ con la griglia variabile): toglie i piccoli errori di ogni battito,
+        che in una griglia elastica diventano sbalzi del tempo. I battiti messi a mano
+        restano dove sono."""
+        an = self.analysis
+        key = (id(an), self.edit_version, len(an.beats), float(an.beats[0]) if len(an.beats) else 0.0,
+               float(an.beats[-1]) if len(an.beats) else 0.0)
+        if self._smooth_cache is None or self._smooth_cache[0] != key:
+            self._smooth_cache = (key, smooth_beats_segments(an.beats, self._anchors, self._breaks))
+        return self._smooth_cache[1]
+
+    def grid_beats(self):
+        """Battiti della griglia sul brano originale: lisci con «Solo griglia elastica»
+        (l'audio non cambia, la griglia deve seguire il tempo senza scalini), altrimenti
+        quelli trovati, su cui si taglia e si allinea l'audio."""
+        if getattr(self.settings, "elastic", False):
+            return self.smooth_beats()
+        return self.analysis.beats
+
     def grid_original(self):
         """(tempi battiti, è_downbeat, numero battuta) sul brano originale."""
         an = self.analysis
-        idx = np.arange(len(an.beats)) - an.downbeat_phase
+        beats = self.grid_beats()
+        idx = np.arange(len(beats)) - an.downbeat_phase
         is_down = idx % an.bpb == 0
         bar_no = np.floor_divide(idx, an.bpb) + 1
-        return an.beats, is_down, bar_no
+        return beats, is_down, bar_no
 
     def grid_synced(self):
         """Griglia del file sincronizzato (fissa, o fissa per sezione con più tempi)."""

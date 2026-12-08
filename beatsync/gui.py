@@ -1839,7 +1839,7 @@ class App:
         if not (t and t.analyzed) or self.v_synced.get():
             return None
         w = max(1, self.wave.winfo_width())
-        xs = self._t2x(t.analysis.beats, w)
+        xs = self._t2x(t.grid_beats(), w)
         i = int(np.argmin(np.abs(xs - x)))
         return i if abs(xs[i] - x) <= px else None
 
@@ -1908,14 +1908,19 @@ class App:
         t = self.cur
         i = d["i"]
         new_t = self._x2t(d["x"])
-        old_t = float(t.analysis.beats[i])
+        # con la griglia elastica la linea disegnata è quella liscia: si misura da lì,
+        # e il battito spostato resta esattamente dove lo si lascia
+        old_t = float(t.grid_beats()[i])
+        raw_t = float(t.analysis.beats[i])
         want = new_t - old_t
         if d["shift"]:
-            done = t.shift_beats_from(i, want)
+            t.shift_beats_from(i, new_t - raw_t)
             what, ok, stopped = f"Battiti dal n. {i + 1} in poi", "spostati", "fermati"
         else:
-            done = t.move_beat(i, new_t)
+            t.move_beat(i, new_t)
             what, ok, stopped = f"Battito a {fmt_time(old_t)}", "spostato", "fermato"
+        g = t.grid_beats()
+        done = (float(g[i]) - old_t) if i < len(g) else want
         self._log(self._move_message(t, i, what, ok, stopped, want, done))
         self.after_plan_change()
 
@@ -1925,7 +1930,7 @@ class App:
         davvero e, se un battito vicino l'ha limitato, quale."""
         if abs(done - want) < 0.0005:
             return f"{what} {ok} di {1000 * done:+.0f} ms"
-        b = t.analysis.beats
+        b = t.grid_beats()
         # lo ferma il battito prima andando indietro, quello dopo andando avanti
         j = i - 1 if want < 0 else i + 1
         gap = abs(float(b[j]) - float(b[i])) * 1000 if 0 <= j < len(b) and i < len(b) else 0.0
