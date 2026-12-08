@@ -10,6 +10,11 @@ on:
         description: "Versione da pubblicare in Releases (es. v0.5). Vuoto = solo compilazione"
         required: false
         default: ""
+      solo_windows:
+        description: "Pubblica solo la versione per Windows (i Mac si aggiungono dopo)"
+        type: boolean
+        required: false
+        default: false
   release:
     types: [published]
 
@@ -193,6 +198,7 @@ jobs:
   mac:
     name: Mac ${{ matrix.label }}
     needs: test
+    if: ${{ !inputs.solo_windows }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -324,7 +330,8 @@ jobs:
     # parte anche con i Mac saltati, ma solo per una versione di prova
     if: >-
       ${{ !cancelled() && needs.windows.result == 'success' &&
-          (needs.mac.result == 'success' || (contains(inputs.versione, 'test') && needs.mac.result == 'skipped')) &&
+          (needs.mac.result == 'success' ||
+           ((contains(inputs.versione, 'test') || inputs.solo_windows) && needs.mac.result == 'skipped')) &&
           (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' ||
            (github.event_name == 'workflow_dispatch' && inputs.versione != '')) }}
     needs: [windows, mac]
@@ -336,6 +343,12 @@ jobs:
           path: pacchetti
           pattern: BeatSync_*
           merge-multiple: true
+      - name: Note (solo Windows per ora)
+        run: |
+          cp NOTE_RELEASE.md note.md
+          if [ "${{ inputs.solo_windows }}" = "true" ]; then
+            printf '> **Per ora solo Windows**: le versioni per Mac arriveranno a breve in questa stessa pagina.\n\n' | cat - NOTE_RELEASE.md > note.md
+          fi
       - name: Release normale
         if: ${{ !contains(inputs.versione, 'beta') && !contains(inputs.versione, 'test') }}
         uses: softprops/action-gh-release@v2
@@ -343,7 +356,7 @@ jobs:
           tag_name: ${{ inputs.versione || github.ref_name }}
           name: BeatSync ${{ inputs.versione || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          body_path: NOTE_RELEASE.md
+          body_path: note.md
           files: |
             pacchetti/*.zip
             pacchetti/*.exe
@@ -411,8 +424,11 @@ jobs:
         run: |
           T="${{ inputs.versione || github.ref_name }}"
           gh release view "$T" --json assets --jq '.assets[] | "\(.name) \(.size)"' | tee elenco.txt
-          for f in BeatSync_Windows_Setup.exe BeatSync_Windows.zip BeatSync_Mac_Intel.zip \
-                   BeatSync_Mac_AppleSilicon.zip BeatSync_Guida.pdf; do
+          NEED="BeatSync_Windows_Setup.exe BeatSync_Windows.zip BeatSync_Guida.pdf"
+          if [ "${{ inputs.solo_windows }}" != "true" ]; then
+            NEED="$NEED BeatSync_Mac_Intel.zip BeatSync_Mac_AppleSilicon.zip"
+          fi
+          for f in $NEED; do
             grep -q "^$f " elenco.txt || { echo "Manca $f"; exit 1; }
           done
           gh release download "$T" -p BeatSync_Windows.zip -D verifica
