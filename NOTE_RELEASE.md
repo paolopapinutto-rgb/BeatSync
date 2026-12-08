@@ -9,6 +9,14 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.5
+- **Battiti con l'AI** (scheda Griglia, acceso di base): il modello grande di Beat This! (Università di Linz) controlla i battiti trovati e **corregge da solo i tratti fuori tempo**, tipici degli intro lenti o poco ritmati. Dove l'analisi normale e l'AI sono d'accordo restano i battiti normali, agganciati al colpo al millisecondo. Il registro dice quanti tratti ha corretto. L'analisi richiede qualche decina di secondi in più; l'app è più grande per via del modello.
+- **Griglia fluida** con «Solo griglia elastica»: la griglia segue una curva di tempo liscia invece dei singoli battiti, così nei programmi DJ in sync il **pitch non salta più** da un battito all'altro (sui brani di prova lo sbalzo è sceso da circa il 3% a meno dello 0,2%). I battiti spostati a mano restano esatti.
+- **Marcatori ogni battuta / ogni battito** per la griglia elastica (Engine DJ, Traktor Pro 4, rekordbox).
+- **Controllo dei battiti**: niente battiti doppi né buchi nella griglia.
+- **Registro più onesto**: trascinando un battito, il registro dice di quanto si è spostato davvero e quale battito vicino l'ha fermato (prima scriveva lo spostamento chiesto anche se la linea restava ferma).
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.4
 - **Solo griglia elastica** (scheda Griglia, in alto): il brano **non viene modificato**. BeatSync salva una copia identica bit per bit dell'originale («nome_griglia», stesso formato) e una griglia che **segue il tempo battuta per battuta**, anche quando ondeggia (batteria suonata, disco, funk). I comandi che servono a cambiare l'audio si spengono da soli e si riaccendono togliendo la modalità.
   - **Engine DJ** (con «Griglia in Engine DJ (BETA)»): un marcatore su ogni «1»; aggiungi la copia a Engine DJ, lasciala analizzare, chiudi Engine DJ e premi **Aggiorna**.

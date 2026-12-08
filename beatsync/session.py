@@ -44,6 +44,7 @@ class Settings:
     out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
     sections: bool = True        # rileva i cambi di tempo voluti (più sezioni)
     ai_downbeat: bool = False    # l'«1» lo sceglie l'AI (facoltativo, spento di default)
+    ai_beats: bool = True        # l'AI corregge i tratti di battiti fuori tempo (se c'è il modello)
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
     fx_enabled: bool = False     # interruttore generale degli effetti
@@ -97,7 +98,7 @@ class Settings:
 
 
 # campi che richiedono una nuova analisi quando cambiano
-ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm", "ai_downbeat")
+ANALYSIS_FIELDS = ("bpb", "min_bpm", "max_bpm", "ai_downbeat", "ai_beats")
 FX_FIELDS = ("fx_enabled", "fx_width_on", "fx_width", "fx_warmth_on", "fx_warmth",
              "fx_eq_on", "fx_eq", "fx_comp_on", "fx_comp", "normalize", "norm_mode", "lufs_target")
 
@@ -325,13 +326,30 @@ class Track:
                                 min_bpm=s.min_bpm, max_bpm=s.max_bpm)
         self.detect_key()
         self.ai_message = None
-        if getattr(s, "ai_downbeat", False):
+        want_beats, want_down = getattr(s, "ai_beats", True), getattr(s, "ai_downbeat", False)
+        if want_beats or want_down:
             from . import ai
             from .analysis import to_mono
-            self.ai_message = ai.apply_to_analysis(self.analysis, to_mono(self.audio), self.sr)
+            if want_beats and not want_down and not ai.available()[0]:
+                self.ai_message = None           # senza modello: solo l'analisi classica, in silenzio
+            else:
+                self.ai_message = ai.improve_analysis(self.analysis, to_mono(self.audio), self.sr,
+                                                      beats=want_beats, downbeat=want_down)
+        # controllo di coerenza: niente battiti doppi né buchi
+        from .analysis import check_beats
+        an = self.analysis
+        first = float(an.beats[an.downbeat_phase]) if len(an.beats) > an.downbeat_phase else None
+        nb, nr, removed, added = check_beats(an.beats, an.beats_refined)
+        if removed or added:
+            an.beats, an.beats_refined = nb, nr
+            if first is not None:                       # l'«1» resta sullo stesso battito
+                an.downbeat_phase = int(np.argmin(np.abs(nb - first))) % an.bpb
+            note = f"Controllo battiti: {removed} doppi tolti, {added} mancanti aggiunti"
+            self.ai_message = f"{self.ai_message} · {note}" if self.ai_message else note
         self.manual_downbeat = False
         self._beats_auto = None
         self._single_edit = False
+        self._anchors, self._breaks = set(), set()
         self.edit_version += 1
         self.error = None
         self.from_memory = False

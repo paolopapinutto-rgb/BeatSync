@@ -80,3 +80,17 @@ def test_elastic_grid_uses_smooth_beats_and_hand_edits(tmp_path, monkeypatch):
     assert np.allclose(u.grid_beats(), t.grid_beats())
     t.reset_beats()
     assert not t._anchors and not t._breaks
+
+
+def test_check_beats_removes_doubles_and_fills_gaps():
+    from beatsync.analysis import check_beats
+    true = 0.5 + 0.6 * np.arange(60)
+    b = np.sort(np.concatenate([np.delete(true, [30, 31]), [true[10] + 0.05]]))
+    r = np.ones(len(b), bool)
+    r[np.argmin(np.abs(b - (true[10] + 0.05)))] = False      # il doppio non ha un attacco
+    nb, nr, removed, added = check_beats(b, r)
+    assert removed == 1 and added == 2 and len(nb) == 60
+    assert np.max(np.abs(nb - true)) < 1e-6
+    ok = 0.5 + 0.6 * np.arange(40)
+    nb, nr, removed, added = check_beats(ok, np.ones(40, bool))
+    assert removed == added == 0 and np.array_equal(nb, ok)
