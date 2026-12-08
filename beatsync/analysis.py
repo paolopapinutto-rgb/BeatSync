@@ -379,3 +379,77 @@ def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
     return Analysis(sr=sr, bpb=bpb, tempo_estimate=bpm, beats=beats,
                     beats_refined=refined, downbeat_phase=phase,
                     downbeat_confidence=conf, phase_scores=scores)
+
+
+# ----------------------------------------------------------------- curva di tempo
+def smooth_beats(beats, anchors=None, half=6, iters=3):
+    """Battiti su una curva di tempo liscia (griglia "fluida").
+
+    Ogni battito trovato porta con sé un piccolo errore (pochi ms: il colpo del
+    batterista non cade mai esattamente sul tempo, e la misura ha la sua risoluzione).
+    In una griglia con un marcatore per battito quell'errore diventa uno sbalzo del
+    tempo: con 5 ms su un battito da 500 ms il BPM salta dell'1 %, e un programma DJ
+    in sync corregge il pitch a ogni battito. Qui ogni battito è rimesso sulla retta
+    che passa per i battiti vicini (regressione locale pesata su ±half battiti, robusta:
+    un battito sbagliato pesa poco), così restano solo le variazioni vere del tempo,
+    quelle che durano qualche battuta.
+
+    anchors: maschera dei battiti messi a mano, che restano esattamente dove sono e
+    tirano la curva verso di sé.
+    """
+    b = np.asarray(beats, dtype=float)
+    n = len(b)
+    if n < 5:
+        return b.copy()
+    anc = np.zeros(n, bool) if anchors is None else np.asarray(anchors, bool)[:n]
+    k = np.arange(n, dtype=float)
+    offs = np.arange(-half, half + 1)
+    tri = (1 - (np.abs(offs) / (half + 1)) ** 3) ** 3          # pesi tricubici
+    robust = np.ones(n)
+    out = b.copy()
+    for _ in range(iters):
+        for i in range(n):
+            j = i + offs
+            ok = (j >= 0) & (j < n)
+            jj = j[ok]
+            w = tri[ok] * robust[jj] * np.where(anc[jj], 1000.0, 1.0)
+            sw = w.sum()
+            if sw <= 1e-12:                                 # tutti scartati: pesi semplici
+                w = tri[ok] * np.where(anc[jj], 1000.0, 1.0)
+                sw = w.sum()
+            x, y = k[jj] - i, b[jj]
+            mx, my = (w * x).sum() / sw, (w * y).sum() / sw
+            vx = (w * (x - mx) ** 2).sum()
+            slope = (w * (x - mx) * (y - my)).sum() / vx if vx > 0 else 0.0
+            out[i] = my - slope * mx                        # valore della retta in x = 0
+        r = b - out
+        s = 1.4826 * np.median(np.abs(r[~anc])) if (~anc).any() else 0.0
+        s = max(s, 0.002)                                   # sotto 2 ms nessuno è "sbagliato"
+        u = np.clip(r / (6 * s), -1, 1)
+        robust = (1 - u ** 2) ** 2                          # pesi bisquadrati
+    out[anc] = b[anc]
+    # sempre in ordine e mai più vicini di 50 ms
+    for i in range(1, n):
+        if out[i] < out[i - 1] + 0.05:
+            out[i] = out[i - 1] + 0.05
+    return out
+
+
+def smooth_beats_segments(beats, anchors=(), breaks=(), half=6):
+    """smooth_beats a tratti: la curva non passa sopra un'interruzione (un battito da
+    cui in poi l'utente ha spostato tutto con Maiusc), così lo scalino voluto resta netto.
+    anchors e breaks sono indici di battito."""
+    b = np.asarray(beats, dtype=float)
+    n = len(b)
+    anc = np.zeros(n, bool)
+    for i in anchors:
+        if 0 <= int(i) < n:
+            anc[int(i)] = True
+    cuts = sorted({0, n} | {int(i) for i in breaks if 0 < int(i) < n})
+    out = b.copy()
+    for a, z in zip(cuts[:-1], cuts[1:]):
+        out[a:z] = smooth_beats(b[a:z], anc[a:z], half=half)
+    for i in range(1, n):                       # in ordine anche tra un tratto e l'altro
+        if out[i] < out[i - 1] + 0.05:
+            out[i] = out[i - 1] + 0.05
+    return out
