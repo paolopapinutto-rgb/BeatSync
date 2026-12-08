@@ -797,8 +797,7 @@ class App:
             self.cb_ai_beats.state(["disabled"])
             self.v_ai.set(False)
             self.v_ai_beats.set(False)
-        ttk.Label(g, text=("l'AI corregge i tratti fuori tempo e trova l'«1» anche con un levare"
-                           if ai_ok else ai_why),
+        ttk.Label(g, text=("corregge battiti e «1»; più lento" if ai_ok else ai_why),
                   style="Dim.TLabel", wraplength=self.px(250), justify="left").grid(
             row=12, column=0, columnspan=2, sticky="w")
         self.ai_ok = ai_ok
