@@ -22,7 +22,7 @@ from .djgrid import CUE_COLORS, MAX_CUES, cue_hex
 from .key import KEY_IDS, camelot, key_label
 from .effects import EQ_BANDS, EQ_MAX_DB, active_effects
 from .player import Player
-from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, FX_FIELDS, Settings, Track
+from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, FX_FIELDS, MIN_BEAT_GAP, Settings, Track
 from .warp import resolve_engine, rubberband_available
 from .waveform import Peaks
 
@@ -1906,15 +1906,34 @@ class App:
             self.redraw()
             return
         t = self.cur
+        i = d["i"]
         new_t = self._x2t(d["x"])
-        old_t = float(t.analysis.beats[d["i"]])
+        old_t = float(t.analysis.beats[i])
+        want = new_t - old_t
         if d["shift"]:
-            t.shift_beats_from(d["i"], new_t - old_t)
-            self._log(f"Battiti dal n. {d['i'] + 1} in poi spostati di {1000 * (new_t - old_t):+.0f} ms")
+            done = t.shift_beats_from(i, want)
+            what, ok, stopped = f"Battiti dal n. {i + 1} in poi", "spostati", "fermati"
         else:
-            t.move_beat(d["i"], new_t)
-            self._log(f"Battito a {fmt_time(old_t)} spostato di {1000 * (new_t - old_t):+.0f} ms")
+            done = t.move_beat(i, new_t)
+            what, ok, stopped = f"Battito a {fmt_time(old_t)}", "spostato", "fermato"
+        self._log(self._move_message(t, i, what, ok, stopped, want, done))
         self.after_plan_change()
+
+    @staticmethod
+    def _move_message(t, i, what, ok, stopped, want, done):
+        """Riga del registro per un battito spostato a mano: dice lo spostamento fatto
+        davvero e, se un battito vicino l'ha limitato, quale."""
+        if abs(done - want) < 0.0005:
+            return f"{what} {ok} di {1000 * done:+.0f} ms"
+        b = t.analysis.beats
+        # lo ferma il battito prima andando indietro, quello dopo andando avanti
+        j = i - 1 if want < 0 else i + 1
+        gap = abs(float(b[j]) - float(b[i])) * 1000 if 0 <= j < len(b) and i < len(b) else 0.0
+        if abs(done) < 0.0005:
+            return (f"{what} non {ok}: il battito n. {j + 1} è a {gap:.0f} ms "
+                    f"(servono almeno {1000 * MIN_BEAT_GAP:.0f} ms tra due battiti)")
+        return (f"{what} {ok} di {1000 * done:+.0f} ms invece di {1000 * want:+.0f} "
+                f"({stopped} a {gap:.0f} ms dal battito n. {j + 1})")
 
     def _wave_click(self, e, shift=False):
         t = self.cur
