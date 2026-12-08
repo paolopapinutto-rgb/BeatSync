@@ -27,9 +27,9 @@ jobs:
         id: cache
         with:
           path: |
-            beatsync/models/beat_this_small0.onnx
-            beatsync/models/beat_this_small0.json
-          key: beat-this-small0-${{ hashFiles('scripts/esporta_modello_ai.py', 'beatsync/ai.py') }}
+            beatsync/models/beat_this_final0.onnx
+            beatsync/models/beat_this_final0.json
+          key: beat-this-final0-${{ hashFiles('scripts/esporta_modello_ai.py', 'beatsync/ai.py') }}
       - uses: actions/setup-python@v5
         if: steps.cache.outputs.cache-hit != 'true'
         with:
@@ -41,17 +41,27 @@ jobs:
           python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "beat_this @ git+https://github.com/CPJKU/beat_this" onnx onnxruntime numpy scipy soxr einops rotary-embedding-torch
           python scripts/esporta_modello_ai.py
-      - run: cat beatsync/models/beat_this_small0.json
+      - run: cat beatsync/models/beat_this_final0.json
       - uses: actions/upload-artifact@v4
         with:
           name: modello_ai
           path: |
-            beatsync/models/beat_this_small0.onnx
-            beatsync/models/beat_this_small0.json
+            beatsync/models/beat_this_final0.onnx
+            beatsync/models/beat_this_final0.json
+      # solo per le prove in locale: «versione» = modelli → il modello va in una release
+      # bozza (non pubblica), senza compilare l'app
+      - name: Modello in una bozza (solo prove)
+        if: ${{ inputs.versione == 'modelli' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view modelli-ai >/dev/null 2>&1 || gh release create modelli-ai --draft --title "Modelli AI (bozza per le prove)" --notes "Bozza interna, non pubblica." --target ${{ github.sha }}
+          gh release upload modelli-ai beatsync/models/beat_this_final0.onnx beatsync/models/beat_this_final0.json --clobber
 
   test:
     name: Test
     needs: modello
+    if: ${{ inputs.versione != 'modelli' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

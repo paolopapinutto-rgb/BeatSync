@@ -4,7 +4,8 @@ Gira durante la compilazione su GitHub (serve internet per PyTorch e per il chec
 Controlli, altrimenti si ferma:
 - lo spettrogramma di BeatSync (numpy) coincide con quello ufficiale;
 - il modello ONNX dà gli stessi valori di quello PyTorch.
-Scrive beatsync/models/beat_this_small0.onnx e beatsync/models/beat_this_small0.json.
+Scrive beatsync/models/beat_this_<nome>.onnx e .json (nome: final0, il modello grande,
+oppure quello in BEAT_THIS_MODEL).
 """
 import hashlib
 import json
@@ -22,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from beatsync import ai  # noqa: E402
 
-NAME = "small0"
+NAME = os.environ.get("BEAT_THIS_MODEL", "final0")
 OUT = os.path.join(ROOT, "beatsync", "models")
 os.makedirs(OUT, exist_ok=True)
 torch.set_num_threads(4)
@@ -52,7 +53,7 @@ for mod in model.modules():
     if hasattr(mod, "cache_if_possible"):
         mod.cache_if_possible = False
 w = Wrap(model).eval()
-path = os.path.join(OUT, ai.MODEL_FILE)
+path = os.path.join(OUT, f"beat_this_{NAME}.onnx")
 with torch.inference_mode():
     torch.onnx.export(w, torch.zeros(1, 1500, 128), path, input_names=["mel"],
                       output_names=["beat", "downbeat"],
@@ -74,5 +75,5 @@ data = open(path, "rb").read()
 info = {"modello": NAME, "fonte": "https://github.com/CPJKU/beat_this (checkpoint ufficiale, MIT)",
         "byte": len(data), "sha256": hashlib.sha256(data).hexdigest(),
         "errore_onnx": max(errs), "errore_spettrogramma": spec_err}
-json.dump(info, open(os.path.join(OUT, "beat_this_small0.json"), "w"), indent=1)
+json.dump(info, open(os.path.join(OUT, f"beat_this_{NAME}.json"), "w"), indent=1)
 print(json.dumps(info, indent=1))

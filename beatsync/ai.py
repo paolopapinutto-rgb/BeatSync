@@ -131,7 +131,9 @@ def downbeat_phase(beats, ai_downs, bpb=4, tol=0.07):
 
 
 # ------------------------------------------------------------ modello
-MODEL_FILE = "beat_this_small0.onnx"
+# il modello grande ("final0") se c'è, altrimenti quello piccolo delle versioni precedenti
+MODEL_FILES = ("beat_this_final0.onnx", "beat_this_small0.onnx")
+MODEL_FILE = MODEL_FILES[0]
 MIN_CONFIDENCE = 0.6              # sotto questa quota di voti l'AI non decide l'«1»
 _lock = threading.Lock()
 _session = None
@@ -139,7 +141,17 @@ _error = None
 
 
 def model_path():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", MODEL_FILE)
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
+    for name in MODEL_FILES:
+        p = os.path.join(folder, name)
+        if os.path.isfile(p):
+            return p
+    return os.path.join(folder, MODEL_FILE)
+
+
+def model_name():
+    """Nome del modello in uso ("final0" = grande, "small0" = piccolo)."""
+    return os.path.basename(model_path())[len("beat_this_"):-len(".onnx")]
 
 
 def available():
