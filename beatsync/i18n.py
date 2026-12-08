@@ -91,8 +91,7 @@ EN = {
     "trova l'«1» anche con un levare; più lento": "finds the «1» even with a pickup; slower",
     "Battiti con l'AI": "Beats with AI",
     "Battiti confermati dall'AI": "Beats confirmed by AI",
-    "l'AI corregge i tratti fuori tempo e trova l'«1» anche con un levare":
-        "the AI fixes sections that are off the beat and finds the «1» even with a pickup",
+    "corregge battiti e «1»; più lento": "fixes beats and «1»; slower",
     "Sposta «1»": "Move «1»",
     "oppure tasto destro sulla forma d'onda (vista Originale)":
         "or right-click on the waveform (Original view)",
