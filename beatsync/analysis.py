@@ -26,10 +26,19 @@ class Analysis:
     phase_scores: list = field(default_factory=list)
     downbeat_source: str = "classica"   # "classica" | "ai" (scelta dell'«1»)
     ai_confidence: float = float("nan")  # quota dei «1» dell'AI d'accordo (0..1)
+    first_bar: int = 0             # battito da cui si contano le battute («Prima battuta qui»):
+                                   # quelli prima sono un intro, tenuto ma senza numero
+
+    @property
+    def first_down(self):
+        """Indice del primo «1» contato: il primo battito dalla prima battuta in poi
+        che cade sulla fase dell'«1»."""
+        fb = max(0, int(self.first_bar or 0))
+        return fb + (self.downbeat_phase - fb) % self.bpb
 
     @property
     def downbeats(self):
-        return self.beats[self.downbeat_phase::self.bpb]
+        return self.beats[self.first_down::self.bpb]
 
 
 # ----------------------------------------------------------------- utilità

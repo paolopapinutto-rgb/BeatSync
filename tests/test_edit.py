@@ -95,3 +95,29 @@ def test_log_message_tells_what_was_really_done(tmp_path):
         assert i18n.T(part).startswith("Beats from no. 5 on moved by -30 ms instead of -80")
     finally:
         i18n.LANG = old
+
+
+def test_first_bar_here_keeps_the_intro(tmp_path):
+    """«Prima battuta qui»: il battito scelto diventa la battuta 1, quello che c'è
+    prima resta nel brano come intro (con «Intro» automatico non viene tagliato)."""
+    t = _track(tmp_path)
+    an = t.analysis
+    i = an.first_down + 6                     # un battito qualsiasi dopo il primo «1»
+    t.set_first_bar_near(float(an.beats[i]))
+    assert an.first_bar == i and an.first_down == i and t.manual_downbeat
+    times, down, bars = t.grid_original()
+    assert down[i] and bars[i] == 1
+    assert not down[:i].any() and (bars[:i] <= 0).all()      # prima: intro senza numero
+    assert abs(an.downbeats[0] - an.beats[i]) < 1e-9
+    # l'intro resta nel file: il primo «1» in uscita non è all'inizio
+    assert t.plan.first_downbeat_out > 0 and t.plan.intro == "pad"
+    # «Sposta «1»» lavora dentro la prima battuta, senza tornare nell'intro
+    t.shift_downbeat(1)
+    assert an.first_down == i + 1
+    t.shift_downbeat(-1)
+    # resta dopo aver riaperto il brano
+    from beatsync.session import Settings, Track
+    u = Track(t.path, Settings())
+    assert u.restore() and u.analysis.first_bar == i
+    t.clear_first_bar()
+    assert an.first_bar == 0 and an.first_down == an.downbeat_phase

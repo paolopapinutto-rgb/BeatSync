@@ -525,6 +525,8 @@ class App:
         self.lst.pack(side="left", fill="both", expand=True)
         self.lst.bind("<<ListboxSelect>>", lambda e: self._on_select())
         self.lst.bind("<Configure>", lambda e: self._draw_dots(), add="+")
+        self.lst.bind("<Button-3>", self._list_menu)
+        self.lst.bind("<Button-2>", self._list_menu)        # Mac: tasto destro
         self.dots.bind("<Button-1>", self._dot_click)
         ttk.Label(left, text="● pronto   ⚠ avvisi\n✓ esportato   ✗ errore\n… in analisi\n"
                   "pallino: verde ok,\n  giallo controlla,\n  rosso correggi",
@@ -1433,6 +1435,40 @@ class App:
             y = bb[1] + bb[3] / 2
             c.create_oval(x - r, y - r, x + r, y + r, fill=cols[lev], outline="")
 
+    def _list_menu(self, e):
+        """Tasto destro su un brano della lista: Rianalizza, Rimuovi."""
+        i = self.lst.nearest(e.y)
+        if not (0 <= i < len(self.tracks)):
+            return
+        bb = self.lst.bbox(i)
+        if bb and not (bb[1] <= e.y <= bb[1] + bb[3]):
+            return                                       # sotto l'ultimo brano
+        t = self.tracks[i]
+        if t is not self.cur:
+            self.select(t)
+        m = tk.Menu(self.root, tearoff=0)
+        m.add_command(label=T("Rianalizza"), command=lambda: self.reanalyze(t))
+        m.add_separator()
+        m.add_command(label=T("Rimuovi"), command=self.remove_track)
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def reanalyze(self, t):
+        """Analisi da capo con le impostazioni attuali: le correzioni a mano dei battiti
+        e dell'«1» si perdono (i tagli e i cue restano)."""
+        if self.play_track is t:
+            self.stop_play()
+        if t is self.cur:
+            t.settings = self._read_vars(t.settings)
+        t.from_memory = False
+        t.error = None
+        self._pcache = {}
+        self._log(f"Rianalizzo {t.name} da capo")
+        self._analyze(t)
+        self.refresh_list()
+
     def _dot_click(self, e):
         i = self.lst.nearest(e.y)
         if 0 <= i < len(self.tracks):
@@ -2096,11 +2132,36 @@ class App:
             self._cue_menu(c, e)
             return
         if self.v_synced.get():
-            self.v_status.set("Per correggere l'«1» passa alla vista Originale")
+            msg = "Per correggere l'«1» o la prima battuta passa alla vista Originale"
+            self.v_status.set(msg)
+            self._log(msg)
             return
         tm = self._x2t(e.x)
+        m = tk.Menu(self.root, tearoff=0)
+        m.add_command(label=T("«1» qui"), command=lambda: self._set_one(t, tm))
+        m.add_command(label=T("Prima battuta qui"), command=lambda: self._set_first_bar(t, tm))
+        if t.analysis.first_bar:
+            m.add_command(label=T("Conta le battute dall'inizio"), command=lambda: self._clear_first_bar(t))
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def _set_one(self, t, tm):
         t.set_downbeat_near(tm)
         self._log(f"«1» impostato a mano vicino a {fmt_time(tm)}")
+        self.after_plan_change()
+
+    def _set_first_bar(self, t, tm):
+        t.set_first_bar_near(tm)
+        an = t.analysis
+        self._log(f"Prima battuta a {fmt_time(float(an.beats[an.first_bar]))}: "
+                  "quello che c'è prima resta come intro")
+        self.after_plan_change()
+
+    def _clear_first_bar(self, t):
+        t.clear_first_bar()
+        self._log("Battute contate di nuovo dall'inizio del brano")
         self.after_plan_change()
 
     # ============================================================ hot cue

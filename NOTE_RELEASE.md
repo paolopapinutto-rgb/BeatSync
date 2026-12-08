@@ -14,6 +14,8 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 - **Griglia fluida** con «Solo griglia elastica»: la griglia segue una curva di tempo liscia invece dei singoli battiti, così nei programmi DJ in sync il **pitch non salta più** da un battito all'altro (sui brani di prova lo sbalzo è sceso da circa il 3% a meno dello 0,2%). I battiti spostati a mano restano esatti.
 - **Marcatori ogni battuta / ogni battito** per la griglia elastica (Engine DJ, Traktor Pro 4, rekordbox).
 - **Controllo dei battiti**: niente battiti doppi né buchi nella griglia.
+- **Prima battuta qui** (tasto destro sulla forma d'onda, vista Originale): il colpo scelto diventa la battuta 1; quello che c'è prima resta nel file come intro e non conta come battute (lo toglie solo «Intro: taglia», se lo scegli tu). Torna indietro con «Conta le battute dall'inizio».
+- **Rianalizza** (tasto destro su un brano della lista): analisi da capo con le impostazioni attuali.
 - **Registro più onesto**: trascinando un battito, il registro dice di quanto si è spostato davvero e quale battito vicino l'ha fermato (prima scriveva lo spostamento chiesto anche se la linea restava ferma).
 - Guida PDF aggiornata.
 
