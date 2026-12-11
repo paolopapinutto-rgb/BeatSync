@@ -287,3 +287,7 @@ Ogni volta che il codice viene caricato su GitHub, GitHub Actions crea da solo:
 Si scaricano dalla scheda **Actions** del repository, aprendo l'ultima
 esecuzione riuscita (sezione *Artifacts*). Creando un tag `v0.6`, `v0.7`…
 i tre file vengono pubblicati anche nella scheda **Releases**.
+
+## Licenza
+
+GPL-3.0 - vedi il file [LICENSE](LICENSE).
