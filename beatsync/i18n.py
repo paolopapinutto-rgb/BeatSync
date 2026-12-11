@@ -380,6 +380,10 @@ _P = [
     (r"●  (\S+)", lambda m: "●  " + T(m[1])),
     (r"● (.+)", lambda m: "● " + T(m[1])),
     (r"⚠ (.+)", lambda m: "⚠ " + T(m[1])),
+    (r"Battuta (\d+): stretch (.+)%, oltre il limite di ±(.+)% · controlla la griglia qui "
+     r"\(vista Originale\) o alza «Limite stretch %»",
+     r"Bar \1: stretch \2%, over the ±\3% limit · check the grid here (Original view) "
+     r"or raise «Stretch limit %»"),
     (r"Battuta (\d+): stretch (.+)%", r"Bar \1: stretch \2%"),
     (r"Esporto (\d+)/(\d+): (.+) con Rubber Band \(qualità alta, può richiedere qualche minuto\)…",
      r"Exporting \1/\2: \3 with Rubber Band (high quality, may take a few minutes)…"),

@@ -1899,6 +1899,44 @@ class App:
         else:
             cur = ""
         self.wave.config(cursor=cur)
+        self._hover_limit(e.x)
+
+    def _flagged_bar_at(self, x):
+        """Battuta oltre il limite di stretch sotto il mouse (indice), o None."""
+        t = self.cur
+        if not (t and t.plan is not None and t.plan.flagged_bars):
+            return None
+        tm = self._x2t(x)
+        synced = bool(self.v_synced.get())
+        for i in t.plan.flagged_bars:
+            if synced:
+                a, b = t.bar_time_synced(i), t.bar_time_synced(i + 1)
+            else:
+                d = t.analysis.downbeats
+                if i + 1 >= len(d):
+                    continue
+                a, b = float(d[i]), float(d[i + 1])
+            if a <= tm < b:
+                return i
+        return None
+
+    def _hover_limit(self, x):
+        """Passando sopra una zona rossa tratteggiata: spiega che cos'è nella barra di
+        stato (non è una selezione e non si toglie con un clic)."""
+        if self.sel:                        # la barra di stato mostra la selezione
+            return
+        i = self._flagged_bar_at(x)
+        if i is None:
+            if getattr(self, "_limit_msg", None) and self.v_status.get() == self._limit_msg:
+                self.v_status.set("")
+            self._limit_msg = None
+            return
+        t = self.cur
+        msg = (f"Battuta {i + 1}: stretch {t.plan.bar_stretch_pct[i]:+.1f}%, oltre il limite di "
+               f"±{t.settings.max_stretch:g}% · controlla la griglia qui (vista Originale) "
+               f"o alza «Limite stretch %»").replace(".", ",")
+        self._limit_msg = msg
+        self.v_status.set(msg)
 
     @staticmethod
     def _alt_down(e):

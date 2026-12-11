@@ -127,6 +127,20 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         _pump(root, lambda: t.cuts and app._active == 0)
         assert t.duration < d0 - 1.0 and t.plan is not None and app.sel is None
         assert "1 taglio" in app.v_cuts.get()
+        # zona rossa tratteggiata (battuta oltre il limite): passandoci sopra si spiega
+        t.plan.flagged_bars = [2]
+        ww = app.wave.winfo_width()
+        if app.v_synced.get():
+            mid_t = (t.bar_time_synced(2) + t.bar_time_synced(3)) / 2
+        else:
+            mid_t = float(t.analysis.downbeats[2] + t.analysis.downbeats[3]) / 2
+        xm = int(round(float(app._t2x(np.array([mid_t]), ww)[0])))
+        assert app._flagged_bar_at(xm) == 2
+        app._hover_limit(xm)
+        assert "oltre il limite" in app.v_status.get() and "Battuta 3" in app.v_status.get()
+        app._hover_limit(5)                                 # fuori dalla zona: il messaggio sparisce
+        assert app.v_status.get() == ""
+        t.plan.flagged_bars = []
         assert app.btn_undo.instate(["!disabled"])         # «↶ Annulla» nella barra
         app.btn_undo.invoke()
         _pump(root, lambda: not t.cuts and app._active == 0)
