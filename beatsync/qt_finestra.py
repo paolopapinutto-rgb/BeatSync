@@ -1,8 +1,8 @@
 """Finestra nuova di BeatSync (PySide6), con la grafica di AudioOptimizer.
 
 In costruzione, un passo alla volta (dalla 0.9.6):
-  2. tema, barra in alto, lista dei brani, apertura, analisi ed esportazione  ← qui
-  3. forma d'onda con griglia, cue, selezione e grafico dello stretch
+  2. tema, barra in alto, lista dei brani, apertura, analisi ed esportazione
+  3. forma d'onda con griglia, cue, selezione e grafico dello stretch (qt_onda.py)  ← qui
   4. le cinque schede delle impostazioni
   5. ascolto, A/B, metronomo, logo di avvio, Info
 Finché non è completa si apre solo se scelta dalla finestra classica (Info → «Prova la
@@ -28,11 +28,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QFr
                                QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
 
+import numpy as np
+
 from . import __build__, __version__, config, i18n, qt_tema
 from .audio_io import AUDIO_EXT, find_tool
+from .djgrid import CUE_COLORS, cue_hex
 from .i18n import T
 from .key import camelot
-from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, Settings, Track
+from .qt_onda import GraficoStretch, Onda, Panoramica, fmt_time
+from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, MIN_BEAT_GAP, Settings, Track
 from .warp import rubberband_available
 from .waveform import Peaks
 
@@ -150,6 +154,13 @@ class Finestra(QMainWindow):
         self._an_done = self._an_total = 0
         self._job_label, self._job_t0 = "", None
         self._update_info = None
+        # vista della forma d'onda: tratto visibile (s), punto di ascolto, versione, selezione
+        self.view = [0.0, 10.0]
+        self.cursor = 0.0
+        self.synced = False
+        self.sel = None
+        self.sel_synced = False
+        self._msg_limite = None
         self._costruisci()
         self.setAcceptDrops(True)
         threading.Thread(target=self._worker, daemon=True, name="BeatSync-lavori").start()
@@ -179,10 +190,12 @@ class Finestra(QMainWindow):
         corpo.addWidget(self._impostazioni(), 0)
         v.addLayout(corpo, 1)
         v.addWidget(self._piede())
-        self.resize(1360, 860)
-        self.setMinimumSize(1040, 620)
+        self.resize(1360, 880)
+        self.setMinimumSize(1040, 700)
         QShortcut(QKeySequence(QKeySequence.Open), self).activated.connect(self.apri_brani)
-        QShortcut(QKeySequence(Qt.Key_Delete), self.lst).activated.connect(self.rimuovi)
+        QShortcut(QKeySequence(Qt.Key_Delete), self).activated.connect(self._tasto_canc)
+        QShortcut(QKeySequence(Qt.Key_Escape), self).activated.connect(self._tasto_esc)
+        QShortcut(QKeySequence(QKeySequence.Undo), self).activated.connect(self.annulla_taglio)
 
     def _testata(self):
         s = _scheda()
@@ -272,22 +285,47 @@ class Finestra(QMainWindow):
         top.addWidget(self.lbl_badge, 0, Qt.AlignVCenter)
         v.addLayout(top)
 
-        riq = _scheda("riquadro")
-        riq.setMinimumHeight(220)
-        rv = QVBoxLayout(riq)
-        segn = _etichetta("Qui arriveranno la forma d'onda con la griglia, i cue, la "
-                          "selezione e il grafico dello stretch (prossimo passo).\n"
-                          "Per ascoltare e correggere la griglia, per ora usa la "
-                          "«Finestra classica».", "segnaposto", a_capo=True)
-        segn.setAlignment(Qt.AlignCenter)
-        rv.addWidget(segn)
-        v.addWidget(riq, 1)
+        barra = QHBoxLayout()
+        barra.setSpacing(6)
+        self.btn_orig = _bottone("Originale", lambda: self.set_vista(False), "segmento")
+        self.btn_sync = _bottone("Sincronizzato", lambda: self.set_vista(True), "segmento")
+        for b in (self.btn_orig, self.btn_sync):
+            b.setCheckable(True)
+        self.btn_orig.setChecked(True)
+        barra.addWidget(self.btn_orig)
+        barra.addWidget(self.btn_sync)
+        barra.addSpacing(10)
+        self.btn_cue = _bottone("Cue", self.aggiungi_cue, None,
+                                "Mette un cue nel punto di ascolto, sul battito più vicino")
+        self.btn_taglia = _bottone("Taglia", self.taglia, None,
+                                   "Taglia il tratto selezionato (trascina sulla forma d'onda)")
+        self.btn_annulla = _bottone("Annulla taglio", self.annulla_taglio, None,
+                                    "Annulla l'ultimo taglio (Ctrl+Z)")
+        for b in (self.btn_cue, self.btn_taglia, self.btn_annulla):
+            barra.addWidget(b)
+        barra.addStretch(1)
+        for testo, azione in (("−", lambda: self.zoom(1.5)), ("+", lambda: self.zoom(1 / 1.5)),
+                              ("8 battute", lambda: self.zoom_battute(8)),
+                              ("Tutto", self.zoom_tutto)):
+            barra.addWidget(_bottone(testo, azione))
+        v.addLayout(barra)
+        self.pano = Panoramica(self)
+        v.addWidget(self.pano)
+        self.onda = Onda(self)
+        v.addWidget(self.onda, 1)
+        r = QHBoxLayout()
+        r.addWidget(_etichetta("Stretch per battuta", "etichetta"))
+        r.addWidget(_etichetta("clic su una barra per andarci · rosso = oltre il limite", "nota"))
+        r.addStretch(1)
+        v.addLayout(r)
+        self.grafico = GraficoStretch(self)
+        v.addWidget(self.grafico)
 
         v.addWidget(_etichetta("Registro", "sezione"))
         self.registro = QPlainTextEdit()
         self.registro.setReadOnly(True)
         self.registro.setMaximumBlockCount(2000)
-        self.registro.setFixedHeight(150)
+        self.registro.setFixedHeight(96)
         v.addWidget(self.registro)
         return s
 
@@ -508,7 +546,11 @@ class Finestra(QMainWindow):
                 self.log("  " + tr.timings_text())
             for w in p.warnings:
                 self.log("  ⚠ " + w)
+            if tr is self.cur and prima_volta:
+                self.zoom_battute(inizio=True)
             self.aggiorna_tutto()
+            if tr is self.cur and self.synced:
+                self.ensure_preview(tr)
 
         t.error = None
         self.submit(f"Analizzo {t.name}…", self._con_errore(t, job), done,
@@ -564,7 +606,19 @@ class Finestra(QMainWindow):
             self.seleziona(self.tracks[riga])
 
     def seleziona(self, t):
+        cambiato = t is not self.cur
         self.cur = t
+        if cambiato:
+            self.sel = None
+            self.cursor = 0.0
+            if t is not None and t.analyzed and t.plan is not None:
+                self.zoom_battute(inizio=True, ridisegna=False)
+            else:
+                self.view = [0.0, max(10.0, (t.duration if t and t.loaded else 0) or 10.0)]
+            if t is not None and t.settings.elastic:
+                self.synced = False
+            if t is not None and self.synced:
+                self.ensure_preview(t)
         if t in self.tracks:
             i = self.tracks.index(t)
             if self.lst.currentRow() != i:
@@ -704,6 +758,15 @@ class Finestra(QMainWindow):
             self.lbl_conta.setText(T(f"{n} brani · {fatti} analizzati") if n else "")
         self.btn_export.setEnabled(bool(self.cur and self.cur.analyzed))
         self.btn_export_all.setEnabled(bool(self.tracks))
+        pronto = bool(self.cur and self.cur.analyzed and self.cur.plan is not None)
+        elastica = bool(self.cur and self.cur.settings.elastic)
+        self.btn_cue.setEnabled(pronto)
+        self.btn_taglia.setEnabled(pronto and not elastica)
+        self.btn_annulla.setEnabled(bool(self.cur and self.cur.cuts))
+        self.btn_sync.setEnabled(not elastica)
+        self.btn_orig.setChecked(not self.synced)
+        self.btn_sync.setChecked(self.synced)
+        self.ridisegna()
         t = self.cur
         if not t:
             self.lbl_brano.setText(T("Nessun brano"))
@@ -758,6 +821,398 @@ class Finestra(QMainWindow):
         if t.plan is not None:
             avvisi += ["⚠ " + T(w) for w in t.plan.warnings]
         self.lbl_avvisi.setText("\n".join(avvisi))
+
+    # ============================================================ forma d'onda: vista
+    def ridisegna(self):
+        for w in (self.onda, self.pano, self.grafico):
+            w.update()
+
+    def stato(self, testo):
+        self.lbl_stato.setText(T(testo))
+
+    def peaks(self, t, synced):
+        if synced:
+            if (t.analyzed and t.preview_fresh(True)
+                    and getattr(t, "peaks_sync_key", None) == t.preview_key):
+                return t.peaks_sync
+            return None
+        return getattr(t, "peaks_orig", None)
+
+    @staticmethod
+    def map_time(t, x, to_synced):
+        p = t.plan
+        if p is None:
+            return x
+        if to_synced:
+            y = np.interp(x * t.sr, p.src_anchor, p.tgt_anchor) / t.sr
+        else:
+            y = np.interp(x * t.sr, p.tgt_anchor, p.src_anchor) / t.sr
+        return float(max(0.0, y))
+
+    def durata(self):
+        t = self.cur
+        if not (t and t.loaded):
+            return 10.0
+        if self.synced and t.plan is not None:
+            return t.plan.out_len / t.sr
+        return t.duration
+
+    def bar_span(self, t, i):
+        """(inizio, fine) della battuta i nella vista attuale, o (None, None)."""
+        try:
+            if self.synced:
+                return t.bar_time_synced(i), t.bar_time_synced(i + 1)
+            d = t.analysis.downbeats
+            if i + 1 >= len(d):
+                return None, None
+            return float(d[i]), float(d[i + 1])
+        except Exception:  # noqa: BLE001
+            return None, None
+
+    def _limita(self):
+        dur = self.durata()
+        span = min(max(self.view[1] - self.view[0], 0.05), dur * 1.1 + 1)
+        t0 = min(max(self.view[0], -span * 0.05), dur - span * 0.95)
+        self.view = [t0, t0 + span]
+
+    def zoom(self, fattore, centro=None):
+        t0, t1 = self.view
+        c = (t0 + t1) / 2 if centro is None else centro
+        self.view = [c - (c - t0) * fattore, c + (t1 - c) * fattore]
+        self._limita()
+        self.ridisegna()
+
+    def zoom_tutto(self):
+        self.view = [0.0, self.durata()]
+        self._limita()
+        self.ridisegna()
+
+    def zoom_battute(self, n=8, inizio=False, ridisegna=True):
+        t = self.cur
+        if not (t and t.analyzed and t.plan is not None):
+            return self.zoom_tutto() if ridisegna else None
+        if self.synced:
+            bar, start = t.plan.bar_len, t.plan.first_downbeat_out / t.sr
+        else:
+            bar = float(np.median(t.plan.bar_src_durations))
+            start = float(t.analysis.downbeats[0])
+        beat = bar / t.settings.bpb
+        c0 = max(-beat * 0.5, start - beat)
+        c = (self.view[0] + self.view[1]) / 2
+        if inizio or c < start + n * bar / 2:
+            self.view = [c0, c0 + n * bar + beat]
+        else:
+            self.view = [c - n * bar / 2, c + n * bar / 2]
+        self._limita()
+        if ridisegna:
+            self.ridisegna()
+
+    def scorri(self, frazione):
+        span = self.view[1] - self.view[0]
+        self.view = [self.view[0] + span * frazione, self.view[1] + span * frazione]
+        self._limita()
+        self.ridisegna()
+
+    def centra(self, tm):
+        span = self.view[1] - self.view[0]
+        self.view = [tm - span / 2, tm + span / 2]
+        self._limita()
+        self.ridisegna()
+
+    def vai(self, tm):
+        span = self.view[1] - self.view[0]
+        self.view = [tm - span * 0.1, tm + span * 0.9]
+        self._limita()
+        self.cursor = max(0.0, tm)
+        self.ridisegna()
+
+    def vai_alla_battuta(self, i):
+        t = self.cur
+        a, _b = self.bar_span(t, i)
+        if a is None and not self.synced:
+            a = t.bar_time_original(min(i, len(t.analysis.downbeats) - 1))
+        if a is not None:
+            self.vai(a)
+            self.stato(f"Battuta {i + 1}: stretch {t.plan.bar_stretch_pct[i]:+.2f}%"
+                       .replace(".", ","))
+
+    def set_vista(self, synced):
+        """Originale o Sincronizzato: si resta nello stesso punto del brano."""
+        t = self.cur
+        synced = bool(synced) and not (t and t.settings.elastic)
+        if synced == self.synced:
+            self.aggiorna_tutto()
+            return
+        self.synced = synced
+        if t and t.analyzed and t.plan is not None:
+            span = self.view[1] - self.view[0]
+            c = self.map_time(t, (self.view[0] + self.view[1]) / 2, synced)
+            self.view = [c - span / 2, c + span / 2]
+            self.cursor = self.map_time(t, self.cursor, synced)
+            if self.sel and self.sel_synced != synced:
+                self.sel = (self.map_time(t, self.sel[0], synced),
+                            self.map_time(t, self.sel[1], synced))
+                self.sel_synced = synced
+            self._limita()
+            if synced:
+                self.ensure_preview(t)
+        self.aggiorna_tutto()
+
+    def ensure_preview(self, t):
+        """Anteprima sincronizzata (veloce) per la vista Sincronizzato."""
+        if not (t and t.analyzed):
+            return
+        if t.preview_fresh(True) and getattr(t, "peaks_sync_key", None) == t.preview_key:
+            return
+        t.preview_error = None
+
+        def job():
+            try:
+                t.render_preview(fast=True)
+            except Exception as e:
+                t.preview_error = str(e)
+                raise
+            t.peaks_sync = Peaks(t.preview, t.sr)
+            t.peaks_sync_key = t.preview_key
+            return t
+
+        def done(tr):
+            if not tr.preview_fresh(True):            # cambiato nel frattempo
+                self.ensure_preview(tr)
+            self.aggiorna_tutto()
+        self.submit(f"Creo l'anteprima di {t.name}…", job, done, key=("render", id(t)))
+
+    def dopo_correzione(self):
+        """Dopo una correzione della griglia: si ridisegna e si rifà l'anteprima."""
+        self.aggiorna_tutto()
+        if self.cur and self.synced:
+            self.ensure_preview(self.cur)
+
+    # ============================================================ selezione e tagli
+    def set_selection(self, a, b, stato=True):
+        dur = self.durata()
+        a, b = sorted((float(a), float(b)))
+        self.sel = (max(0.0, a), min(dur, b))
+        self.sel_synced = self.synced
+        if stato:
+            a, b = self.sel
+            self.stato(f"Selezione {fmt_time(a)} – {fmt_time(b)} ({b - a:.2f} s)"
+                       .replace(".", ",") + " · Canc = taglia · Esc = togli selezione")
+        self.ridisegna()
+
+    def drop_selection(self):
+        if not self.sel:
+            return False
+        self.sel = None
+        self.stato("")
+        return True
+
+    def spiega_limite(self, i):
+        """Sopra una battuta oltre il limite (zona rossa): spiega cos'è nella barra in basso."""
+        if self.sel or self._active:
+            return
+        t = self.cur
+        if i is None or t is None or t.plan is None:
+            if self._msg_limite and self.lbl_stato.text() == self._msg_limite:
+                self.lbl_stato.setText(T("Pronto"))
+            self._msg_limite = None
+            return
+        msg = T(f"Battuta {i + 1}: stretch {t.plan.bar_stretch_pct[i]:+.1f}%, oltre il limite "
+                f"di ±{t.settings.max_stretch:g}% · controlla la griglia qui (vista Originale) "
+                f"o alza «Limite stretch %»".replace(".", ","))
+        self._msg_limite = msg
+        self.lbl_stato.setText(msg)
+
+    def _tasto_canc(self):
+        if self.sel:
+            self.taglia()
+        elif self.lst.hasFocus():
+            self.rimuovi()
+
+    def _tasto_esc(self):
+        if self.drop_selection():
+            self.ridisegna()
+
+    def taglia(self):
+        t = self.cur
+        if not (t and t.loaded):
+            return
+        if t.settings.elastic:
+            self.stato("Con «Solo griglia elastica» il brano non si taglia")
+            return
+        if not self.sel or self.sel[1] - self.sel[0] < 0.01:
+            self.stato("Prima seleziona un tratto: trascina sulla forma d'onda")
+            return
+        a, b = self.sel
+        if self.sel_synced:               # nella vista Sincronizzato: tempi dell'originale
+            a, b = self.map_time(t, a, False), self.map_time(t, b, False)
+        if b - a >= t.duration - 2.0:
+            self.stato("Non puoi tagliare tutto il brano")
+            return
+        self.sel = None
+        alla_fine = b >= t.duration - 0.005
+
+        def job():
+            if not t.cut(a, b):
+                return None
+            t.peaks_orig = Peaks(t.audio, t.sr)
+            return t
+
+        def done(tr):
+            if tr is None:
+                self.stato("Tratto troppo corto: niente da tagliare")
+                return
+            dove = ("all'inizio" if a <= 0.005 else
+                    ("alla fine" if alla_fine else f"a {fmt_time(a)}"))
+            self.log(f"Tagliati {b - a:.2f} s {dove}".replace(".", ",")
+                     + " (Ctrl+Z per annullare)")
+            self._dopo_taglio(tr, a)
+        self.submit(f"Taglio {t.name}…", job, done, key=("cut", id(t)))
+
+    def annulla_taglio(self, tutti=False):
+        t = self.cur
+        if not (t and t.loaded and t.cuts):
+            self.stato("Nessun taglio da annullare")
+            return
+        self.sel = None
+        a = 0.0 if tutti else t.cuts[-1][0]
+
+        def job():
+            t.undo_cut(tutti)
+            t.peaks_orig = Peaks(t.audio, t.sr)
+            return t
+
+        def done(tr):
+            self.log("Tutti i tagli annullati" if tutti else "Ultimo taglio annullato")
+            self._dopo_taglio(tr, a)
+        self.submit(f"Annullo il taglio di {t.name}…", job, done, key=("cut", id(t)))
+
+    def _dopo_taglio(self, tr, a):
+        if tr is not self.cur:
+            self.aggiorna_tutto()
+            return
+        tm = self.map_time(tr, a, True) if self.synced else a
+        self.cursor = max(0.0, tm)
+        span = self.view[1] - self.view[0]
+        if not (self.view[0] <= tm <= self.view[1]):
+            self.view = [tm - span * 0.3, tm + span * 0.7]
+        self._limita()
+        self.dopo_correzione()
+
+    # ============================================================ cue e correzioni
+    def aggiungi_cue(self):
+        t = self.cur
+        if not (t and t.analyzed):
+            self.stato("Apri e analizza un brano prima di mettere i cue")
+            return None
+        num = t.next_free_cue()
+        if num is None:
+            self.stato("Ci sono già 8 cue: tasto destro su un cue per toglierlo")
+            return None
+        x = self.map_time(t, self.cursor, False) if self.synced else self.cursor
+        c = t.set_cue(num, x)
+        self.log(f"Cue {num + 1} messo a {fmt_time(t.cue_time(c, self.synced))}")
+        self.ridisegna()
+        return c
+
+    def sposta_cue(self, num, tm, aggancia=True):
+        t = self.cur
+        if not (t and t.analyzed and t.cue(num) is not None):
+            return
+        if self.synced:
+            tm = self.map_time(t, tm, False)
+        c = t.set_cue(num, tm, snap=aggancia)
+        self.log(f"Cue {c['num'] + 1} spostato a {fmt_time(t.cue_time(c, self.synced))}"
+                 + ("" if aggancia else " (senza aggancio)"))
+        self.ridisegna()
+
+    def rimuovi_cue(self, num):
+        if self.cur:
+            self.cur.remove_cue(num)
+            self.log(f"Cue {num + 1} rimosso")
+            self.ridisegna()
+
+    def colore_cue(self, num, colore):
+        if self.cur:
+            self.cur.set_cue_color(num, colore)
+            self.ridisegna()
+
+    def togli_tutti_i_cue(self):
+        t = self.cur
+        if t and t.cues and QMessageBox.question(
+                self, T("Cue"), T(f"Rimuovere tutti i {len(t.cues)} cue di questo brano?")) \
+                == QMessageBox.Yes:
+            t.clear_cues()
+            self.log("Cue rimossi")
+            self.ridisegna()
+
+    def menu_onda(self, onda, x, dove):
+        """Tasto destro sulla forma d'onda: menu del cue, oppure «1» e prima battuta."""
+        t = self.cur
+        if not (t and t.analyzed and t.plan is not None):
+            return
+        c = onda.cue_at_x(x)
+        m = QMenu(self)
+        if c is not None:
+            num = c["num"]
+            titolo = m.addAction(T(f"Cue {num + 1}"))
+            titolo.setEnabled(False)
+            _azione(m, "Vai al cue", lambda: self.vai(t.cue_time(c, self.synced)))
+            sub = m.addMenu(T("Colore"))
+            for i, (nome, _rgb) in enumerate(CUE_COLORS):
+                a = _azione(sub, "●  " + T(nome), lambda i=i: self.colore_cue(num, i))
+                a.setCheckable(True)
+                a.setChecked(c["color"] == i)
+            _azione(m, "Rimuovi questo cue", lambda: self.rimuovi_cue(num))
+            m.addSeparator()
+            _azione(m, "Rimuovi tutti i cue", self.togli_tutti_i_cue)
+        elif self.synced:
+            self.stato("Per correggere l'«1» o la prima battuta passa alla vista Originale")
+            return
+        else:
+            tm = onda.x2t(x)
+            _azione(m, "«1» qui", lambda: self._uno_qui(t, tm))
+            _azione(m, "Prima battuta qui", lambda: self._prima_battuta(t, tm))
+            if t.analysis.first_bar:
+                _azione(m, "Conta le battute dall'inizio", lambda: self._da_capo(t))
+        m.exec(dove)
+
+    def _uno_qui(self, t, tm):
+        t.set_downbeat_near(tm)
+        self.log(f"«1» impostato a mano vicino a {fmt_time(tm)}")
+        self.dopo_correzione()
+
+    def _prima_battuta(self, t, tm):
+        t.set_first_bar_near(tm)
+        an = t.analysis
+        self.log(f"Prima battuta a {fmt_time(float(an.beats[an.first_bar]))}: "
+                 "quello che c'è prima resta come intro")
+        self.dopo_correzione()
+
+    def _da_capo(self, t):
+        t.clear_first_bar()
+        self.log("Battute contate di nuovo dall'inizio del brano")
+        self.dopo_correzione()
+
+    def sposta_battito(self, i, new_t, tutti_dopo=False):
+        """Linea della griglia trascinata (vista Originale): sposta quel battito, o con
+        Maiusc quello e tutti quelli dopo."""
+        t = self.cur
+        if not (t and t.analyzed) or i >= len(t.analysis.beats):
+            return
+        old_t = float(t.grid_beats()[i])
+        raw_t = float(t.analysis.beats[i])
+        want = new_t - old_t
+        if tutti_dopo:
+            t.shift_beats_from(i, new_t - raw_t)
+            what, ok, stopped = f"Battiti dal n. {i + 1} in poi", "spostati", "fermati"
+        else:
+            t.move_beat(i, new_t)
+            what, ok, stopped = f"Battito a {fmt_time(old_t)}", "spostato", "fermato"
+        g = t.grid_beats()
+        fatto = (float(g[i]) - old_t) if i < len(g) else want
+        self.log(_messaggio_spostamento(t, i, what, ok, stopped, want, fatto))
+        self.dopo_correzione()
 
     # ============================================================ trascinare file
     def dragEnterEvent(self, e):
@@ -882,6 +1337,28 @@ class Finestra(QMainWindow):
 
 
 # ------------------------------------------------------------------ funzioni di servizio
+def _azione(menu, testo, fn):
+    """Voce di menu che chiama fn() (senza l'argomento «checked» di Qt)."""
+    a = menu.addAction(T(testo))
+    a.triggered.connect(lambda *_: fn())
+    return a
+
+
+def _messaggio_spostamento(t, i, what, ok, stopped, want, done):
+    """Riga del registro per un battito spostato a mano: lo spostamento fatto davvero e,
+    se un battito vicino l'ha limitato, quale (come nella finestra classica)."""
+    if abs(done - want) < 0.0005:
+        return f"{what} {ok} di {1000 * done:+.0f} ms"
+    b = t.grid_beats()
+    j = i - 1 if want < 0 else i + 1
+    gap = abs(float(b[j]) - float(b[i])) * 1000 if 0 <= j < len(b) and i < len(b) else 0.0
+    if abs(done) < 0.0005:
+        return (f"{what} non {ok}: il battito n. {j + 1} è a {gap:.0f} ms "
+                f"(servono almeno {1000 * MIN_BEAT_GAP:.0f} ms tra due battiti)")
+    return (f"{what} {ok} di {1000 * done:+.0f} ms invece di {1000 * want:+.0f} "
+            f"({stopped} a {gap:.0f} ms dal battito n. {j + 1})")
+
+
 def _tempo(t):
     t = max(0.0, float(t or 0))
     return f"{int(t // 60)}:{int(t % 60):02d}"
