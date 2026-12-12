@@ -128,7 +128,7 @@ def _foglio_stile(c):
 
     QTabWidget::pane { border: none; }
     QTabBar::tab {
-        background: transparent; color: %(testo2)s; padding: 6px 10px; margin-right: 2px;
+        background: transparent; color: %(testo2)s; padding: 6px 7px; margin-right: 2px;
         border-radius: 6px; font-size: 12px;
     }
     QTabBar::tab:selected { background: %(accento)s; color: %(accento_testo)s; font-weight: 600; }
