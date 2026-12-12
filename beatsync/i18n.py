@@ -220,6 +220,17 @@ EN = {
     "Aggiorna BeatSync": "Update BeatSync",
     "Cerca aggiornamenti": "Check for updates",
     "AI non necessaria: analisi classica sicura": "AI not needed: classic analysis is sure",
+    "Taglia": "Cut", "Annulla taglio": "Undo cut", "Stretch per battuta": "Stretch per bar",
+    "Anteprima non riuscita: ": "Preview failed: ",
+    "clic su una barra per andarci · rosso = oltre il limite":
+        "click a bar to go there · red = over the limit",
+    "Apri un brano con «Apri brani» (Ctrl+O) o trascinalo qui":
+        "Open a track with «Open tracks» (Ctrl+O) or drag it here",
+    "Mette un cue nel punto di ascolto, sul battito più vicino":
+        "Puts a cue at the playback point, on the nearest beat",
+    "Taglia il tratto selezionato (trascina sulla forma d'onda)":
+        "Cuts the selected part (drag on the waveform)",
+    "Annulla l'ultimo taglio (Ctrl+Z)": "Undoes the last cut (Ctrl+Z)",
     "l'AI non è d'accordo con i battiti": "the AI disagrees with the beats",
     # finestra nuova (PySide6, dalla 0.9.6)
     "Apri brani": "Open tracks", "Brani": "Tracks", "Registro": "Log", "Tema": "Theme",
@@ -458,6 +469,7 @@ _P = [
     (r"✗ (.+): (.+)", lambda m: f"✗ {m[1]}: {T(m[2])}"),
     (r"⬆ Aggiorna a (\S+)", r"⬆ Update to \1"),
     (r"(\d+) brani · (\d+) analizzati", r"\1 tracks · \2 analyzed"),
+    (r"oltre il limite di ±(\S+)%", r"over the ±\1% limit"),
     (r"Tempi: (.+)", lambda m: "Times: " + T(m[1])),
     (r"L'AI non è d'accordo con questi battiti \(solo (\d+)% vicini, l'AI legge circa (\d+) "
      r"BPM\): controlla la griglia", r"The AI disagrees with these beats (only \1% close, the "

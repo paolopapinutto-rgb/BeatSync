@@ -108,6 +108,93 @@ def test_analizza_ed_esporta(app, tmp_path, monkeypatch):
         w.close()
 
 
+def _mouse(w, tipo, x, y=None, mod=None):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    y = w.height() / 2 if y is None else y
+    tipi = {"press": QEvent.MouseButtonPress, "move": QEvent.MouseMove,
+            "release": QEvent.MouseButtonRelease}
+    btn = Qt.NoButton if tipo == "move" else Qt.LeftButton
+    ev = QMouseEvent(tipi[tipo], QPointF(x, y), w.mapToGlobal(QPointF(x, y)), btn,
+                     Qt.LeftButton if tipo != "release" else Qt.NoButton,
+                     mod if mod is not None else Qt.NoModifier)
+    {"press": w.mousePressEvent, "move": w.mouseMoveEvent,
+     "release": w.mouseReleaseEvent}[tipo](ev)
+
+
+def test_forma_d_onda(app, tmp_path, monkeypatch):
+    """Passo 3: vista Originale e Sincronizzato, selezione col mouse, taglio e annullo,
+    cue, battito trascinato, «1» a mano, zoom, grafico dello stretch."""
+    import numpy as np
+    src = _brano(tmp_path, bars=16)
+    w = _finestra(app, monkeypatch)
+    try:
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        t = w.cur
+        onda = w.onda
+        # dopo l'analisi la vista mostra le prime 8 battute
+        assert 0 < w.view[1] - w.view[0] < t.duration
+        _shot(w, "onda_originale")
+        # zoom
+        span = w.view[1] - w.view[0]
+        w.zoom(1 / 1.5)
+        assert w.view[1] - w.view[0] < span
+        w.zoom_tutto()
+        assert w.view[0] <= 0.01 and w.view[1] >= t.duration * 0.99
+        w.zoom_battute(8, inizio=True)
+        # selezione trascinando su un punto senza linee
+        xs = onda.t2x(t.grid_beats())
+        vuoti = [x for x in range(40, onda.width() - 40, 5)
+                 if np.min(np.abs(xs - x)) > 10]
+        x0 = vuoti[0]
+        x1 = next(x for x in vuoti if x > x0 + 60)
+        _mouse(onda, "press", x0)
+        _mouse(onda, "move", x1)
+        _mouse(onda, "release", x1)
+        assert w.sel and w.sel[1] - w.sel[0] > 0.05
+        assert "Selezione" in w.lbl_stato.text()
+        # un clic semplice la toglie
+        _mouse(onda, "press", x0)
+        _mouse(onda, "release", x0)
+        assert w.sel is None
+        # selezione, taglio e annullo
+        w.set_selection(w.view[0] + 1.0, w.view[0] + 2.0)
+        dur = t.duration
+        w.taglia()
+        _pump(app, lambda: w._active == 0 and t.cuts)
+        assert len(t.cuts) == 1 and t.duration < dur - 0.9 and w.btn_annulla.isEnabled()
+        w.annulla_taglio()
+        _pump(app, lambda: w._active == 0 and not t.cuts)
+        assert abs(t.duration - dur) < 0.01
+        # cue nel punto di ascolto
+        w.cursor = float(t.grid_beats()[6])
+        c = w.aggiungi_cue()
+        assert c is not None and len(t.cues) == 1
+        w.sposta_cue(c["num"], float(t.grid_beats()[10]))
+        assert abs(t.cue_time(t.cue(c["num"]), False) - float(t.grid_beats()[10])) < 0.05
+        # battito trascinato (vista Originale)
+        b = float(t.grid_beats()[12])
+        w.sposta_battito(12, b + 0.02)
+        assert "spostato" in w.registro.toPlainText()
+        # «1» a mano
+        w._uno_qui(t, float(t.grid_beats()[9]))
+        assert "«1» impostato a mano" in w.registro.toPlainText()
+        # grafico dello stretch: barra sotto il mouse
+        assert w.grafico.battuta_a(w.grafico.width() - 10) == len(t.plan.bar_stretch_pct) - 1
+        # vista Sincronizzato: anteprima, poi la griglia fissa
+        w.set_vista(True)
+        _pump(app, lambda: w._active == 0 and w.peaks(t, True) is not None)
+        assert w.btn_sync.isChecked() and not w.btn_orig.isChecked()
+        _shot(w, "onda_sincronizzata")
+        w.set_vista(False)
+        assert w.btn_orig.isChecked()
+        w.ridisegna()
+        _pump(app, at_least=0.2)
+    finally:
+        w.close()
+
+
 def test_esporta_tutti_senza_doppioni(app, tmp_path, monkeypatch):
     from beatsync import qt_finestra
     from beatsync.session import Settings, Track
