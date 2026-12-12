@@ -304,17 +304,19 @@ class Finestra(QMainWindow):
         for b in (self.btn_cue, self.btn_taglia, self.btn_annulla):
             barra.addWidget(b)
         barra.addStretch(1)
-        for testo, azione in (("−", lambda: self.zoom(1.5)), ("+", lambda: self.zoom(1 / 1.5)),
-                              ("8 battute", lambda: self.zoom_battute(8)),
-                              ("Tutto", self.zoom_tutto)):
-            barra.addWidget(_bottone(testo, azione, "zoom"))
-        for i in range(barra.count()):            # i pulsanti non si stringono mai sotto
-            b = barra.itemAt(i).widget()           # il loro testo
-            if b is not None:
-                b.setMinimumWidth(b.sizeHint().width())
         v.addLayout(barra)
+        # panoramica con lo zoom accanto
+        rp = QHBoxLayout()
+        rp.setSpacing(6)
         self.pano = Panoramica(self)
-        v.addWidget(self.pano)
+        rp.addWidget(self.pano, 1)
+        for testo, azione, aiuto in (
+                ("−", lambda: self.zoom(1.5), "Allontana (Ctrl+rotella)"),
+                ("+", lambda: self.zoom(1 / 1.5), "Avvicina (Ctrl+rotella)"),
+                ("8 battute", lambda: self.zoom_battute(8), None),
+                ("Tutto", self.zoom_tutto, None)):
+            rp.addWidget(_bottone(testo, azione, "zoom", aiuto))
+        v.addLayout(rp)
         self.onda = Onda(self)
         v.addWidget(self.onda, 1)
         r = QHBoxLayout()
