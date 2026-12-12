@@ -1,0 +1,167 @@
+"""Finestra nuova (PySide6): apre, analizza ed esporta un brano; tema; inglese; scelta della
+finestra all'avvio. Gira senza schermo (Qt «offscreen»).
+Con BEATSYNC_SHOTS=cartella salva gli screenshot (tema scuro e chiaro, in inglese)."""
+import os
+import sys
+import time
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+pytest.importorskip("PySide6.QtWidgets")
+
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication(["BeatSync"])
+
+
+def _pump(app, until=lambda: False, timeout=120, at_least=0.0):
+    t0 = time.time()
+    while True:
+        app.processEvents()
+        if time.time() - t0 >= at_least and until():
+            break
+        if time.time() - t0 > timeout:
+            raise TimeoutError
+        time.sleep(0.02)
+    app.processEvents()
+
+
+def _shot(w, name):
+    d = os.environ.get("BEATSYNC_SHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        w.grab().save(os.path.join(d, f"qt_{name}.png"))
+
+
+def _brano(tmp_path, name="prova.wav", bars=10):
+    import synth
+    from beatsync.wavtags import write_wav
+    audio, sr, _ = synth.live(bars=bars)
+    src = tmp_path / name
+    write_wav(str(src), audio, sr, bits=16)
+    return src
+
+
+def _finestra(app, monkeypatch, lingua="it"):
+    from beatsync import config, i18n, qt_finestra, qt_tema
+    monkeypatch.setenv("BEATSYNC_NO_UPDATE", "1")
+    config.save_value("lingua", lingua)
+    i18n.set_language(lingua)
+    qt_tema.applica(app, config.load_value("tema", "scuro"))
+    w = qt_finestra.Finestra()
+    w.resize(1360, 860)
+    w.show()
+    _pump(app, at_least=0.2)
+    return w
+
+
+def test_analizza_ed_esporta(app, tmp_path, monkeypatch):
+    from beatsync import config, qt_tema
+    src = _brano(tmp_path)
+    out = tmp_path / "uscita" / "prova_sync.wav"
+    out.parent.mkdir()
+    infos = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: infos.append(a))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), "WAV"))
+    w = _finestra(app, monkeypatch)
+    try:
+        assert w.lbl_brano.text() == "Nessun brano" and not w.btn_export.isEnabled()
+        _shot(w, "vuota")
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        t = w.cur
+        assert w.lst.count() == 1 and w.lbl_brano.text() == "prova.wav"
+        assert w.lbl_bpm.text() == f"{t.plan.bpm_target:.2f}"
+        assert w.tab_an.rowCount() == len(t.summary_lines()) >= 10
+        assert w.btn_export.isEnabled()
+        assert "1 brani · 1 analizzati" == w.lbl_conta.text()
+        assert w.colore_stato(t) in ("verde", "giallo", "rosso")
+        _shot(w, "scuro")
+        # lo stesso brano due volte: non si aggiunge
+        w.aggiungi([str(src)])
+        assert w.lst.count() == 1
+        w.esporta_corrente()
+        _pump(app, lambda: w._active == 0 and infos)
+        assert out.is_file() and out.stat().st_size > 1000
+        assert "✓ prova.wav" in w.registro.toPlainText()
+        # tema chiaro, salvato per il prossimo avvio
+        w.cambia_tema()
+        _pump(app, at_least=0.2)
+        assert qt_tema.nome_attuale == "chiaro" and config.load_value("tema") == "chiaro"
+        _shot(w, "chiaro")
+        w.cambia_tema()
+        assert qt_tema.nome_attuale == "scuro"
+        # rimuovi
+        w.rimuovi()
+        _pump(app, at_least=0.1)
+        assert w.lst.count() == 0 and w.cur is None
+    finally:
+        w.close()
+
+
+def test_esporta_tutti_senza_doppioni(app, tmp_path, monkeypatch):
+    from beatsync import qt_finestra
+    from beatsync.session import Settings, Track
+    a = Track(str(tmp_path / "brano.wav"), Settings())
+    b = Track(str(tmp_path / "brano.mp3"), Settings())
+    nomi = [os.path.basename(o) for _t, o in qt_finestra.nomi_di_uscita([a, b])]
+    assert len(set(n.lower() for n in nomi)) == 2, nomi
+
+
+def test_cartella(app, tmp_path, monkeypatch):
+    from beatsync import qt_finestra
+    d = tmp_path / "musica"
+    (d / "sotto").mkdir(parents=True)
+    for n in ("a.wav", "sotto/b.mp3", "a_sync.wav", "._c.wav", "note.txt"):
+        (d / n).write_bytes(b"x")
+    trovati = sorted(os.path.relpath(p, d).replace("\\", "/") for p in qt_finestra._audio_in(d))
+    assert trovati == ["a.wav", "sotto/b.mp3"]
+
+
+def test_in_inglese(app, tmp_path, monkeypatch):
+    """In inglese nessun testo della finestra resta in italiano."""
+    from beatsync import i18n
+    from PySide6.QtWidgets import QLabel, QPushButton
+    src = _brano(tmp_path)
+    w = _finestra(app, monkeypatch, "en")
+    try:
+        i18n.misses.clear()
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        w.aggiorna_tutto()
+        _shot(w, "inglese")
+        testi = [x.text() for x in w.findChildren(QLabel) + w.findChildren(QPushButton)]
+        testi += [w.tabs.tabText(i) for i in range(w.tabs.count())]
+        assert "Open tracks" in testi and "Classic window" in testi and "Analysis" in testi
+        left = sorted(m for m in i18n.misses if not m.lower().endswith((".wav", ".wav…")))
+        assert not left, left
+    finally:
+        w.close()
+        i18n.set_language("it")
+
+
+def test_scelta_della_finestra(monkeypatch):
+    """Con «finestra: nuova» si apre la finestra Qt; se non parte si torna alla classica."""
+    from beatsync import config, gui, qt_finestra
+    config.save_value("finestra", "nuova")
+    aperta = []
+    monkeypatch.setattr(qt_finestra, "main", lambda: aperta.append(1))
+    assert gui._finestra_nuova() is True and aperta == [1]
+
+    def rotta():
+        raise RuntimeError("prova")
+    monkeypatch.setattr(qt_finestra, "main", rotta)
+    assert gui._finestra_nuova() is False
+    assert config.load_value("finestra") == "classica"
+
+
+def test_niente_logo_tk_con_la_finestra_nuova(monkeypatch):
+    from beatsync import config, splash
+    config.save_value("finestra", "nuova")
+    assert splash.show() is None

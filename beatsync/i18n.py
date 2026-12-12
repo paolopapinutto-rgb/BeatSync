@@ -218,7 +218,50 @@ EN = {
     "volume finale: picco a −0,3 dB": "final volume: peak at −0.3 dB",
     "Scarico l'aggiornamento…": "Downloading the update…",
     "Aggiorna BeatSync": "Update BeatSync",
-    "Cerca aggiornamenti": "Check for updates", "Cerco aggiornamenti…": "Checking for updates…",
+    "Cerca aggiornamenti": "Check for updates",
+    # finestra nuova (PySide6, dalla 0.9.6)
+    "Apri brani": "Open tracks", "Brani": "Tracks", "Registro": "Log", "Tema": "Theme",
+    "Pronto": "Ready", "errore": "error", "Errore: ": "Error: ",
+    "Affidabile": "Reliable", "Da controllare": "Check it", "Da correggere": "Needs fixing",
+    "Finestra classica": "Classic window", "Finestra nuova": "New window",
+    "Prova la finestra nuova": "Try the new window",
+    "Tema chiaro o scuro": "Light or dark theme",
+    "Torna alla finestra di prima (BeatSync si riapre)":
+        "Back to the previous window (BeatSync restarts)",
+    "Apri uno o più brani (Ctrl+O); puoi anche trascinarli qui":
+        "Open one or more tracks (Ctrl+O); you can also drag them here",
+    "Apri dei brani con «Apri brani», «Apri cartella» o trascinandoli qui.":
+        "Open tracks with «Open tracks», «Open folder» or by dragging them here.",
+    "Qui arriveranno la forma d'onda con la griglia, i cue, la selezione e il grafico dello "
+    "stretch (prossimo passo).\nPer ascoltare e correggere la griglia, per ora usa la "
+    "«Finestra classica».":
+        "The waveform with grid, cues, selection and stretch graph will come here (next "
+        "step).\nTo listen and fix the grid, use the «Classic window» for now.",
+    "In arrivo nel passo 4.\n\nIntanto valgono le impostazioni salvate: per cambiarle usa "
+    "la «Finestra classica».":
+        "Coming in step 4.\n\nMeanwhile the saved settings apply: to change them use the "
+        "«Classic window».",
+    "Finestra nuova (in costruzione): lista dei brani, analisi ed esportazione. Forma "
+    "d'onda, impostazioni e ascolto arrivano nei prossimi passi.":
+        "New window (under construction): track list, analysis and export. Waveform, "
+        "settings and playback come in the next steps.",
+    "⚠ ffmpeg non trovato: posso aprire solo file WAV.":
+        "⚠ ffmpeg not found: I can only open WAV files.",
+    "Senza ffmpeg posso aprire solo file WAV.": "Without ffmpeg I can only open WAV files.",
+    "Al prossimo avvio si apre la finestra classica":
+        "The classic window opens at the next start",
+    "Chiudi e riapri BeatSync per tornare alla finestra classica.":
+        "Close and reopen BeatSync to go back to the classic window.",
+    "La finestra nuova richiede la versione completa di BeatSync 0.9.6 o più recente.":
+        "The new window needs the full BeatSync 0.9.6 package or newer.",
+    "Provare la finestra nuova? È ancora in costruzione: per ora ci sono la lista dei brani, "
+    "l'analisi e l'esportazione. Con «Finestra classica» torni qui.\n\nBeatSync si riapre.":
+        "Try the new window? It is still under construction: for now it has the track list, "
+        "analysis and export. «Classic window» brings you back here.\n\nBeatSync restarts.",
+    "Salvare ogni file nella stessa cartella del brano originale?\n\n"
+    "Sì = stessa cartella   ·   No = scegli una cartella":
+        "Save each file in the same folder as the original track?\n\n"
+        "Yes = same folder   ·   No = choose a folder", "Cerco aggiornamenti…": "Checking for updates…",
     "È disponibile un aggiornamento: premi il pulsante «⬆» nella barra in alto.":
         "An update is available: press the «⬆» button in the top bar.",
     "Per salvare in AIFF, FLAC o MP3 serve ffmpeg.": "ffmpeg is needed to save AIFF, FLAC or MP3.",
@@ -412,6 +455,8 @@ _P = [
     (r"ERRORE: (.+)", r"ERROR: \1"), (r"Errore: (.+)", r"Error: \1"),
     (r"✗ (.+): (.+)", lambda m: f"✗ {m[1]}: {T(m[2])}"),
     (r"⬆ Aggiorna a (\S+)", r"⬆ Update to \1"),
+    (r"(\d+) brani · (\d+) analizzati", r"\1 tracks · \2 analyzed"),
+    (r"Chiudi e riapri BeatSync\.\n\((.+)\)", r"Close and reopen BeatSync.\n(\1)"),
     (r"Nessun aggiornamento: hai già l'ultima versione \((\S+), build (\d+)\)",
      r"No updates: you already have the latest version (\1, build \2)"),
     (r"Hai già l'ultima versione \((\S+), build (\d+)\)\.",
