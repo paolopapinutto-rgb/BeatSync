@@ -117,10 +117,17 @@ def fix_half_beat(beats, env, ratio=1.2):
 
 
 # ----------------------------------------------------------------- tempo
-def estimate_tempo(env, min_bpm=70.0, max_bpm=180.0, prior_bpm=120.0):
+def _autocorr(env):
     e = env - env.mean()
     ac = signal.fftconvolve(e, e[::-1], mode="full")[len(e) - 1:]
-    ac = ac / (ac[0] + 1e-12)
+    return ac / (ac[0] + 1e-12)
+
+
+def estimate_tempo(env, min_bpm=70.0, max_bpm=180.0, prior_bpm=120.0, low=None):
+    """BPM e periodo (in frame) dall'autocorrelazione degli attacchi.
+    low: attacchi gravi (cassa, rullante), per decidere tra il tempo scelto e quello una
+    volta e mezza più veloce (es. 116 BPM letti come 77, o una canzone con due tempi)."""
+    ac = _autocorr(env)
     lags = np.arange(len(ac), dtype=float)
 
     def at(l):
@@ -128,19 +135,43 @@ def estimate_tempo(env, min_bpm=70.0, max_bpm=180.0, prior_bpm=120.0):
 
     lo = int(np.floor(60.0 * FPS / max_bpm))
     hi = int(np.ceil(60.0 * FPS / min_bpm))
-    cand = np.arange(max(lo, 2), hi + 1, dtype=float)
+    # periodi a passi di un quarto di frame, non solo interi: un battito che cade a metà
+    # tra due frame (es. 116 BPM = 44,5 frame) altrimenti perde metà del suo picco e può
+    # vincere un tempo sbagliato che cade su un frame intero (77 BPM = 2/3 di 116)
+    cand = np.arange(max(lo, 2), hi + 0.25, 0.25)
     score = at(cand) + 0.5 * at(2 * cand) + 0.25 * at(4 * cand)
     bpm = 60.0 * FPS / cand
     prior = np.exp(-0.5 * (np.log2(bpm / prior_bpm) / 1.0) ** 2)
-    best = int(cand[np.argmax(np.maximum(score, 0) * prior)])
-    # interpolazione parabolica per un periodo frazionario
-    if 1 <= best < len(ac) - 1:
-        a, b, c = ac[best - 1], ac[best], ac[best + 1]
+    best = float(cand[np.argmax(np.maximum(score, 0) * prior)])
+    # due terzi del tempo vero? Se gli attacchi gravi preferiscono il tempo una volta e
+    # mezza più veloce e anche lì l'autocorrelazione è buona, si prende quello
+    alt = best * 2.0 / 3.0
+    if low is not None and alt >= max(lo, 2) - 1e-9:
+        acl = _autocorr(low)
+        lags_l = np.arange(len(acl), dtype=float)
+
+        def sc(a, c):
+            return (np.interp(c, a[0], a[1], right=0.0) + 0.5 * np.interp(2 * c, a[0], a[1], right=0.0)
+                    + 0.25 * np.interp(4 * c, a[0], a[1], right=0.0))
+        full_ = (lags, ac)
+        low_ = (lags_l, acl)
+        if sc(low_, alt) > sc(low_, best) and sc(full_, alt) >= 0.6 * sc(full_, best):
+            best = alt
+    # periodo preciso: interpolazione parabolica sul picco dell'autocorrelazione più
+    # vicino al candidato scelto
+    k = int(round(best))
+    for _ in range(2):
+        if 1 <= k < len(ac) - 1 and ac[k + 1] > ac[k] and ac[k + 1] >= ac[k - 1]:
+            k += 1
+        elif 2 <= k < len(ac) and ac[k - 1] > ac[k]:
+            k -= 1
+    if 1 <= k < len(ac) - 1:
+        a, b, c = ac[k - 1], ac[k], ac[k + 1]
         den = a - 2 * b + c
         off = 0.5 * (a - c) / den if abs(den) > 1e-12 else 0.0
-        period = best + float(np.clip(off, -0.5, 0.5))
+        period = k + float(np.clip(off, -0.5, 0.5))
     else:
-        period = float(best)
+        period = best
     return 60.0 * FPS / period, period
 
 
@@ -357,7 +388,8 @@ def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
     mono = to_mono(audio)
     mono22 = resample(mono, sr, ANALYSIS_SR)
     full, kick, logspec = onset_envelopes(mono22)
-    bpm, period = estimate_tempo(full, min_bpm, max_bpm)
+    low = low_envelope(logspec)
+    bpm, period = estimate_tempo(full, min_bpm, max_bpm, low=low)
     frames = track_beats(full, period)
     # tempo doppio? (es. hi-hat in ottavi a 92 BPM letti come 184):
     # se un battito sì e uno no è molto più debole, si dimezza
@@ -369,7 +401,6 @@ def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
         if max(even, odd) > 1.5 * min(even, odd):
             frames = frames[0::2] if even >= odd else frames[1::2]
             bpm, period = bpm / 2, period * 2
-    low = low_envelope(logspec)
     coarse = fix_phase_jumps(frames * HOP / ANALYSIS_SR, low)
     coarse = fix_half_beat(coarse, low)
     coarse = coarse[coarse < len(mono) / sr - 0.01]
