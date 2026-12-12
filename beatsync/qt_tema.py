@@ -120,7 +120,6 @@ def _foglio_stile(c):
     QPushButton#zoom { padding: 5px 9px; font-size: 12px; }
     QPushButton#segmento:checked {
         background: %(accento)s; color: %(accento_testo)s; border-color: %(accento)s;
-        font-weight: 600;
     }
     QPushButton#aggiorna {
         background: %(accento)s; color: %(accento_testo)s; border: none; font-weight: 600;
