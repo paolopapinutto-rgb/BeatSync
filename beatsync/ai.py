@@ -10,6 +10,7 @@ Se il motore onnxruntime o il modello mancano (per esempio Mac più vecchi di ma
 available() risponde False e BeatSync usa solo l'analisi classica.
 """
 import os
+import sys
 import threading
 
 import numpy as np
@@ -140,13 +141,24 @@ _session = None
 _error = None
 
 
+def _model_folders():
+    """Cartella models accanto al codice e, nel programma compilato, quella della base
+    (con un aggiornamento leggero il codice gira dalla cartella app, senza modelli)."""
+    out = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        out.append(os.path.join(meipass, "beatsync", "models"))
+    return out
+
+
 def model_path():
-    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
-    for name in MODEL_FILES:
-        p = os.path.join(folder, name)
-        if os.path.isfile(p):
-            return p
-    return os.path.join(folder, MODEL_FILE)
+    folders = _model_folders()
+    for folder in folders:
+        for name in MODEL_FILES:
+            p = os.path.join(folder, name)
+            if os.path.isfile(p):
+                return p
+    return os.path.join(folders[0], MODEL_FILE)
 
 
 def model_name():

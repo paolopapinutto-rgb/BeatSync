@@ -21,6 +21,16 @@ on:
 permissions:
   contents: write
 
+env:
+  # moduli che la base deve contenere anche se la copia interna non li usa ancora:
+  # così gli aggiornamenti leggeri (BeatSync_App.zip) li trovano. PySide6 serve alla
+  # nuova finestra; i moduli di Python sono quelli che il codice potrebbe usare in futuro.
+  BASE_EXTRA: >-
+    PySide6.QtCore PySide6.QtGui PySide6.QtWidgets
+    hashlib zipfile shutil json csv sqlite3 ssl uuid wave base64 plistlib difflib
+    statistics fractions decimal bisect heapq textwrap webbrowser colorsys
+    concurrent.futures queue xml.etree.ElementTree urllib.request http.client
+
 jobs:
   # modello AI per il «1»: ricavato dal checkpoint ufficiale di Beat This! (MIT)
   modello:
@@ -109,7 +119,7 @@ jobs:
           python-version: "3.12"
 
       - name: Librerie
-        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg onnxruntime -r requirements.txt
+        run: python -m pip install --upgrade pip pyinstaller imageio-ffmpeg onnxruntime "PySide6-Essentials>=6.6" -r requirements.txt
 
       - name: ffmpeg statico
         shell: bash
@@ -152,13 +162,33 @@ jobs:
           if [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
             sed -i "s/^__version__ = .*/__version__ = \"$V\"/" beatsync/__init__.py
           fi
+          # numero di compilazione (aggiornamenti leggeri) e, per le prove, la loro pre-release
+          sed -i "s/^__build__ = .*/__build__ = ${{ github.run_number }}/" beatsync/__init__.py
+          if [[ "${{ inputs.versione }}" == *test* ]]; then
+            sed -i "s/^__canale__ = .*/__canale__ = \"${{ inputs.versione }}\"/" beatsync/__init__.py
+          fi
+          python -c "import beatsync; print(beatsync.__version__, 'build', beatsync.__build__, 'canale', beatsync.__canale__)"
           V=$(python -c "import beatsync; print(beatsync.__version__)")
           echo "BS_VERSION=$V" >> "$GITHUB_ENV"
           echo "Versione $V"
 
       # cartella invece di un file unico: parte subito, senza scompattarsi a ogni avvio
+      # la «base»: Python, librerie, Qt, ffmpeg, modello AI e una copia interna del programma.
+      # Si avvia da base/avvio.py, che usa la cartella app degli aggiornamenti leggeri se è
+      # più nuova
       - name: Crea BeatSync (cartella)
-        run: python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico --add-binary "bin/ffmpeg.exe;." --add-data "beatsync/models;beatsync/models" --exclude-module sympy beatsync_app.py
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --name BeatSync --icon beatsync.ico \
+            --paths . --collect-submodules beatsync \
+            $(for m in $BASE_EXTRA; do echo --hidden-import $m; done) \
+            --add-binary "bin/ffmpeg.exe;." --add-data "beatsync/models;beatsync/models" \
+            --exclude-module sympy base/avvio.py
+
+      # aggiornamento leggero: solo il codice (pochi KB)
+      - name: BeatSync_App.zip
+        shell: bash
+        run: python scripts/crea_app_zip.py BeatSync_App.zip
 
       - name: Prova dell'app compilata (AI)
         shell: pwsh
@@ -166,6 +196,15 @@ jobs:
           Start-Process -FilePath dist/BeatSync/BeatSync.exe -ArgumentList "--verifica-ai","verifica_ai.txt" -Wait
           Get-Content verifica_ai.txt
           if (-not (Select-String -Path verifica_ai.txt -Pattern "^ok$" -Quiet)) { throw "AI non funzionante nell'app compilata" }
+
+      - name: Prova della base (aggiornamenti leggeri e Qt)
+        shell: pwsh
+        run: |
+          python scripts/prova_base.py dist/BeatSync/BeatSync.exe BeatSync_App.zip --ai
+          if ($LASTEXITCODE -ne 0) { throw "Prova degli aggiornamenti leggeri non riuscita" }
+          Start-Process -FilePath dist/BeatSync/BeatSync.exe -ArgumentList "--verifica-qt","verifica_qt.txt" -Wait
+          Get-Content verifica_qt.txt
+          if (-not (Select-String -Path verifica_qt.txt -Pattern "^ok$" -Quiet)) { throw "Qt non funzionante nella base" }
 
       - name: Pacchetto portatile
         shell: pwsh
@@ -194,6 +233,7 @@ jobs:
           path: |
             BeatSync_Windows.zip
             BeatSync_Windows_Setup.exe
+            BeatSync_App.zip
 
   mac:
     name: Mac ${{ matrix.label }}
@@ -234,6 +274,11 @@ jobs:
           python -m pip install --no-deps wheels_ai/*.whl
           python -m pip install coloredlogs flatbuffers packaging protobuf
           python -c "import onnxruntime; print('onnxruntime', onnxruntime.__version__)"
+          # Qt per la nuova finestra: la versione più recente che funziona da macOS 11
+          python -m pip download --only-binary=:all: --platform "$APLAT" --implementation cp \
+            --python-version 3.12 -d wheels_qt "PySide6-Essentials>=6.6"
+          python -m pip install --no-index --find-links wheels_qt PySide6-Essentials
+          python -c "import PySide6; print('PySide6', PySide6.__version__)"
 
       - name: ffmpeg statico
         run: |
@@ -272,20 +317,34 @@ jobs:
           if [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
             sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" beatsync/__init__.py
           fi
-          python -c "import beatsync; print('Versione', beatsync.__version__)"
+          sed -i '' "s/^__build__ = .*/__build__ = ${{ github.run_number }}/" beatsync/__init__.py
+          if [[ "${{ inputs.versione }}" == *test* ]]; then
+            sed -i '' "s/^__canale__ = .*/__canale__ = \"${{ inputs.versione }}\"/" beatsync/__init__.py
+          fi
+          python -c "import beatsync; print('Versione', beatsync.__version__, 'build', beatsync.__build__, 'canale', beatsync.__canale__)"
 
       - name: Crea BeatSync.app
         run: |
           python -m PyInstaller --noconfirm --clean --windowed --name BeatSync \
             --icon beatsync.icns --osx-bundle-identifier it.beatsync.app \
+            --paths . --collect-submodules beatsync \
+            $(for m in $BASE_EXTRA; do echo --hidden-import $m; done) \
             --add-binary "bin/ffmpeg:." --add-data "beatsync/models:beatsync/models" \
-            --exclude-module sympy beatsync_app.py
+            --exclude-module sympy base/avvio.py
 
       - name: Prova dell'app compilata (AI)
         run: |
           dist/BeatSync.app/Contents/MacOS/BeatSync --verifica-ai verifica_ai.txt
           cat verifica_ai.txt
           grep -qx ok verifica_ai.txt || { echo "AI non funzionante nell'app compilata"; exit 1; }
+
+      - name: Prova della base (aggiornamenti leggeri e Qt)
+        run: |
+          python scripts/crea_app_zip.py BeatSync_App.zip
+          python scripts/prova_base.py dist/BeatSync.app/Contents/MacOS/BeatSync BeatSync_App.zip --ai
+          dist/BeatSync.app/Contents/MacOS/BeatSync --verifica-qt verifica_qt.txt
+          cat verifica_qt.txt
+          grep -qx ok verifica_qt.txt || { echo "Qt non funzionante nella base"; exit 1; }
 
       - name: Verifica versione minima di macOS
         run: |
@@ -349,6 +408,12 @@ jobs:
           if [ "${{ inputs.solo_windows }}" = "true" ]; then
             printf '> **Per ora solo Windows**: le versioni per Mac arriveranno a breve in questa stessa pagina.\n\n' | cat - NOTE_RELEASE.md > note.md
           fi
+          printf 'Versione di prova, non per la distribuzione. Ramo ${{ github.ref_name }}.\n' > note_prova.md
+          # riga nascosta per l'aggiornamento leggero: versione, compilazione e base minima
+          # del codice dentro BeatSync_App.zip
+          python3 scripts/riga_release.py pacchetti/BeatSync_App.zip | tee riga.txt
+          printf '\n' | cat - riga.txt >> note.md
+          printf '\n' | cat - riga.txt >> note_prova.md
       # versione ricompilata con lo stesso numero: il tag passa sulla nuova compilazione
       - name: Tag sulla compilazione nuova
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.versione != '' && !contains(inputs.versione, 'beta') && !contains(inputs.versione, 'test') }}
@@ -406,10 +471,11 @@ jobs:
           name: BeatSync ${{ inputs.versione }} (PROVA, Windows e Mac Apple Silicon)
           target_commitish: ${{ github.sha }}
           prerelease: true
-          body: "Versione di prova, non per la distribuzione. Ramo ${{ github.ref_name }}."
+          body_path: note_prova.md
           files: |
             pacchetti/BeatSync_Windows.zip
             pacchetti/BeatSync_Mac_AppleSilicon.zip
+            pacchetti/BeatSync_App.zip
 
       - name: Verifica la prova
         if: ${{ contains(inputs.versione, 'test') }}
@@ -430,7 +496,7 @@ jobs:
         run: |
           T="${{ inputs.versione || github.ref_name }}"
           gh release view "$T" --json assets --jq '.assets[] | "\(.name) \(.size)"' | tee elenco.txt
-          NEED="BeatSync_Windows_Setup.exe BeatSync_Windows.zip BeatSync_Guida.pdf"
+          NEED="BeatSync_Windows_Setup.exe BeatSync_Windows.zip BeatSync_Guida.pdf BeatSync_App.zip"
           if [ "${{ inputs.solo_windows }}" != "true" ]; then
             NEED="$NEED BeatSync_Mac_Intel.zip BeatSync_Mac_AppleSilicon.zip"
           fi

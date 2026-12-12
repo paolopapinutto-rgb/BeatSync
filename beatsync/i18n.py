@@ -408,6 +408,20 @@ _P = [
     (r"Tema chiaro", r"Light theme"), (r"Tema scuro", r"Dark theme"),
     (r"ERRORE: (.+)", r"ERROR: \1"), (r"Errore: (.+)", r"Error: \1"),
     (r"✗ (.+): (.+)", lambda m: f"✗ {m[1]}: {T(m[2])}"),
+    (r"⬆ Aggiorna a (\S+)", r"⬆ Update to \1"),
+    (r"È disponibile BeatSync (\S+) \(build (\d+)\): aggiornamento leggero, pochi KB",
+     r"BeatSync \1 (build \2) is available: light update, a few KB"),
+    (r"Si scarica solo il programma \(pochi KB\): al termine BeatSync si riapre da solo\. "
+     r"Le impostazioni restano\.", r"Only the program is downloaded (a few KB): when it's done "
+                                     r"BeatSync restarts by itself. Your settings are kept."),
+    (r"Aggiornamento (\S+) \(build (\d+)\) installato: riapro BeatSync",
+     r"Update \1 (build \2) installed: restarting BeatSync"),
+    (r"Aggiornamento installato: chiudi e riapri BeatSync per usarlo\.\n\((.+)\)",
+     r"Update installed: close and reopen BeatSync to use it.\n(\1)"),
+    (r"BeatSync (\S+) \(build (\d+)\): aggiornamento (\S+) \((\S+)\)",
+     r"BeatSync \1 (build \2): update \3 (\4)"),
+    (r"L'aggiornamento (\S+) \(build (\d+)\) non si avvia \((.+)\): messo da parte\.",
+     r"Update \1 (build \2) does not start (\3): set aside."),
     (r"Scaricare BeatSync (\S+) \((.+)\)\?\n\n(.+)",
      lambda m: f"Download BeatSync {m[1]} ({m[2]})?\n\n{T(m[3])}"),
     (r"Al termine si apre il Finder con la nuova app: trascinala in Applicazioni al posto della "
