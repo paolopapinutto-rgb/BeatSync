@@ -20,7 +20,7 @@ def app():
     return QApplication.instance() or QApplication(["BeatSync"])
 
 
-def _pump(app, until=lambda: False, timeout=120, at_least=0.0):
+def _pump(app, until=lambda: True, timeout=120, at_least=0.0):
     t0 = time.time()
     while True:
         app.processEvents()
