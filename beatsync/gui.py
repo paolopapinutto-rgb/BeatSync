@@ -1182,6 +1182,34 @@ class App:
                 self._post("update", *r)
         threading.Thread(target=work, daemon=True).start()
 
+    def check_updates_now(self, parent=None):
+        """Pulsante «Cerca aggiornamenti» (finestra Info): controlla subito su GitHub."""
+        from . import update
+        self._log("Cerco aggiornamenti…")
+
+        def job():
+            light = update.check_light(force=True)
+            if light:
+                return "light", light
+            r = update.check(force=True, with_assets=True)
+            return ("full", r) if r else ("none", None)
+
+        def done(res):
+            kind, info = res
+            if kind == "light":
+                self._show_update_light(info)
+            elif kind == "full":
+                self._show_update(*info)
+            else:
+                self._log(f"Nessun aggiornamento: hai già l'ultima versione ({__version__}, "
+                          f"build {__build__})")
+            if kind != "none":
+                msg = "È disponibile un aggiornamento: premi il pulsante «⬆» nella barra in alto."
+            else:
+                msg = f"Hai già l'ultima versione ({__version__}, build {__build__})."
+            messagebox.showinfo("Aggiorna BeatSync", msg, parent=parent or self.root)
+        self.submit("Cerco aggiornamenti…", job, done, key=("update_check",))
+
     def _show_update_light(self, info):
         self.btn_update.config(text=f"⬆ Aggiorna a {info['versione']}",
                                command=lambda: self.install_update_light(info))
@@ -3030,7 +3058,12 @@ class App:
         for code, name in reversed(i18n.LANGS):
             ttk.Radiobutton(row, text=name, value=code, variable=lang, command=lang_changed,
                             style="About.TRadiobutton").pack(side="right", padx=(self.px(8), 0))
-        ttk.Button(body, text="Chiudi", command=w.destroy).pack(anchor="e")
+        buttons = tk.Frame(body, bg=C["bg"])
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text="Chiudi", command=w.destroy).pack(side="right")
+        ttk.Button(buttons, text="Cerca aggiornamenti",
+                   command=lambda: self.check_updates_now(w)).pack(side="right",
+                                                                padx=(0, self.px(8)))
         w.bind("<Escape>", lambda e: w.destroy())
         w.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_reqwidth()) // 2

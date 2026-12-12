@@ -180,3 +180,16 @@ def test_riga_delle_note(tmp_path):
     riga = riga_release.riga(str(_zip(tmp_path, INIT % 1)))
     m = update._MARK.search("Novità\n\n" + riga)
     assert m and m.groups() == ("9.9.9", "500", "1")
+
+
+def test_prove_controllate_a_ogni_avvio(monkeypatch, tmp_path):
+    """Release normali: una richiesta al giorno. Prove: a ogni controllo."""
+    urls = _release(monkeypatch, tmp_path, NOTE)
+    update.check_light()
+    update.check_light()
+    assert len(urls) == 1
+    urls = _release(monkeypatch, tmp_path / "p", NOTE.replace("0.9.7", "0.9.6"),
+                    canale="v0.9.6-test")
+    update.check_light()
+    update.check_light()
+    assert len(urls) == 2
