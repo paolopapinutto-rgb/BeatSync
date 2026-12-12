@@ -51,7 +51,10 @@ def _state_file():
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     folder = os.path.join(base, "BeatSync")
     os.makedirs(folder, exist_ok=True)
-    return os.path.join(folder, "aggiornamenti.json")
+    # le prove tengono i loro appunti a parte: le versioni normali (anche le vecchie,
+    # che leggono aggiornamenti.json) non devono mai vedere una pre-release di prova
+    return os.path.join(folder, "aggiornamenti_prova.json" if __canale__ else
+                        "aggiornamenti.json")
 
 
 def api_url():
