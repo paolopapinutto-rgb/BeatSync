@@ -1,0 +1,941 @@
+"""Finestra nuova di BeatSync (PySide6), con la grafica di AudioOptimizer.
+
+In costruzione, un passo alla volta (dalla 0.9.6):
+  2. tema, barra in alto, lista dei brani, apertura, analisi ed esportazione  ← qui
+  3. forma d'onda con griglia, cue, selezione e grafico dello stretch
+  4. le cinque schede delle impostazioni
+  5. ascolto, A/B, metronomo, logo di avvio, Info
+Finché non è completa si apre solo se scelta dalla finestra classica (Info → «Prova la
+finestra nuova»); il pulsante «Finestra classica» riporta a quella di prima.
+
+Il lavoro pesante (caricamento, analisi, esportazione) gira in un thread a parte, uno alla
+volta come nella finestra classica; l'interfaccia legge i messaggi ogni 40 ms.
+"""
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+import traceback
+
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QFrame,
+                               QHBoxLayout, QHeaderView, QLabel, QListWidget,
+                               QListWidgetItem, QMainWindow, QMenu, QMessageBox,
+                               QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy,
+                               QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
+                               QTabWidget, QVBoxLayout, QWidget)
+
+from . import __build__, __version__, config, i18n, qt_tema
+from .audio_io import AUDIO_EXT, find_tool
+from .i18n import T
+from .key import camelot
+from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, Settings, Track
+from .warp import rubberband_available
+from .waveform import Peaks
+
+GITHUB = "https://github.com/paolopapinutto-rgb/BeatSync"
+
+
+# ------------------------------------------------------------------ pezzi dell'interfaccia
+def _scheda(nome="scheda"):
+    f = QFrame()
+    f.setObjectName(nome)
+    return f
+
+
+def _etichetta(testo="", nome=None, a_capo=False):
+    lb = QLabel(T(testo) if testo else "")
+    if nome:
+        lb.setObjectName(nome)
+    lb.setWordWrap(a_capo)
+    return lb
+
+
+def _bottone(testo, azione=None, nome=None, suggerimento=None):
+    b = QPushButton(T(testo))
+    if nome:
+        b.setObjectName(nome)
+    if azione:
+        b.clicked.connect(azione)
+    if suggerimento:
+        b.setToolTip(T(suggerimento))
+    b.setCursor(Qt.PointingHandCursor)
+    return b
+
+
+class Logo(QWidget):
+    """La «Q» quadrata: quadrato bianco con il quadratino arancio, su fondo nero."""
+
+    def __init__(self, lato=30):
+        super().__init__()
+        self.setFixedSize(lato, lato)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        s = self.width()
+        p.setPen(QPen(qt_tema.colore("bordo"), 1))
+        p.setBrush(QColor("#0c0d10"))
+        p.drawRoundedRect(QRectF(0.5, 0.5, s - 1, s - 1), s * 0.27, s * 0.27)
+        k = s / 30.0
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor("#ffffff"), 3 * k))
+        p.drawRect(QRectF(8.5 * k, 8.5 * k, 11 * k, 11 * k))
+        p.fillRect(QRectF(19 * k, 19 * k, 5 * k, 5 * k), QColor("#ff8a3d"))
+        p.end()
+
+
+class DelegatoBrani(QStyledItemDelegate):
+    """Riga della lista: pallino del semaforo, nome, BPM e tonalità a destra."""
+
+    def __init__(self, finestra):
+        super().__init__()
+        self.f = finestra
+
+    def sizeHint(self, option, index):
+        return QSize(200, 40)
+
+    def paint(self, p, option, index):
+        t = index.data(Qt.UserRole)
+        if t is None:
+            return
+        c = qt_tema.colori()
+        r = option.rect.adjusted(2, 1, -2, -1)
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        if option.state & QStyle.State_Selected:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(c["selezione"]))
+            p.drawRoundedRect(QRectF(r), 8, 8)
+        elif option.state & QStyle.State_MouseOver:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(c["pannello2"]))
+            p.drawRoundedRect(QRectF(r), 8, 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(c[self.f.colore_stato(t)]))
+        p.drawEllipse(QRectF(r.left() + 10, r.center().y() - 5, 10, 10))
+        destra = self.f.testo_destra(t)
+        fm = option.fontMetrics
+        p.setPen(QColor(c["testo2"]))
+        f2 = p.font()
+        f2.setPointSizeF(max(7.0, f2.pointSizeF() - 1))
+        p.setFont(f2)
+        wd = p.fontMetrics().horizontalAdvance(destra) if destra else 0
+        if destra:
+            p.drawText(QRectF(r.right() - wd - 10, r.top(), wd + 2, r.height()),
+                       Qt.AlignVCenter | Qt.AlignLeft, destra)
+        p.setFont(option.font)
+        p.setPen(QColor(c["testo"]))
+        spazio = r.width() - 30 - wd - 22
+        nome = fm.elidedText(t.name, Qt.ElideMiddle, max(20, spazio))
+        p.drawText(QRectF(r.left() + 30, r.top(), spazio, r.height()),
+                   Qt.AlignVCenter | Qt.AlignLeft, nome)
+        p.restore()
+
+
+class Finestra(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(f"BeatSync {__version__} – " + T("Griglia e Sincronizzazione"))
+        self.tracks = []
+        self.cur = None
+        self.defaults = config.load_defaults(Settings)
+        self.jobs = queue.Queue()
+        self.ui_q = queue.Queue()
+        self._pending = set()
+        self._active = 0
+        self._an_done = self._an_total = 0
+        self._job_label, self._job_t0 = "", None
+        self._update_info = None
+        self._costruisci()
+        self.setAcceptDrops(True)
+        threading.Thread(target=self._worker, daemon=True, name="BeatSync-lavori").start()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(40)
+        self.aggiorna_tutto()
+        self.log("Finestra nuova (in costruzione): lista dei brani, analisi ed esportazione. "
+                 "Forma d'onda, impostazioni e ascolto arrivano nei prossimi passi.")
+        if not find_tool("ffmpeg"):
+            self.log("⚠ ffmpeg non trovato: posso aprire solo file WAV.")
+        QTimer.singleShot(3000, self.cerca_aggiornamenti)
+
+    # ============================================================ costruzione
+    def _costruisci(self):
+        radice = QWidget()
+        radice.setObjectName("radice")
+        self.setCentralWidget(radice)
+        v = QVBoxLayout(radice)
+        v.setContentsMargins(14, 14, 14, 14)
+        v.setSpacing(12)
+        v.addWidget(self._testata())
+        corpo = QHBoxLayout()
+        corpo.setSpacing(12)
+        corpo.addWidget(self._lista(), 0)
+        corpo.addWidget(self._centro(), 1)
+        corpo.addWidget(self._impostazioni(), 0)
+        v.addLayout(corpo, 1)
+        v.addWidget(self._piede())
+        self.resize(1360, 860)
+        self.setMinimumSize(1040, 620)
+        QShortcut(QKeySequence(QKeySequence.Open), self).activated.connect(self.apri_brani)
+        QShortcut(QKeySequence(Qt.Key_Delete), self.lst).activated.connect(self.rimuovi)
+
+    def _testata(self):
+        s = _scheda()
+        h = QHBoxLayout(s)
+        h.setContentsMargins(16, 10, 16, 10)
+        h.setSpacing(10)
+        h.addWidget(Logo())
+        col = QVBoxLayout()
+        col.setSpacing(0)
+        col.addWidget(_etichetta("BeatSync", "titolo"))
+        sub = QLabel(T("Griglia e Sincronizzazione").upper() + f" · {__version__}")
+        sub.setObjectName("sottotitolo")
+        col.addWidget(sub)
+        h.addLayout(col)
+        h.addSpacing(16)
+        h.addWidget(_bottone("Apri brani", self.apri_brani, "primario",
+                             "Apri uno o più brani (Ctrl+O); puoi anche trascinarli qui"))
+        h.addWidget(_bottone("Apri cartella", self.apri_cartella))
+        self.btn_export = _bottone("Esporta", self.esporta_corrente, "primario")
+        h.addWidget(self.btn_export)
+        self.btn_export_all = _bottone("Esporta tutti", self.esporta_tutti)
+        h.addWidget(self.btn_export_all)
+        h.addStretch(1)
+        self.btn_update = _bottone("Aggiorna", self.installa_aggiornamento, "aggiorna")
+        self.btn_update.hide()
+        h.addWidget(self.btn_update)
+        h.addWidget(_bottone("Info", self.info, "piccolo"))
+        h.addWidget(_bottone("Tema", self.cambia_tema, "piccolo", "Tema chiaro o scuro"))
+        h.addWidget(_bottone("Finestra classica", self.finestra_classica, "piccolo",
+                             "Torna alla finestra di prima (BeatSync si riapre)"))
+        return s
+
+    def _lista(self):
+        s = _scheda()
+        s.setFixedWidth(290)
+        v = QVBoxLayout(s)
+        v.setContentsMargins(14, 14, 14, 14)
+        v.setSpacing(10)
+        r = QHBoxLayout()
+        r.addWidget(_etichetta("Brani", "sezione"))
+        r.addStretch(1)
+        self.lbl_conta = _etichetta("", "nota")
+        r.addWidget(self.lbl_conta)
+        v.addLayout(r)
+        self.lst = QListWidget()
+        self.lst.setItemDelegate(DelegatoBrani(self))
+        self.lst.setMouseTracking(True)
+        self.lst.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.lst.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.lst.customContextMenuRequested.connect(self._menu_lista)
+        self.lst.currentRowChanged.connect(self._riga_scelta)
+        v.addWidget(self.lst, 1)
+        self.lbl_vuota = _etichetta("Apri dei brani con «Apri brani», «Apri cartella» "
+                                    "o trascinandoli qui.", "nota", a_capo=True)
+        v.addWidget(self.lbl_vuota)
+        return s
+
+    def _centro(self):
+        s = _scheda()
+        v = QVBoxLayout(s)
+        v.setContentsMargins(16, 14, 16, 14)
+        v.setSpacing(12)
+        top = QHBoxLayout()
+        top.setSpacing(18)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        self.lbl_brano = _etichetta("Nessun brano", "brano")
+        self.lbl_brano.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        col.addWidget(self.lbl_brano)
+        self.lbl_sub = _etichetta("Apri un brano per vedere forma d'onda e griglia", "etichetta")
+        self.lbl_sub.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        col.addWidget(self.lbl_sub)
+        top.addLayout(col, 1)
+
+        def dato(titolo, nome):
+            c = QVBoxLayout()
+            c.setSpacing(0)
+            c.addWidget(_etichetta(titolo, "etichetta"))
+            lb = _etichetta("–", nome)
+            c.addWidget(lb)
+            top.addLayout(c)
+            return lb
+        self.lbl_bpm = dato("BPM", "bpm")
+        self.lbl_key = dato("Tonalità", "valore")
+        self.lbl_badge = _etichetta("", "badge_ok")
+        self.lbl_badge.hide()
+        top.addWidget(self.lbl_badge, 0, Qt.AlignVCenter)
+        v.addLayout(top)
+
+        riq = _scheda("riquadro")
+        riq.setMinimumHeight(220)
+        rv = QVBoxLayout(riq)
+        segn = _etichetta("Qui arriveranno la forma d'onda con la griglia, i cue, la "
+                          "selezione e il grafico dello stretch (prossimo passo).\n"
+                          "Per ascoltare e correggere la griglia, per ora usa la "
+                          "«Finestra classica».", "segnaposto", a_capo=True)
+        segn.setAlignment(Qt.AlignCenter)
+        rv.addWidget(segn)
+        v.addWidget(riq, 1)
+
+        v.addWidget(_etichetta("Registro", "sezione"))
+        self.registro = QPlainTextEdit()
+        self.registro.setReadOnly(True)
+        self.registro.setMaximumBlockCount(2000)
+        self.registro.setFixedHeight(150)
+        v.addWidget(self.registro)
+        return s
+
+    def _impostazioni(self):
+        s = _scheda()
+        s.setFixedWidth(360)
+        v = QVBoxLayout(s)
+        v.setContentsMargins(14, 14, 14, 14)
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        for nome in ("Griglia", "Correzioni", "Effetti", "Export"):
+            w = QWidget()
+            wl = QVBoxLayout(w)
+            wl.setContentsMargins(4, 16, 4, 4)
+            lb = _etichetta("In arrivo nel passo 4.\n\nIntanto valgono le impostazioni "
+                            "salvate: per cambiarle usa la «Finestra classica».",
+                            "segnaposto", a_capo=True)
+            wl.addWidget(lb)
+            wl.addStretch(1)
+            self.tabs.addTab(w, T(nome))
+        an = QWidget()
+        al = QVBoxLayout(an)
+        al.setContentsMargins(4, 12, 4, 4)
+        al.setSpacing(8)
+        self.lbl_an_titolo = _etichetta("", "sezione")
+        al.addWidget(self.lbl_an_titolo)
+        self.tab_an = QTableWidget(0, 2)
+        self.tab_an.horizontalHeader().hide()
+        self.tab_an.verticalHeader().hide()
+        self.tab_an.setShowGrid(False)
+        self.tab_an.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tab_an.setSelectionMode(QAbstractItemView.NoSelection)
+        self.tab_an.setFocusPolicy(Qt.NoFocus)
+        self.tab_an.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tab_an.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        al.addWidget(self.tab_an, 1)
+        self.lbl_avvisi = _etichetta("", "avvisi", a_capo=True)
+        al.addWidget(self.lbl_avvisi)
+        self.tabs.addTab(an, T("Analisi"))
+        self.tabs.setCurrentIndex(4)
+        v.addWidget(self.tabs)
+        return s
+
+    def _piede(self):
+        s = _scheda()
+        h = QHBoxLayout(s)
+        h.setContentsMargins(14, 6, 14, 6)
+        self.lbl_stato = _etichetta("Pronto", "stato")
+        self.lbl_stato.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        h.addWidget(self.lbl_stato, 1)
+        self.prog = QProgressBar()
+        self.prog.setFixedWidth(180)
+        self.prog.setTextVisible(False)
+        self.prog.hide()
+        h.addWidget(self.prog)
+        return s
+
+    # ============================================================ lavori in sottofondo
+    def submit(self, label, fn, on_done=None, key=None):
+        if key is not None:
+            if key in self._pending:
+                return
+            self._pending.add(key)
+        self._active += 1
+        self.jobs.put((label, fn, on_done, key))
+        self._occupato()
+
+    def _worker(self):
+        while True:
+            label, fn, on_done, key = self.jobs.get()
+            self.ui_q.put(("status", label))
+            try:
+                res = fn()
+                self.ui_q.put(("done", on_done, res, key))
+            except Exception as e:  # noqa: BLE001
+                self.ui_q.put(("error", label, e, traceback.format_exc(), key))
+
+    def _post(self, kind, *args):
+        self.ui_q.put((kind, *args))
+
+    def _tick(self):
+        try:
+            while True:
+                msg = self.ui_q.get_nowait()
+                kind = msg[0]
+                if kind == "status":
+                    self._job_label, self._job_t0 = msg[1], time.monotonic()
+                    self.lbl_stato.setText(T(msg[1]))
+                elif kind == "log":
+                    self.log(msg[1])
+                elif kind == "progress":
+                    self._passi(msg[1], msg[2])
+                elif kind == "refresh":
+                    self.aggiorna_tutto()
+                elif kind == "update":
+                    self._mostra_aggiornamento(msg[1])
+                elif kind in ("done", "error"):
+                    self._pending.discard(msg[-1])
+                    self._active = max(0, self._active - 1)
+                    if kind == "done" and msg[1]:
+                        msg[1](msg[2])
+                    elif kind == "error":
+                        self.log(f"✗ {msg[1]}: {msg[2]}")
+                        print(msg[3], file=sys.stderr)
+                        self.aggiorna_tutto()
+                    self._occupato()
+        except queue.Empty:
+            pass
+        if self._active > 0 and self._job_t0 is not None:
+            el = int(time.monotonic() - self._job_t0)
+            if el >= 2:
+                self.lbl_stato.setText(f"{T(self._job_label)}  {el // 60}:{el % 60:02d}")
+
+    def _occupato(self):
+        if self._active > 0:
+            self.prog.show()
+            if self.prog.maximum() != 0 and self._an_total <= 1:
+                self.prog.setRange(0, 0)            # in corso, senza percentuale
+        else:
+            self.prog.hide()
+            self.prog.setRange(0, 0)
+            self._an_done = self._an_total = 0
+            self._job_t0 = None
+            self.lbl_stato.setText(T("Pronto"))
+
+    def _passi(self, fatti, totale):
+        if totale > 1:
+            self.prog.setRange(0, totale)
+            self.prog.setValue(fatti)
+
+    def log(self, testo):
+        self.registro.appendPlainText(time.strftime("%H:%M:%S  ") + T(testo))
+
+    # ============================================================ brani
+    def apri_brani(self):
+        est = " ".join("*" + e for e in AUDIO_EXT)
+        paths, _ = QFileDialog.getOpenFileNames(self, T("Scegli i brani"), "",
+                                                f"{T('Audio')} ({est});;{T('Tutti i file')} (*)")
+        if paths:
+            self.aggiungi(paths)
+
+    def apri_cartella(self, cartella=None):
+        cartella = cartella or QFileDialog.getExistingDirectory(
+            self, T("Scegli la cartella con i brani"))
+        if not cartella:
+            return
+        paths = _audio_in(cartella)
+        if not paths:
+            QMessageBox.information(self, T("Apri cartella"),
+                                    T("Nella cartella non ci sono brani audio."))
+            return
+        if len(paths) > 200 and QMessageBox.question(
+                self, T("Apri cartella"),
+                T(f"La cartella contiene {len(paths)} brani. Aprirli tutti?")) \
+                != QMessageBox.Yes:
+            return
+        self.log(f"Cartella {cartella}: {len(paths)} brani")
+        self.aggiungi(paths)
+
+    def aggiungi(self, paths):
+        if not find_tool("ffmpeg") and any(
+                not p.lower().endswith((".wav", ".wave")) for p in paths):
+            QMessageBox.warning(self, T("ffmpeg mancante"),
+                                T("Senza ffmpeg posso aprire solo file WAV."))
+            paths = [p for p in paths if p.lower().endswith((".wav", ".wave"))]
+        nuovi = []
+        for p in paths:
+            if any(t.path == p for t in self.tracks):
+                continue
+            s = self.defaults.copy()
+            s.bpm, s.min_bpm, s.max_bpm = 0.0, DEFAULT_MIN_BPM, DEFAULT_MAX_BPM
+            t = Track(p, s)
+            self.tracks.append(t)
+            nuovi.append(t)
+        if not nuovi:
+            return
+        self.aggiorna_lista()
+        self.seleziona(nuovi[0])
+        self._an_total += len(nuovi)
+        for t in nuovi:
+            self._analizza(t, prima_volta=True)
+
+    def _analizza(self, t, prima_volta=False):
+        def job():
+            if not t.loaded:
+                self._post("status", f"Carico {t.name}…")
+                t.load()
+                t.peaks_orig = Peaks(t.audio, t.sr)
+                self._post("refresh")
+            n = f" {self._an_done + 1}/{self._an_total}" if self._an_total > 1 else ""
+            ripreso = prima_volta and t.restore()
+            if t.cuts:
+                t.peaks_orig = Peaks(t.audio, t.sr)
+            if ripreso:
+                self._an_done += 1
+                self._post("progress", self._an_done, self._an_total)
+                return t
+            self._post("status", f"Analizzo{n} {t.name}…")
+            try:
+                t.analyze()
+            finally:
+                self._an_done += 1
+                self._post("progress", self._an_done, self._an_total)
+            return t
+
+        def done(tr):
+            p = tr.plan
+            src = " (dalla memoria, senza rianalizzare)" if tr.from_memory else ""
+            self.log(f"{tr.name}{src}: {p.bpm_raw_median:.2f} BPM → {p.bpm_target:g} BPM, "
+                     f"{len(p.bar_src_durations)} battute, stretch "
+                     f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
+            if getattr(tr, "ai_message", None):
+                self.log("  " + tr.ai_message)
+            for w in p.warnings:
+                self.log("  ⚠ " + w)
+            self.aggiorna_tutto()
+
+        t.error = None
+        self.submit(f"Analizzo {t.name}…", self._con_errore(t, job), done,
+                    key=("analyze", id(t)))
+
+    @staticmethod
+    def _con_errore(t, job):
+        def run():
+            try:
+                return job()
+            except Exception as e:
+                t.error = str(e)
+                raise
+        return run
+
+    def rimuovi(self):
+        t = self.cur
+        if not t:
+            return
+        i = self.tracks.index(t)
+        self.tracks.remove(t)
+        self.cur = None
+        self.aggiorna_lista()
+        if self.tracks:
+            self.seleziona(self.tracks[min(i, len(self.tracks) - 1)])
+        else:
+            self.aggiorna_tutto()
+
+    def rianalizza(self, t):
+        t.from_memory = False
+        t.error = None
+        self.log(f"Rianalizzo {t.name} da capo")
+        self._analizza(t)
+        self.aggiorna_lista()
+
+    def _menu_lista(self, pos):
+        item = self.lst.itemAt(pos)
+        if item is None:
+            return
+        t = item.data(Qt.UserRole)
+        self.seleziona(t)
+        m = QMenu(self)
+        a1 = m.addAction(T("Rianalizza"))
+        a2 = m.addAction(T("Rimuovi"))
+        scelta = m.exec(self.lst.viewport().mapToGlobal(pos))
+        if scelta is a1:
+            self.rianalizza(t)
+        elif scelta is a2:
+            self.rimuovi()
+
+    def _riga_scelta(self, riga):
+        if 0 <= riga < len(self.tracks) and self.tracks[riga] is not self.cur:
+            self.seleziona(self.tracks[riga])
+
+    def seleziona(self, t):
+        self.cur = t
+        if t in self.tracks:
+            i = self.tracks.index(t)
+            if self.lst.currentRow() != i:
+                self.lst.setCurrentRow(i)
+        self.aggiorna_tutto()
+
+    # ============================================================ esportazione
+    def esporta_corrente(self):
+        t = self.cur
+        if not (t and t.analyzed):
+            QMessageBox.information(self, T("Esporta"),
+                                    T("Apri e analizza un brano prima di esportare."))
+            return
+        cartella = os.path.dirname(t.path) or "."
+        if t.settings.elastic:
+            ext = os.path.splitext(t.path)[1]
+            out, _ = QFileDialog.getSaveFileName(
+                self, T("Salva la copia con griglia elastica (audio identico all'originale)"),
+                os.path.join(cartella, os.path.basename(t.default_output())),
+                f"{ext.lstrip('.').upper() or 'Audio'} (*{ext})")
+        else:
+            out, _ = QFileDialog.getSaveFileName(
+                self, T("Salva il brano sincronizzato"),
+                os.path.join(cartella, os.path.basename(t.default_output())),
+                "WAV (*.wav);;AIFF (*.aiff *.aif);;FLAC (*.flac);;MP3 (*.mp3)")
+        if out:
+            self._esporta([(t, out)])
+
+    def esporta_tutti(self):
+        if not self.tracks:
+            return
+        r = QMessageBox.question(
+            self, T("Esporta tutti"),
+            T("Salvare ogni file nella stessa cartella del brano originale?\n\n"
+              "Sì = stessa cartella   ·   No = scegli una cartella"),
+            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
+        if r == QMessageBox.Cancel:
+            return
+        cartella = None
+        if r == QMessageBox.No:
+            cartella = QFileDialog.getExistingDirectory(self, T("Cartella di destinazione"))
+            if not cartella:
+                return
+        self._esporta(nomi_di_uscita(self.tracks, cartella))
+
+    def _esporta(self, items):
+        def job():
+            fatti = []
+            for i, (t, out) in enumerate(items, 1):
+                self._post("status", f"Esporto {i}/{len(items)}: {t.name}…")
+                self._post("progress", i - 1, len(items))
+                try:
+                    if not t.analyzed:
+                        t.analyze()
+                    if (not t.settings.elastic and t.settings.engine != "wsola"
+                            and rubberband_available()):
+                        self._post("status", f"Esporto {i}/{len(items)}: {t.name} con Rubber "
+                                             "Band (qualità alta, può richiedere qualche minuto)…")
+                    path, extra = t.export(out)
+                    fatti.append(path)
+                    if t.exported_elastic:
+                        self._post("log", f"✓ {t.name} → {path}  [griglia elastica: copia "
+                                          "identica all'originale]")
+                    else:
+                        self._post("log", f"✓ {t.name} → {path}  [motore: {t.preview_engine}]")
+                    for x in extra:
+                        if x.endswith("_rekordbox.xml") and t.exported_elastic:
+                            self._post("log", f"   griglia DJ: Rekordbox in {x}")
+                        elif x.endswith("_rekordbox.xml"):
+                            self._post("log", f"   griglia DJ: Serato nel file, Rekordbox in {x}")
+                        elif x.endswith("_traktor.nml"):
+                            self._post("log", f"   griglia DJ: Traktor in {x}")
+                        elif x.startswith("("):
+                            self._post("log", f"   {x}")
+                except Exception as e:  # noqa: BLE001
+                    t.error = str(e)
+                    self._post("log", f"✗ {t.name}: {e}")
+                self._post("refresh")
+            self._post("progress", len(items), len(items))
+            return fatti
+
+        def done(lst):
+            self.aggiorna_tutto()
+            if lst:
+                QMessageBox.information(self, T("Esporta"),
+                                        T(f"Esportati {len(lst)} file.") + "\n\n" +
+                                        "\n".join(lst[:8]) + ("\n…" if len(lst) > 8 else ""))
+        self._an_total = max(self._an_total, len(items))
+        self.submit("Esporto…", job, done, key=("export",))
+
+    # ============================================================ aggiornamento della vista
+    def colore_stato(self, t):
+        if t.error:
+            return "rosso"
+        lev, _why = t.reliability()
+        if lev == "verde":
+            return "verde"
+        if lev == "giallo":
+            return "giallo"
+        if lev == "rosso":
+            return "rosso"
+        return "testo2"
+
+    def testo_destra(self, t):
+        if t.error:
+            return T("errore")
+        if t.plan is None:
+            return "…" if (t.loaded or not t.analyzed) else ""
+        d = f"{t.plan.bpm_target:.2f}"
+        if t.key is not None:
+            d += f" · {camelot(t.key)}"
+        return d
+
+    def aggiorna_lista(self):
+        self.lst.blockSignals(True)
+        self.lst.clear()
+        for t in self.tracks:
+            it = QListWidgetItem()
+            it.setData(Qt.UserRole, t)
+            it.setToolTip(t.path)
+            self.lst.addItem(it)
+        if self.cur in self.tracks:
+            self.lst.setCurrentRow(self.tracks.index(self.cur))
+        self.lst.blockSignals(False)
+        n = len(self.tracks)
+        fatti = sum(1 for t in self.tracks if t.plan is not None)
+        self.lbl_conta.setText(T(f"{n} brani · {fatti} analizzati") if n else "")
+        self.lbl_vuota.setVisible(n == 0)
+
+    def aggiorna_tutto(self):
+        if self.lst.count() != len(self.tracks):
+            self.aggiorna_lista()
+        else:
+            self.lst.viewport().update()
+            n = len(self.tracks)
+            fatti = sum(1 for t in self.tracks if t.plan is not None)
+            self.lbl_conta.setText(T(f"{n} brani · {fatti} analizzati") if n else "")
+        self.btn_export.setEnabled(bool(self.cur and self.cur.analyzed))
+        self.btn_export_all.setEnabled(bool(self.tracks))
+        t = self.cur
+        if not t:
+            self.lbl_brano.setText(T("Nessun brano"))
+            self.lbl_sub.setText(T("Apri un brano per vedere forma d'onda e griglia"))
+            self.lbl_bpm.setText("–")
+            self.lbl_key.setText("–")
+            self.lbl_badge.hide()
+            self.lbl_an_titolo.setText("")
+            self.tab_an.setRowCount(0)
+            self.lbl_avvisi.setText("")
+            return
+        self.lbl_brano.setText(t.name)
+        if t.error:
+            sub = T("Errore: ") + t.error
+        elif t.plan is not None:
+            p = t.plan
+            modo = "per battuta" if p.mode == "bar" else "per battito"
+            sub = T(f"{_tempo(t.duration)} · {t.sr} Hz · allineamento {modo}"
+                    + (" · «1» corretto a mano" if t.manual_downbeat else "")
+                    + (" · tagliato" if t.cuts else ""))
+        else:
+            sub = T("Analisi in corso…" if t.loaded else "Caricamento…")
+        self.lbl_sub.setText(sub)
+        self.lbl_sub.setToolTip(t.path)
+        self.lbl_bpm.setText(f"{t.plan.bpm_target:.2f}" if t.plan is not None else "–")
+        self.lbl_key.setText(camelot(t.key) if (t.plan is not None and t.key is not None)
+                             else "–")
+        lev, why = t.reliability()
+        if lev:
+            testo = {"verde": "Affidabile", "giallo": "Da controllare",
+                     "rosso": "Da correggere"}[lev]
+            self.lbl_badge.setText(T(testo))
+            self.lbl_badge.setObjectName("badge_ok" if lev == "verde" else "badge_avviso")
+            self.lbl_badge.style().unpolish(self.lbl_badge)
+            self.lbl_badge.style().polish(self.lbl_badge)
+            self.lbl_badge.show()
+        else:
+            self.lbl_badge.hide()
+        self.lbl_an_titolo.setText(t.name)
+        righe = t.summary_lines()
+        self.tab_an.setRowCount(len(righe))
+        for i, (k, v) in enumerate(righe):
+            a = QTableWidgetItem(T(k))
+            a.setForeground(qt_tema.colore("testo2"))
+            b = QTableWidgetItem(T(v))
+            b.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.tab_an.setItem(i, 0, a)
+            self.tab_an.setItem(i, 1, b)
+        self.tab_an.resizeRowsToContents()
+        avvisi = ["● " + T(w) for w in why if not w.startswith("errore")] \
+            if lev in ("giallo", "rosso") else []
+        if t.plan is not None:
+            avvisi += ["⚠ " + T(w) for w in t.plan.warnings]
+        self.lbl_avvisi.setText("\n".join(avvisi))
+
+    # ============================================================ trascinare file
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        paths = []
+        for u in e.mimeData().urls():
+            p = u.toLocalFile()
+            if os.path.isdir(p):
+                paths += _audio_in(p)
+            elif p.lower().endswith(AUDIO_EXT):
+                paths.append(p)
+        if paths:
+            self.aggiungi(paths)
+
+    # ============================================================ tema, info, finestre
+    def cambia_tema(self):
+        nuovo = "chiaro" if qt_tema.nome_attuale == "scuro" else "scuro"
+        qt_tema.applica(QApplication.instance(), nuovo)
+        config.save_value("tema", nuovo)
+        self.lst.viewport().update()
+        self.update()
+
+    def info(self):
+        box = QMessageBox(self)
+        box.setWindowTitle(T("Info su BeatSync"))
+        box.setTextFormat(Qt.RichText)
+        box.setText(
+            f"<b>BeatSync {__version__}</b> (build {__build__})<br>"
+            f"{T('Griglia e Sincronizzazione')}<br><br>"
+            f"{T('BeatSync mette i brani a tempo fisso.')}<br>"
+            f"<a href='{GITHUB}'>github.com/paolopapinutto-rgb/BeatSync</a><br><br>"
+            f"<b>{T('Realizzato da AudioLab')}</b>")
+        cerca = box.addButton(T("Cerca aggiornamenti"), QMessageBox.ActionRole)
+        box.addButton(T("Chiudi"), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is cerca:
+            self.cerca_aggiornamenti(a_mano=True)
+
+    def finestra_classica(self):
+        config.save_value("finestra", "classica")
+        self.log("Al prossimo avvio si apre la finestra classica")
+        if riavvia():
+            self.close()
+        else:
+            QMessageBox.information(self, T("Finestra classica"),
+                                    T("Chiudi e riapri BeatSync per tornare alla "
+                                      "finestra classica."))
+
+    # ============================================================ aggiornamenti
+    def cerca_aggiornamenti(self, a_mano=False):
+        from . import update
+
+        def job():
+            light = update.check_light(force=a_mano)
+            if light:
+                return light
+            full = update.check(force=a_mano, with_assets=True)
+            if full:
+                return {"versione": full[0], "pagina": full[1], "completo": True}
+            return None
+
+        def done(info):
+            if info:
+                self._mostra_aggiornamento(info)
+            if a_mano:
+                QMessageBox.information(
+                    self, T("Aggiorna BeatSync"),
+                    T("È disponibile un aggiornamento: premi il pulsante «⬆» nella barra in "
+                      "alto.") if info else
+                    T(f"Hai già l'ultima versione ({__version__}, build {__build__})."))
+        if a_mano:
+            self.submit("Cerco aggiornamenti…", job, done, key=("update_check",))
+        else:
+            def bg():
+                try:
+                    r = job()
+                except Exception:  # noqa: BLE001
+                    r = None
+                if r:
+                    self._post("update", r)
+            threading.Thread(target=bg, daemon=True).start()
+
+    def _mostra_aggiornamento(self, info):
+        self._update_info = info
+        self.btn_update.setText(T(f"⬆ Aggiorna a {info['versione']}"))
+        self.btn_update.show()
+        if info.get("completo"):
+            self.log(f"È disponibile BeatSync {info['versione']}: {info['pagina']}")
+        else:
+            self.log(f"È disponibile BeatSync {info['versione']} (build {info['build']}): "
+                     "aggiornamento leggero, pochi KB")
+
+    def installa_aggiornamento(self):
+        import webbrowser
+        from . import update
+        info = self._update_info
+        if not info:
+            return
+        if info.get("completo"):
+            webbrowser.open(info["pagina"])
+            return
+        if QMessageBox.question(
+                self, T("Aggiorna BeatSync"),
+                T(f"Scaricare BeatSync {info['versione']} (build {info['build']})?\n\n"
+                  "Si scarica solo il programma (pochi KB): al termine BeatSync si riapre da "
+                  "solo. Le impostazioni restano.")) != QMessageBox.Yes:
+            return
+        self.btn_update.setEnabled(False)
+
+        def job():
+            return update.download_light(info)
+
+        def done(det):
+            self.log(f"Aggiornamento {det['versione']} (build {det['build']}) installato: "
+                     "riapro BeatSync")
+            if riavvia():
+                self.close()
+        self.submit("Scarico l'aggiornamento…", job, done, key=("update",))
+
+
+# ------------------------------------------------------------------ funzioni di servizio
+def _tempo(t):
+    t = max(0.0, float(t or 0))
+    return f"{int(t // 60)}:{int(t % 60):02d}"
+
+
+def _audio_in(cartella):
+    """Brani audio in una cartella e nelle sottocartelle (senza le copie già esportate)."""
+    paths = []
+    for d, _dirs, files in os.walk(cartella):
+        for f in sorted(files):
+            low = f.lower()
+            stem = os.path.splitext(low)[0]
+            if low.endswith(AUDIO_EXT) and not stem.endswith(("_sync", "_click")) \
+                    and not low.startswith("._"):
+                paths.append(os.path.join(d, f))
+    return paths
+
+
+def nomi_di_uscita(tracks, cartella=None):
+    """(brano, file di uscita) per «Esporta tutti», senza due file con lo stesso nome."""
+    items, usati = [], set()
+    for t in tracks:
+        if t.error:
+            continue
+        out = t.default_output(cartella)
+        if out.lower() in usati:
+            stem, ext = os.path.splitext(t.name)
+            oext = os.path.splitext(out)[1]
+            out = os.path.join(os.path.dirname(out), f"{stem}_{ext.lstrip('.')}_sync{oext}")
+        n = 2
+        while out.lower() in usati:
+            base, oext = os.path.splitext(out)
+            out = base + f"_{n}{oext}"
+            n += 1
+        usati.add(out.lower())
+        items.append((t, out))
+    return items
+
+
+def riavvia():
+    """Riapre BeatSync; True se è partito (chi chiama chiude la finestra)."""
+    try:
+        if getattr(sys, "frozen", False):
+            from . import update
+            update.restart()
+        else:
+            subprocess.Popen([sys.executable, "-m", "beatsync"], close_fds=True,
+                             cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def main():
+    """Apre la finestra nuova. Restituisce il codice di uscita di Qt."""
+    i18n.set_language(config.load_value("lingua", "it"))
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName("BeatSync")
+    qt_tema.applica(app, config.load_value("tema", "scuro"))
+    w = Finestra()
+    w.show()
+    return app.exec()

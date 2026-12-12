@@ -32,6 +32,12 @@ def _dpi_aware():
 def show():
     """Apre il logo. Restituisce un oggetto da passare a close(), o None."""
     try:
+        from . import config
+        if config.load_value("finestra", "classica") == "nuova":
+            return None          # finestra nuova (Qt): niente Tk in questo avvio
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         import tkinter as tk
         _dpi_aware()
         r = tk.Tk()

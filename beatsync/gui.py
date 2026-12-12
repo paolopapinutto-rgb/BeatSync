@@ -3064,12 +3064,42 @@ class App:
         ttk.Button(buttons, text="Cerca aggiornamenti",
                    command=lambda: self.check_updates_now(w)).pack(side="right",
                                                                 padx=(0, self.px(8)))
+        ttk.Button(buttons, text="Prova la finestra nuova",
+                   command=self.try_new_window).pack(side="left")
         w.bind("<Escape>", lambda e: w.destroy())
         w.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_reqwidth()) // 2
         y = self.root.winfo_rooty() + (self.root.winfo_height() - w.winfo_reqheight()) // 3
         w.geometry(f"+{max(0, x)}+{max(0, y)}")
         return w
+
+    def try_new_window(self):
+        """La finestra nuova (PySide6, in costruzione): vale dal riavvio, che si fa subito."""
+        try:
+            import PySide6  # noqa: F401
+        except Exception:  # noqa: BLE001
+            messagebox.showinfo("Finestra nuova", "La finestra nuova richiede la versione "
+                                "completa di BeatSync 0.9.6 o più recente.")
+            return
+        if not messagebox.askyesno(
+                "Finestra nuova",
+                "Provare la finestra nuova? È ancora in costruzione: per ora ci sono la lista "
+                "dei brani, l'analisi e l'esportazione. Con «Finestra classica» torni qui.\n\n"
+                "BeatSync si riapre."):
+            return
+        config.save_value("finestra", "nuova")
+        try:
+            from . import update
+            if getattr(sys, "frozen", False):
+                update.restart()
+            else:
+                import subprocess
+                subprocess.Popen([sys.executable, "-m", "beatsync"], close_fds=True,
+                                 cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        except Exception as e:  # noqa: BLE001
+            messagebox.showinfo("Finestra nuova", f"Chiudi e riapri BeatSync.\n({e})")
+            return
+        self.root.after(300, self._quit)
 
     def show_help(self):
         messagebox.showinfo("Guida rapida", (
@@ -3108,6 +3138,8 @@ def main():
             sys.stderr = f
         if sys.stdout is None:
             sys.stdout = f
+    if config.load_value("finestra", "classica") == "nuova" and _finestra_nuova():
+        return
     try:
         _run()
     except Exception:
@@ -3122,6 +3154,24 @@ def main():
         except Exception:
             pass
         raise
+
+
+def _finestra_nuova():
+    """Finestra nuova (PySide6), se scelta in Info. → True se è partita. Se Qt manca o
+    la finestra non si apre, si torna alla classica (e la scelta si cancella)."""
+    try:
+        from . import qt_finestra
+    except Exception:  # noqa: BLE001  PySide6 assente (es. dal codice senza Qt)
+        traceback.print_exc()
+        config.save_value("finestra", "classica")
+        return False
+    try:
+        qt_finestra.main()
+        return True
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        config.save_value("finestra", "classica")
+        return False
 
 
 def _run():
