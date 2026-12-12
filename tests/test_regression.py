@@ -162,3 +162,24 @@ def test_steady_fit_rejects_slow_drift_at_end():
         assert steady_tempo_fit(fixed, ok) is not None
         drift = fixed + np.clip((k - 680) / 120, 0, 1) * 0.050
         assert steady_tempo_fit(drift, ok) is None
+
+
+def test_tempo_between_two_frames():
+    """Un battito che cade a metà tra due frame (116 BPM ≈ 44,5 frame) non deve perdere
+    contro i due terzi del tempo (77 BPM, su un frame intero): il caso di «Chilly - For
+    Your Love», letto a 77 BPM fino alla 0.9.6."""
+    from beatsync.analysis import FPS, estimate_tempo
+    period = 60.0 * FPS / 116.0
+    n = int(period * 400)
+    env = np.zeros(n)
+    rng = np.random.default_rng(4)
+    for k in range(int(n / period) - 1):
+        x = k * period
+        i = int(x)
+        env[i] += 1.0 - (x - i)          # impulso diviso tra i due frame vicini
+        env[i + 1] += x - i
+        if k % 3 == 0:                   # accento ogni tre battiti (dà forza a 77 BPM)
+            env[i] += 0.6
+    env += 0.05 * rng.random(n)
+    bpm, _period = estimate_tempo(env, low=env)
+    assert abs(bpm - 116.0) < 0.6, bpm
