@@ -504,6 +504,8 @@ class Finestra(QMainWindow):
                      f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
             if getattr(tr, "ai_message", None):
                 self.log("  " + tr.ai_message)
+            if not tr.from_memory and tr.timings_text():
+                self.log("  " + tr.timings_text())
             for w in p.warnings:
                 self.log("  ⚠ " + w)
             self.aggiorna_tutto()

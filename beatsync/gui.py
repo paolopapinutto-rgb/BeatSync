@@ -1450,6 +1450,8 @@ class App:
                       f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
             if getattr(tr, "ai_message", None):
                 self._log("  " + tr.ai_message)
+            if not tr.from_memory and tr.timings_text():
+                self._log("  " + tr.timings_text())
             for w in p.warnings:
                 self._log("  ⚠ " + w)
             if tr is self.cur and first_time:

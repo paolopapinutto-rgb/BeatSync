@@ -197,6 +197,7 @@ class Track:
         self._smooth_cache = None      # (chiave, battiti lisci) della griglia elastica
         self.from_memory = False       # analisi ripresa dal file di memoria
         self.ai_message = None         # cosa ha fatto l'AI all'ultima analisi
+        self.timings = {}              # durata delle fasi dell'ultima analisi (s), per il registro
         self.cuts = []                 # tagli a mano: (inizio, fine) in s, uno dopo l'altro
         self._audio_full = None        # brano com'è nel file, senza tagli
         self.cues = []                 # hot cue a mano: {"num", "t" (s, brano originale), "color"}
@@ -272,8 +273,10 @@ class Track:
     # ------------------------------------------------------------ passi
     def load(self):
         if not self.loaded:
+            t0 = time.perf_counter()
             self._audio_full, self.sr = load_audio(self.path)
             self.audio = apply_cuts(self._audio_full, self.sr, self.cuts)
+            self._t_load = time.perf_counter() - t0      # va nei tempi dell'analisi che segue
 
     # ------------------------------------------------------------ tagli
     @property
@@ -322,9 +325,17 @@ class Track:
     def analyze(self):
         self.load()
         s = self.settings
+        tm = {}
+        if getattr(self, "_t_load", None) is not None:
+            tm["caricamento"], self._t_load = self._t_load, None
+        t0 = time.perf_counter()
         self.analysis = analyze(self.audio, self.sr, bpb=s.bpb,
                                 min_bpm=s.min_bpm, max_bpm=s.max_bpm)
+        t1 = time.perf_counter()
+        tm["analisi"] = t1 - t0
         self.detect_key()
+        t0 = time.perf_counter()
+        tm["tonalità"] = t0 - t1
         self.ai_message = None
         want_beats, want_down = getattr(s, "ai_beats", True), getattr(s, "ai_downbeat", False)
         if want_beats or want_down:
@@ -333,8 +344,19 @@ class Track:
             if want_beats and not want_down and not ai.available()[0]:
                 self.ai_message = None           # senza modello: solo l'analisi classica, in silenzio
             else:
+                if ai.available()[0] and ai._session is None:
+                    try:                                  # il modello si carica una volta sola
+                        ai.session()
+                    except Exception:  # noqa: BLE001  l'errore lo racconta improve_analysis
+                        pass
+                    t1 = time.perf_counter()
+                    tm["caricamento modello AI"] = t1 - t0
+                    t0 = t1
                 self.ai_message = ai.improve_analysis(self.analysis, to_mono(self.audio), self.sr,
                                                       beats=want_beats, downbeat=want_down)
+                t1 = time.perf_counter()
+                tm["battiti AI"] = t1 - t0
+                t0 = t1
         # controllo di coerenza: niente battiti doppi né buchi
         from .analysis import check_beats
         an = self.analysis
@@ -354,7 +376,21 @@ class Track:
         self.error = None
         self.from_memory = False
         self.replan()
+        t1 = time.perf_counter()
+        tm["griglia"] = t1 - t0
         self.remember()
+        tm["memoria"] = time.perf_counter() - t1
+        self.timings = tm
+
+    def timings_text(self):
+        """«Tempi: caricamento 2,1 s · analisi 3,4 s · AI 41,0 s · … · totale 47,9 s»,
+        o "" se l'ultima analisi non è stata fatta adesso (ripresa dalla memoria)."""
+        tm = getattr(self, "timings", None) or {}
+        if "analisi" not in tm:
+            return ""
+        parti = [f"{k} {v:.1f} s".replace(".", ",") for k, v in tm.items() if v >= 0.05]
+        parti.append(f"totale {sum(tm.values()):.1f} s".replace(".", ","))
+        return "Tempi: " + " · ".join(parti)
 
     # ------------------------------------------------------------ memoria
     def memory_entry(self):

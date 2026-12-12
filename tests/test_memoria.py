@@ -218,3 +218,20 @@ def test_memory_file_hidden_on_windows(src, count):
     t.shift_downbeat(1)                     # riscrivere un file nascosto deve funzionare
     assert ctypes.windll.kernel32.GetFileAttributesW(mem) & 0x02
     assert _open(src).analysis.downbeat_phase == t.analysis.downbeat_phase
+
+
+def test_tempi_delle_fasi(tmp_path):
+    """Dopo un'analisi il registro può dire quanto è durata ogni fase."""
+    import synth
+    from beatsync.session import Settings, Track
+    from beatsync.wavtags import write_wav
+    audio, sr, _ = synth.live(bars=8)
+    p = tmp_path / "t.wav"
+    write_wav(str(p), audio, sr, bits=16)
+    t = Track(str(p), Settings())
+    t.load()
+    t.analyze()
+    testo = t.timings_text()
+    assert testo.startswith("Tempi: caricamento ") and "analisi" in testo and "totale" in testo
+    t.analyze()                                   # rianalisi: niente caricamento
+    assert "caricamento" not in t.timings_text() and "analisi" in t.timings_text()
