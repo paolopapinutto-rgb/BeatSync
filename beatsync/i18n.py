@@ -221,6 +221,7 @@ EN = {
     "Cerca aggiornamenti": "Check for updates",
     "AI non necessaria: analisi classica sicura": "AI not needed: classic analysis is sure",
     "Taglia": "Cut", "Annulla taglio": "Undo cut", "Stretch per battuta": "Stretch per bar",
+    "Allontana (Ctrl+rotella)": "Zoom out (Ctrl+wheel)", "Avvicina (Ctrl+rotella)": "Zoom in (Ctrl+wheel)",
     "Anteprima non riuscita: ": "Preview failed: ",
     "clic su una barra per andarci · rosso = oltre il limite":
         "click a bar to go there · red = over the limit",
