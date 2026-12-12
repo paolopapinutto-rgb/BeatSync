@@ -293,11 +293,13 @@ class Finestra(QMainWindow):
 
     def _impostazioni(self):
         s = _scheda()
-        s.setFixedWidth(360)
+        s.setFixedWidth(380)
         v = QVBoxLayout(s)
         v.setContentsMargins(14, 14, 14, 14)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        self.tabs.setUsesScrollButtons(False)       # le cinque schede stanno tutte in una riga
+        self.tabs.tabBar().setExpanding(True)
         for nome in ("Griglia", "Correzioni", "Effetti", "Export"):
             w = QWidget()
             wl = QVBoxLayout(w)
@@ -321,6 +323,7 @@ class Finestra(QMainWindow):
         self.tab_an.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.tab_an.setSelectionMode(QAbstractItemView.NoSelection)
         self.tab_an.setFocusPolicy(Qt.NoFocus)
+        self.tab_an.setWordWrap(False)
         self.tab_an.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tab_an.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         al.addWidget(self.tab_an, 1)
