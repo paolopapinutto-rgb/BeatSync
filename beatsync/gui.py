@@ -15,7 +15,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
 
-from . import __version__, config, i18n
+from . import __build__, __version__, config, i18n
 from .i18n import T
 from .audio_io import AUDIO_EXT, find_tool
 from .djgrid import CUE_COLORS, MAX_CUES, cue_hex
@@ -1173,10 +1173,60 @@ class App:
         """In sottofondo: se su GitHub c'è una versione più nuova compare un pulsante."""
         def work():
             from . import update
+            light = update.check_light()
+            if light:
+                self._post("update_light", light)
+                return
             r = update.check(with_assets=True)
             if r:
                 self._post("update", *r)
         threading.Thread(target=work, daemon=True).start()
+
+    def _show_update_light(self, info):
+        self.btn_update.config(text=f"⬆ Aggiorna a {info['versione']}",
+                               command=lambda: self.install_update_light(info))
+        self.toolbar.show(self.btn_update)
+        self.root.after_idle(self._refine_minsize)
+        self._log(f"È disponibile BeatSync {info['versione']} (build {info['build']}): "
+                  "aggiornamento leggero, pochi KB")
+
+    def install_update_light(self, info):
+        """Aggiornamento leggero: scarica solo il codice (pochi KB), lo controlla, lo mette
+        nella cartella app e riapre BeatSync. Quella di prima resta in app_precedente."""
+        import webbrowser
+        from . import update
+        if not messagebox.askyesno(
+                "Aggiorna BeatSync",
+                f"Scaricare BeatSync {info['versione']} (build {info['build']})?\n\n"
+                "Si scarica solo il programma (pochi KB): al termine BeatSync si riapre da "
+                "solo. Le impostazioni restano."):
+            return
+        self.btn_update.state(["disabled"])
+
+        def job():
+            try:
+                return True, update.download_light(info)
+            except Exception as e:  # noqa: BLE001
+                return False, e
+
+        def done(res):
+            ok, det = res
+            self.btn_update.state(["!disabled"])
+            if not ok:
+                self._log(f"Aggiornamento non riuscito ({det}): apro la pagina della versione")
+                if info.get("pagina"):
+                    webbrowser.open(info["pagina"])
+                return
+            self._log(f"Aggiornamento {det['versione']} (build {det['build']}) installato: "
+                      "riapro BeatSync")
+            try:
+                update.restart()
+            except Exception as e:  # noqa: BLE001
+                messagebox.showinfo("Aggiorna BeatSync", "Aggiornamento installato: chiudi e "
+                                    f"riapri BeatSync per usarlo.\n({e})")
+                return
+            self.root.after(600, self.root.destroy)
+        self.submit("Scarico l'aggiornamento…", job, done, key=("update",))
 
     def _show_update(self, tag, url, assets=None):
         self.btn_update.config(text=f"⬆ Nuova versione {tag}",
@@ -1250,6 +1300,8 @@ class App:
                     self._set_batch(msg[1], msg[2])
                 elif kind == "update":
                     self._show_update(*msg[1:])
+                elif kind == "update_light":
+                    self._show_update_light(msg[1])
                 elif kind == "refresh":
                     self.refresh_all()
                 elif kind in ("done", "error"):
@@ -3048,6 +3100,11 @@ def _run():
             pass
     root = tk.Tk()
     app = App(root)
+    origine = os.environ.get("BEATSYNC_ORIGINE")
+    if origine and origine != "interna":
+        app._log(f"BeatSync {__version__} (build {__build__}): {origine}")
+    if os.environ.get("BEATSYNC_AVVISO"):
+        app._log(os.environ["BEATSYNC_AVVISO"])
     root.after(3000, app.check_updates)
     root.mainloop()
 

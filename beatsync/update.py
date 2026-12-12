@@ -5,22 +5,34 @@ Si disattiva con la variabile d'ambiente BEATSYNC_NO_UPDATE=1.
 
 Aggiornamento in un clic: si scarica il pacchetto giusto per questo computer
 (Windows: l'installer; Mac: lo zip per Intel o Apple Silicon) e lo si apre.
+
+Aggiornamento leggero (dalla 0.9.6): se la release contiene BeatSync_App.zip (solo il
+codice, pochi KB) e la base installata gli basta, si scarica solo quello, si controlla
+(impronta SHA-256 di GitHub, contenuto, codice Python valido) e lo si mette nella
+cartella app dei dati dell'utente; la versione di prima resta in app_precedente.
+Al prossimo avvio la base (base/avvio.py) usa la cartella app.
 """
+import hashlib
 import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 
-from . import __version__
+from . import __build__, __canale__, __version__
 
 REPO = "paolopapinutto-rgb/BeatSync"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES = f"https://github.com/{REPO}/releases/latest"
+APP_ZIP = "BeatSync_App.zip"
+# riga nascosta nelle note della release, scritta da GitHub Actions
+_MARK = re.compile(r"beatsync-app\s+versione=(\S+)\s+build=(\d+)\s+base=(\d+)")
 
 
 def parse_version(v):
@@ -42,37 +54,200 @@ def _state_file():
     return os.path.join(folder, "aggiornamenti.json")
 
 
+def api_url():
+    """Le versioni di prova guardano la loro pre-release, le altre l'ultima release."""
+    if __canale__:
+        return f"https://api.github.com/repos/{REPO}/releases/tags/{__canale__}"
+    return API
+
+
+def _release(force=False, timeout=5.0):
+    """Dati della release (al massimo una richiesta al giorno, il resto dalla memoria):
+    dict(tag, url, assets, digests, app). Senza rete: None."""
+    path = _state_file()
+    state = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            state = {}
+    if (not force and state.get("api", API) == api_url()
+            and time.time() - state.get("last_check", 0) < 24 * 3600):
+        return state
+    req = urllib.request.Request(api_url(), headers={"Accept": "application/vnd.github+json",
+                                                     "User-Agent": "BeatSync"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.load(r)
+    assets, digests = {}, {}
+    for a in data.get("assets", []):
+        if a.get("browser_download_url"):
+            assets[a.get("name", "")] = a["browser_download_url"]
+            if str(a.get("digest") or "").startswith("sha256:"):
+                digests[a.get("name", "")] = a["digest"][7:].lower()
+    m = _MARK.search(data.get("body") or "")
+    app = ({"versione": m.group(1), "build": int(m.group(2)), "base": int(m.group(3))}
+           if m else None)
+    state = {"last_check": time.time(), "api": api_url(), "tag": data.get("tag_name", ""),
+             "url": data.get("html_url") or RELEASES, "assets": assets, "digests": digests,
+             "app": app}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    return state
+
+
 def check(force=False, timeout=5.0, with_assets=False):
     """Restituisce (versione, pagina) se su GitHub c'è una versione più nuova, altrimenti None.
     Con with_assets=True: (versione, pagina, {nome file: link per scaricarlo}).
     Non solleva mai eccezioni: senza rete o con GitHub irraggiungibile risponde None."""
-    if os.environ.get("BEATSYNC_NO_UPDATE"):
+    if os.environ.get("BEATSYNC_NO_UPDATE") or __canale__:
         return None
     try:
-        path = _state_file()
-        state = {}
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                state = json.load(f)
-        if not force and time.time() - state.get("last_check", 0) < 24 * 3600:
-            tag, url, assets = state.get("tag"), state.get("url"), state.get("assets", {})
-            if not (tag and is_newer(tag)):
-                return None
-            return (tag, url, assets) if with_assets else (tag, url)
-        req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json",
-                                                   "User-Agent": "BeatSync"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = json.load(r)
-        tag, url = data.get("tag_name", ""), data.get("html_url") or RELEASES
-        assets = {a.get("name", ""): a.get("browser_download_url", "")
-                  for a in data.get("assets", []) if a.get("browser_download_url")}
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"last_check": time.time(), "tag": tag, "url": url, "assets": assets}, f)
+        st = _release(force, timeout)
+        tag, url, assets = st.get("tag"), st.get("url"), st.get("assets", {})
         if not (tag and is_newer(tag)):
             return None
         return (tag, url, assets) if with_assets else (tag, url)
     except Exception:  # noqa: BLE001
         return None
+
+
+def base_version():
+    """Base (exe) in uso: la scrive base/avvio.py; 0 = programma avviato dal codice."""
+    try:
+        return int(os.environ.get("BEATSYNC_BASE", "0"))
+    except ValueError:
+        return 0
+
+
+def check_light(force=False, timeout=5.0):
+    """Aggiornamento leggero disponibile? → dict(versione, build, url, sha256, pagina)
+    oppure None (niente di nuovo, base troppo vecchia, programma dal codice, senza rete)."""
+    if os.environ.get("BEATSYNC_NO_UPDATE") or not base_version():
+        return None
+    try:
+        st = _release(force, timeout)
+    except Exception:  # noqa: BLE001
+        return None
+    app, assets = st.get("app"), st.get("assets", {})
+    if not app or APP_ZIP not in assets:
+        return None
+    if app["build"] <= __build__ or app["base"] > base_version():
+        return None
+    if not __canale__ and not is_newer(app["versione"]) and app["versione"] != __version__:
+        return None             # mai tornare a una versione più vecchia
+    return {"versione": app["versione"], "build": app["build"], "url": assets[APP_ZIP],
+            "sha256": st.get("digests", {}).get(APP_ZIP), "pagina": st.get("url")}
+
+
+def app_root():
+    """Cartella dei dati di BeatSync, che contiene app e app_precedente
+    (la stessa di base/avvio.py: cartella_dati)."""
+    env = os.environ.get("BEATSYNC_APP_DIR")
+    if env:
+        return env
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "BeatSync")
+    if sys.platform.startswith("win"):
+        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "BeatSync")
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or
+                        os.path.join(os.path.expanduser("~"), ".local", "share"), "BeatSync")
+
+
+class UpdateError(Exception):
+    pass
+
+
+def _info_in(testo):
+    def campo(nome):
+        m = re.search(r"^%s\s*=\s*['\"]?([^'\"\n#]+?)['\"]?\s*(#.*)?$" % nome, testo, re.M)
+        return m.group(1).strip() if m else None
+    try:
+        return {"versione": campo("__version__"), "build": int(campo("__build__") or 0),
+                "base": int(campo("BASE_MINIMA") or 1)}
+    except ValueError:
+        raise UpdateError("numero di compilazione non valido")
+
+
+def install_app_zip(zip_path, sha256=None, root=None, base=None):
+    """Controlla lo zip e lo mette nella cartella app (quella di prima → app_precedente).
+    → dict(versione, build). Se qualcosa non va: UpdateError e niente viene toccato."""
+    root = root or app_root()
+    base = base_version() if base is None else base
+    if sha256:
+        h = hashlib.sha256()
+        with open(zip_path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 16), b""):
+                h.update(b)
+        if h.hexdigest().lower() != sha256.lower():
+            raise UpdateError("lo zip scaricato non corrisponde all'impronta di GitHub")
+    try:
+        z = zipfile.ZipFile(zip_path)
+    except zipfile.BadZipFile:
+        raise UpdateError("lo zip scaricato è rovinato")
+    with z:
+        names = [n.replace("\\", "/") for n in z.namelist()]
+        for n in names:
+            if n.startswith("/") or ":" in n or ".." in n.split("/") or not n.startswith("app/"):
+                raise UpdateError(f"percorso non valido nello zip: {n}")
+        if z.testzip() is not None:
+            raise UpdateError("lo zip scaricato è rovinato")
+        try:
+            info = _info_in(z.read("app/beatsync/__init__.py").decode("utf-8"))
+        except KeyError:
+            raise UpdateError("nello zip manca app/beatsync/__init__.py")
+        if info["base"] > base:
+            raise UpdateError(f"serve la base {info['base']} (questa è la {base}): "
+                              "scarica il pacchetto completo")
+        for n in names:                  # codice Python valido (niente file troncati)
+            if n.endswith(".py"):
+                try:
+                    compile(z.read(n).decode("utf-8"), n, "exec")
+                except (SyntaxError, UnicodeDecodeError, ValueError) as e:
+                    raise UpdateError(f"{n} non è valido: {e}")
+        os.makedirs(root, exist_ok=True)
+        temp = tempfile.mkdtemp(prefix="aggiorna_", dir=root)
+        try:
+            z.extractall(temp)
+            nuova = os.path.join(temp, "app")
+            app = os.path.join(root, "app")
+            vecchia = os.path.join(root, "app_precedente")
+            if os.path.isdir(app):
+                shutil.rmtree(vecchia, ignore_errors=True)
+                os.replace(app, vecchia)
+            try:
+                os.replace(nuova, app)
+            except OSError:
+                if os.path.isdir(vecchia) and not os.path.isdir(app):
+                    os.replace(vecchia, app)        # si rimette quella di prima
+                raise
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+    return info
+
+
+def download_light(info, progress=None):
+    """Scarica e installa l'aggiornamento leggero descritto da check_light()."""
+    fd, path = tempfile.mkstemp(suffix=".zip")
+    os.close(fd)
+    try:
+        download(info["url"], path, progress)
+        return install_app_zip(path, info.get("sha256"))
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def restart():
+    """Riapre BeatSync (il programma compilato); chi chiama chiude la finestra."""
+    exe = sys.executable
+    if sys.platform == "darwin" and ".app/Contents/MacOS/" in exe:
+        app = exe[:exe.index(".app/") + 4]
+        subprocess.Popen(["open", "-n", app], close_fds=True)
+    else:
+        subprocess.Popen([exe], close_fds=True)
 
 
 def asset_for_this_computer(assets, plat=None, machine=None):
