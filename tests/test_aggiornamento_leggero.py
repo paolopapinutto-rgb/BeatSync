@@ -158,7 +158,8 @@ def test_base_legge_le_info(tmp_path):
     avvio = _avvio()
     (tmp_path / "beatsync").mkdir()
     (tmp_path / "beatsync" / "__init__.py").write_text(
-        open(os.path.join(RADICE, "beatsync", "__init__.py"), encoding="utf-8").read())
+        open(os.path.join(RADICE, "beatsync", "__init__.py"), encoding="utf-8").read(),
+        encoding="utf-8")
     import beatsync
     assert avvio.leggi_info(str(tmp_path)) == {"versione": beatsync.__version__,
                                                "build": beatsync.__build__,

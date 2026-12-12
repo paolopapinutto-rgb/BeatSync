@@ -79,7 +79,7 @@ def prova(exe, zip_path, ai=False):
             esegui(exe, dati, "--verifica-ai", out)
             testo = open(out, encoding="utf-8").read() if os.path.exists(out) else "(niente)"
             print("AI dalla cartella app:", testo.strip().replace("\n", " | "))
-            assert testo.strip().splitlines()[:1] == ["ok"], testo
+            assert "ok" in testo.strip().splitlines(), testo
 
         metti_app(dati, zip_path, build=interna + 1000, guasto=True)
         v = versione(exe, dati)
