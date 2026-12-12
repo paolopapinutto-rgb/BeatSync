@@ -193,3 +193,12 @@ def test_prove_controllate_a_ogni_avvio(monkeypatch, tmp_path):
     update.check_light()
     update.check_light()
     assert len(urls) == 2
+
+
+def test_prove_con_appunti_a_parte(monkeypatch, tmp_path):
+    """La prova non scrive in aggiornamenti.json (lo leggono anche le versioni vecchie)."""
+    _release(monkeypatch, tmp_path, NOTE.replace("0.9.7", "0.9.6"), canale="v0.9.6-test")
+    update.check_light()
+    cartella = tmp_path / "BeatSync"
+    assert (cartella / "aggiornamenti_prova.json").is_file()
+    assert not (cartella / "aggiornamenti.json").exists()
