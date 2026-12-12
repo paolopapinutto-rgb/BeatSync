@@ -191,7 +191,7 @@ class Finestra(QMainWindow):
         v.addLayout(corpo, 1)
         v.addWidget(self._piede())
         self.resize(1360, 880)
-        self.setMinimumSize(1040, 700)
+        self.setMinimumSize(1180, 700)
         QShortcut(QKeySequence(QKeySequence.Open), self).activated.connect(self.apri_brani)
         QShortcut(QKeySequence(Qt.Key_Delete), self).activated.connect(self._tasto_canc)
         QShortcut(QKeySequence(Qt.Key_Escape), self).activated.connect(self._tasto_esc)
@@ -230,7 +230,7 @@ class Finestra(QMainWindow):
 
     def _lista(self):
         s = _scheda()
-        s.setFixedWidth(290)
+        s.setFixedWidth(250)
         v = QVBoxLayout(s)
         v.setContentsMargins(14, 14, 14, 14)
         v.setSpacing(10)
@@ -307,7 +307,11 @@ class Finestra(QMainWindow):
         for testo, azione in (("−", lambda: self.zoom(1.5)), ("+", lambda: self.zoom(1 / 1.5)),
                               ("8 battute", lambda: self.zoom_battute(8)),
                               ("Tutto", self.zoom_tutto)):
-            barra.addWidget(_bottone(testo, azione))
+            barra.addWidget(_bottone(testo, azione, "zoom"))
+        for i in range(barra.count()):            # i pulsanti non si stringono mai sotto
+            b = barra.itemAt(i).widget()           # il loro testo
+            if b is not None:
+                b.setMinimumWidth(b.sizeHint().width())
         v.addLayout(barra)
         self.pano = Panoramica(self)
         v.addWidget(self.pano)
