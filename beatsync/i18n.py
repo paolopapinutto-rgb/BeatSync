@@ -218,6 +218,9 @@ EN = {
     "volume finale: picco a −0,3 dB": "final volume: peak at −0.3 dB",
     "Scarico l'aggiornamento…": "Downloading the update…",
     "Aggiorna BeatSync": "Update BeatSync",
+    "Cerca aggiornamenti": "Check for updates", "Cerco aggiornamenti…": "Checking for updates…",
+    "È disponibile un aggiornamento: premi il pulsante «⬆» nella barra in alto.":
+        "An update is available: press the «⬆» button in the top bar.",
     "Per salvare in AIFF, FLAC o MP3 serve ffmpeg.": "ffmpeg is needed to save AIFF, FLAC or MP3.",
     "BeatSync – errore all'avvio": "BeatSync – startup error",
     # --------------------------------------------------------------- Info e guida
@@ -409,6 +412,10 @@ _P = [
     (r"ERRORE: (.+)", r"ERROR: \1"), (r"Errore: (.+)", r"Error: \1"),
     (r"✗ (.+): (.+)", lambda m: f"✗ {m[1]}: {T(m[2])}"),
     (r"⬆ Aggiorna a (\S+)", r"⬆ Update to \1"),
+    (r"Nessun aggiornamento: hai già l'ultima versione \((\S+), build (\d+)\)",
+     r"No updates: you already have the latest version (\1, build \2)"),
+    (r"Hai già l'ultima versione \((\S+), build (\d+)\)\.",
+     r"You already have the latest version (\1, build \2)."),
     (r"È disponibile BeatSync (\S+) \(build (\d+)\): aggiornamento leggero, pochi KB",
      r"BeatSync \1 (build \2) is available: light update, a few KB"),
     (r"Si scarica solo il programma \(pochi KB\): al termine BeatSync si riapre da solo\. "

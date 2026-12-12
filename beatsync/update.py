@@ -72,8 +72,10 @@ def _release(force=False, timeout=5.0):
                 state = json.load(f)
         except (OSError, ValueError):
             state = {}
+    # le prove si controllano a ogni avvio (una nuova può arrivare dopo pochi minuti)
+    durata = 0 if __canale__ else 24 * 3600
     if (not force and state.get("api", API) == api_url()
-            and time.time() - state.get("last_check", 0) < 24 * 3600):
+            and time.time() - state.get("last_check", 0) < durata):
         return state
     req = urllib.request.Request(api_url(), headers={"Accept": "application/vnd.github+json",
                                                      "User-Agent": "BeatSync"})
