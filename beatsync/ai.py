@@ -65,8 +65,13 @@ def log_mel(mono, sr):
     return log_mel22(to_22050(mono, sr))
 
 
-def predict(sess, mel, chunk=1500, border=6):
-    """Logit per frame di battito e «1», a pezzi di 1500 frame come beat_this."""
+class Interrotta(Exception):
+    """L'AI è stata fermata perché il suo lavoro non serviva più."""
+
+
+def predict(sess, mel, chunk=1500, border=6, stop=None):
+    """Logit per frame di battito e «1», a pezzi di 1500 frame come beat_this.
+    stop: threading.Event; se viene acceso il calcolo si ferma tra un pezzo e l'altro."""
     T = len(mel)
     starts = np.arange(-border, T - border, chunk - 2 * border)
     if T > chunk - 2 * border:
@@ -76,6 +81,8 @@ def predict(sess, mel, chunk=1500, border=6):
     down = np.full(T, -1000.0, np.float32)
     filled = np.zeros(T, bool)
     for s in starts:
+        if stop is not None and stop.is_set():
+            raise Interrotta()
         c = np.zeros((chunk, 128), np.float32)
         a, b = max(s, 0), min(s + chunk, T)
         c[a - s:b - s] = mel[a:b]
@@ -108,9 +115,9 @@ def peaks(logits):
     return np.array(out) / FPS
 
 
-def ai_beats(sess, mono, sr):
+def ai_beats(sess, mono, sr, stop=None):
     """(battiti s, «1» s) secondo il modello."""
-    b, d = predict(sess, log_mel(mono, sr))
+    b, d = predict(sess, log_mel(mono, sr), stop=stop)
     beats, downs = peaks(b), peaks(d)
     if len(beats):
         downs = np.unique([beats[np.argmin(np.abs(beats - x))] for x in downs])
@@ -263,18 +270,72 @@ def fix_beats(beats, ai_b, min_run=4, chunk=32, tol=0.045):
     return np.asarray(nb, float), np.asarray(nm, bool), len(repl)
 
 
-def improve_analysis(an, mono, sr, beats=True, downbeat=False):
+class InParallelo:
+    """L'AI che calcola i battiti in un thread suo, mentre il resto dell'analisi va avanti
+    (onnxruntime lascia lavorare gli altri thread). Si può fermare se non serve più."""
+
+    def __init__(self, mono, sr):
+        self.stop = threading.Event()
+        self.result = None
+        self.error = None
+        self.seconds = 0.0
+        self._t = threading.Thread(target=self._run, args=(mono, sr), daemon=True,
+                                   name="BeatSync-AI")
+        self._t.start()
+
+    def _run(self, mono, sr):
+        import time
+        t0 = time.perf_counter()
+        try:
+            self.result = ai_beats(session(), mono, sr, stop=self.stop)
+        except Exception as e:  # noqa: BLE001
+            self.error = e
+        self.seconds = time.perf_counter() - t0
+
+    def wait(self):
+        """(battiti, «1») dell'AI; solleva l'errore se il calcolo non è riuscito."""
+        self._t.join()
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+    def cancel(self):
+        self.stop.set()
+
+
+def agreement(beats, ai_b, tol=0.06):
+    """Quota di battiti classici con un battito dell'AI vicino (dopo il ritardo tipico
+    dell'AI) e BPM letto dall'AI. → (quota 0–1, BPM dell'AI o None)."""
+    c = np.asarray(beats, float)
+    a = np.asarray(ai_b, float)
+    if len(c) < 8 or len(a) < 8:
+        return 1.0, None
+    j = np.clip(np.searchsorted(a, c), 1, len(a) - 1)
+    d = np.where(np.abs(a[j - 1] - c) < np.abs(a[j] - c), a[j - 1] - c, a[j] - c)
+    close = np.abs(d) < tol
+    lag = float(np.median(d[close])) if close.sum() >= 8 else 0.0
+    frac = float(np.mean(np.abs(d - lag) < tol))
+    ibi = np.diff(a)
+    ibi = ibi[(ibi > 0.2) & (ibi < 1.5)]
+    return frac, (60.0 / float(np.median(ibi)) if len(ibi) else None)
+
+
+def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None):
     """Usa l'AI sull'analisi classica: corregge i tratti di battiti fuori tempo (beats) e
-    sceglie l'«1» (downbeat). Il modello gira una volta sola. → messaggio per il registro."""
+    sceglie l'«1» (downbeat). Il modello gira una volta sola. → messaggio per il registro.
+    precomputed: (battiti, «1») dell'AI già calcolati (es. da InParallelo)."""
     if not (beats or downbeat):
         return None
-    ok, why = available()
-    if not ok:
-        return f"AI non usata: {why}"
-    try:
-        ai_b, downs = ai_beats(session(), mono, sr)
-    except Exception as e:  # noqa: BLE001
-        return f"AI non usata: errore ({e})"
+    if precomputed is not None:
+        ai_b, downs = precomputed
+    else:
+        ok, why = available()
+        if not ok:
+            return f"AI non usata: {why}"
+        try:
+            ai_b, downs = ai_beats(session(), mono, sr)
+        except Exception as e:  # noqa: BLE001
+            return f"AI non usata: errore ({e})"
     msgs = []
     if beats:
         from .analysis import refine_beats
@@ -296,7 +357,14 @@ def improve_analysis(an, mono, sr, beats=True, downbeat=False):
             msgs.append(f"Battiti corretti dall'AI in {fixed} tratt{'o' if fixed == 1 else 'i'} "
                         f"({int(from_ai.sum())} battiti)")
         else:
-            msgs.append("Battiti confermati dall'AI")
+            frac, ai_bpm = agreement(an.beats, ai_b)
+            if frac >= 0.8:
+                msgs.append("Battiti confermati dall'AI")
+            else:
+                an.ai_disagree = True
+                msgs.append(f"L'AI non è d'accordo con questi battiti (solo {frac:.0%} vicini"
+                            + (f", l'AI legge circa {ai_bpm:.0f} BPM" if ai_bpm else "")
+                            + "): controlla la griglia")
     if downbeat:
         msgs.append(_choose_downbeat(an, downs))
     return " · ".join(msgs)

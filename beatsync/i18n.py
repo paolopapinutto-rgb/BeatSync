@@ -219,6 +219,8 @@ EN = {
     "Scarico l'aggiornamento…": "Downloading the update…",
     "Aggiorna BeatSync": "Update BeatSync",
     "Cerca aggiornamenti": "Check for updates",
+    "AI non necessaria: analisi classica sicura": "AI not needed: classic analysis is sure",
+    "l'AI non è d'accordo con i battiti": "the AI disagrees with the beats",
     # finestra nuova (PySide6, dalla 0.9.6)
     "Apri brani": "Open tracks", "Brani": "Tracks", "Registro": "Log", "Tema": "Theme",
     "Pronto": "Ready", "errore": "error", "Errore: ": "Error: ",
@@ -457,9 +459,15 @@ _P = [
     (r"⬆ Aggiorna a (\S+)", r"⬆ Update to \1"),
     (r"(\d+) brani · (\d+) analizzati", r"\1 tracks · \2 analyzed"),
     (r"Tempi: (.+)", lambda m: "Times: " + T(m[1])),
-    (r"(caricamento modello AI|caricamento|analisi|tonalità|battiti AI|griglia|memoria|totale) (\d+),(\d) s",
+    (r"L'AI non è d'accordo con questi battiti \(solo (\d+)% vicini, l'AI legge circa (\d+) "
+     r"BPM\): controlla la griglia", r"The AI disagrees with these beats (only \1% close, the "
+                                      r"AI reads about \2 BPM): check the grid"),
+    (r"L'AI non è d'accordo con questi battiti \(solo (\d+)% vicini\): controlla la griglia",
+     r"The AI disagrees with these beats (only \1% close): check the grid"),
+    (r"(caricamento modello AI|caricamento|analisi|tonalità|battiti AI|attesa AI|griglia|memoria|totale) (\d+),(\d) s",
      lambda m: {"caricamento": "loading", "analisi": "analysis", "tonalità": "key",
-                "caricamento modello AI": "AI model loading", "battiti AI": "AI beats", "griglia": "grid", "memoria": "memory",
+                "caricamento modello AI": "AI model loading", "battiti AI": "AI beats",
+                "attesa AI": "AI wait", "griglia": "grid", "memoria": "memory",
                 "totale": "total"}[m[1]] + f" {m[2]}.{m[3]} s"),
     (r"Chiudi e riapri BeatSync\.\n\((.+)\)", r"Close and reopen BeatSync.\n(\1)"),
     (r"Nessun aggiornamento: hai già l'ultima versione \((\S+), build (\d+)\)",

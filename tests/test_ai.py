@@ -177,3 +177,98 @@ def test_self_test_writes_result(tmp_path):
     assert "disponibile=" in txt
     if OK:
         assert "ok" in txt.splitlines()[-1]
+
+
+def test_accordo_con_l_ai():
+    """«Confermati» solo se l'AI è davvero d'accordo; a 2/3 del tempo non lo è."""
+    from beatsync import ai
+    vero = np.arange(0, 120, 60 / 116.0)
+    assert ai.agreement(vero, vero + 0.012)[0] > 0.95
+    lento = np.arange(0, 120, 60 / 77.3)
+    frac, bpm = ai.agreement(lento, vero + 0.012)
+    assert frac < 0.8 and abs(bpm - 116) < 1
+
+
+def test_ai_in_parallelo_si_ferma(monkeypatch):
+    """L'AI in un thread suo: dà il risultato, oppure si ferma quando non serve."""
+    import threading
+    import time
+    from beatsync import ai
+    monkeypatch.setattr(ai, "session", lambda: object())
+
+    def lento(sess, mono, sr, stop=None):
+        for _ in range(200):
+            if stop is not None and stop.is_set():
+                raise ai.Interrotta()
+            time.sleep(0.01)
+        return np.array([1.0]), np.array([1.0])
+    monkeypatch.setattr(ai, "ai_beats", lento)
+    j = ai.InParallelo(np.zeros(10), 44100)
+    j.cancel()
+    t0 = time.time()
+    with pytest.raises(ai.Interrotta):
+        j.wait()
+    assert time.time() - t0 < 1.0
+    j = ai.InParallelo(np.zeros(10), 44100)
+    b, d = j.wait()
+    assert b[0] == 1.0 and j.seconds > 1.0
+    assert not any(t.name == "BeatSync-AI" for t in threading.enumerate())
+
+
+def _brano_finto(tmp_path, fn):
+    sys.path.insert(0, os.path.dirname(__file__))
+    import synth
+    from beatsync.wavtags import write_wav
+    audio, sr, truth = fn()
+    p = tmp_path / "b.wav"
+    write_wav(str(p), audio, sr, bits=16)
+    return str(p), truth
+
+
+def test_ai_saltata_se_l_analisi_e_sicura(tmp_path, monkeypatch):
+    """Semaforo verde dall'analisi classica: l'AI si ferma e non si aspetta."""
+    import time
+    import synth
+    from beatsync.session import Settings, Track
+    monkeypatch.setattr(ai, "available", lambda: (True, ""))
+    monkeypatch.setattr(ai, "_session", object())
+
+    def lentissima(sess, mono, sr, stop=None):
+        for _ in range(3000):
+            if stop is not None and stop.is_set():
+                raise ai.Interrotta()
+            time.sleep(0.01)
+        raise AssertionError("l'AI non è stata fermata")
+    monkeypatch.setattr(ai, "ai_beats", lentissima)
+    path, _ = _brano_finto(tmp_path, lambda: synth.electronic_syncopated(bars=16))
+    t = Track(path, Settings())
+    t.load()
+    t0 = time.time()
+    t.analyze()
+    if t.reliability()[0] == "verde":
+        assert t.ai_message.startswith("AI non necessaria") and time.time() - t0 < 25
+        assert "battiti AI" not in t.timings
+    else:                                    # non sicura: l'AI si aspetta (qui va in errore)
+        assert "AI" in (t.ai_message or "")
+
+
+def test_ai_aspettata_se_l_analisi_e_dubbia(tmp_path, monkeypatch):
+    """Semaforo non verde: si aspetta l'AI e se ne usano i battiti (qui uguali)."""
+    import synth
+    from beatsync import session
+    from beatsync.session import Settings, Track
+    monkeypatch.setattr(ai, "available", lambda: (True, ""))
+    monkeypatch.setattr(ai, "_session", object())
+    path, truth = _brano_finto(tmp_path, lambda: synth.live(bars=12))
+    monkeypatch.setattr(Track, "reliability", lambda self: ("giallo", ["prova"]))
+    visti = {}
+
+    def finta(sess, mono, sr, stop=None):
+        visti["ok"] = True
+        return np.asarray(truth["beats"] if isinstance(truth, dict) else truth, float), np.array([])
+    monkeypatch.setattr(ai, "ai_beats", finta)
+    t = Track(path, Settings())
+    t.load()
+    t.analyze()
+    assert visti.get("ok") and "battiti AI" in t.timings and "attesa AI" in t.timings_text()
+    assert "AI" in t.ai_message and not t.ai_message.startswith("AI non necessaria")

@@ -259,6 +259,8 @@ class Track:
                     red.append("posizione dell'«1» incerta")
                 elif c <= 1.0:
                     yellow.append("posizione dell'«1» abbastanza sicura, meglio controllare")
+        if getattr(an, "ai_disagree", False) and not self.beats_edited:
+            yellow.append("l'AI non è d'accordo con i battiti")
         refined = np.asarray(getattr(an, "beats_refined", []), bool)
         if len(refined) >= 16 and refined.mean() < 0.6 and not self.beats_edited:
             yellow.append("molti battiti senza un attacco netto")
@@ -325,62 +327,94 @@ class Track:
     def analyze(self):
         self.load()
         s = self.settings
+        t_start = time.perf_counter()
         tm = {}
         if getattr(self, "_t_load", None) is not None:
             tm["caricamento"], self._t_load = self._t_load, None
+        want_beats, want_down = getattr(s, "ai_beats", True), getattr(s, "ai_downbeat", False)
+        self.ai_message = None
+        job = None
+        if want_beats or want_down:
+            from . import ai
+            from .analysis import to_mono
+            if ai.available()[0]:
+                t0 = time.perf_counter()
+                if ai._session is None:
+                    try:                                  # il modello si carica una volta sola
+                        ai.session()
+                    except Exception:  # noqa: BLE001  l'errore lo racconta improve_analysis
+                        pass
+                    tm["caricamento modello AI"] = time.perf_counter() - t0
+                # l'AI lavora in parallelo all'analisi classica e alla tonalità
+                job = ai.InParallelo(to_mono(self.audio), self.sr)
+            elif want_down:
+                self.ai_message = ai.improve_analysis(None, None, self.sr, beats=False,
+                                                      downbeat=True)
+            # senza modello e solo battiti: analisi classica, in silenzio
         t0 = time.perf_counter()
         self.analysis = analyze(self.audio, self.sr, bpb=s.bpb,
                                 min_bpm=s.min_bpm, max_bpm=s.max_bpm)
         t1 = time.perf_counter()
         tm["analisi"] = t1 - t0
         self.detect_key()
-        t0 = time.perf_counter()
-        tm["tonalità"] = t0 - t1
-        self.ai_message = None
-        want_beats, want_down = getattr(s, "ai_beats", True), getattr(s, "ai_downbeat", False)
-        if want_beats or want_down:
-            from . import ai
-            from .analysis import to_mono
-            if want_beats and not want_down and not ai.available()[0]:
-                self.ai_message = None           # senza modello: solo l'analisi classica, in silenzio
-            else:
-                if ai.available()[0] and ai._session is None:
-                    try:                                  # il modello si carica una volta sola
-                        ai.session()
-                    except Exception:  # noqa: BLE001  l'errore lo racconta improve_analysis
-                        pass
-                    t1 = time.perf_counter()
-                    tm["caricamento modello AI"] = t1 - t0
-                    t0 = t1
-                self.ai_message = ai.improve_analysis(self.analysis, to_mono(self.audio), self.sr,
-                                                      beats=want_beats, downbeat=want_down)
-                t1 = time.perf_counter()
-                tm["battiti AI"] = t1 - t0
-                t0 = t1
-        # controllo di coerenza: niente battiti doppi né buchi
-        from .analysis import check_beats
-        an = self.analysis
-        first = float(an.beats[an.first_down]) if len(an.beats) > an.first_down else None
-        nb, nr, removed, added = check_beats(an.beats, an.beats_refined)
-        if removed or added:
-            an.beats, an.beats_refined = nb, nr
-            if first is not None:                       # l'«1» resta sullo stesso battito
-                an.downbeat_phase = int(np.argmin(np.abs(nb - first))) % an.bpb
-            note = f"Controllo battiti: {removed} doppi tolti, {added} mancanti aggiunti"
-            self.ai_message = f"{self.ai_message} · {note}" if self.ai_message else note
+        tm["tonalità"] = time.perf_counter() - t1
         self.manual_downbeat = False
         self._beats_auto = None
         self._single_edit = False
         self._anchors, self._breaks = set(), set()
+        notes = [self._check_beats()]
+        if job is not None:
+            from . import ai
+            from .analysis import to_mono
+            serve = True
+            if not want_down:
+                # analisi classica già sicura (semaforo verde)? Allora l'AI potrebbe solo
+                # confermare: la si ferma e si risparmia il suo tempo
+                self.replan()
+                if self.reliability()[0] == "verde":
+                    job.cancel()
+                    serve = False
+                    self.ai_message = "AI non necessaria: analisi classica sicura"
+            if serve:
+                t0 = time.perf_counter()
+                try:
+                    res = job.wait()
+                    self.ai_message = ai.improve_analysis(self.analysis, to_mono(self.audio),
+                                                          self.sr, beats=want_beats,
+                                                          downbeat=want_down, precomputed=res)
+                except Exception as e:  # noqa: BLE001
+                    self.ai_message = f"AI non usata: errore ({e})"
+                tm["battiti AI"] = job.seconds
+                tm["attesa AI"] = time.perf_counter() - t0
+                notes.append(self._check_beats())
+        notes = [n for n in notes if n]
+        if notes:
+            note = notes[-1]
+            self.ai_message = f"{self.ai_message} · {note}" if self.ai_message else note
         self.edit_version += 1
         self.error = None
         self.from_memory = False
-        self.replan()
         t1 = time.perf_counter()
-        tm["griglia"] = t1 - t0
+        self.replan()
+        tm["griglia"] = time.perf_counter() - t1
+        t1 = time.perf_counter()
         self.remember()
         tm["memoria"] = time.perf_counter() - t1
+        tm["totale"] = time.perf_counter() - t_start + tm.get("caricamento", 0.0)
         self.timings = tm
+
+    def _check_beats(self):
+        """Controllo di coerenza: niente battiti doppi né buchi. → nota o None."""
+        from .analysis import check_beats
+        an = self.analysis
+        first = float(an.beats[an.first_down]) if len(an.beats) > an.first_down else None
+        nb, nr, removed, added = check_beats(an.beats, an.beats_refined)
+        if not (removed or added):
+            return None
+        an.beats, an.beats_refined = nb, nr
+        if first is not None:                       # l'«1» resta sullo stesso battito
+            an.downbeat_phase = int(np.argmin(np.abs(nb - first))) % an.bpb
+        return f"Controllo battiti: {removed} doppi tolti, {added} mancanti aggiunti"
 
     def timings_text(self):
         """«Tempi: caricamento 2,1 s · analisi 3,4 s · AI 41,0 s · … · totale 47,9 s»,
@@ -388,8 +422,11 @@ class Track:
         tm = getattr(self, "timings", None) or {}
         if "analisi" not in tm:
             return ""
-        parti = [f"{k} {v:.1f} s".replace(".", ",") for k, v in tm.items() if v >= 0.05]
-        parti.append(f"totale {sum(tm.values()):.1f} s".replace(".", ","))
+        parti = [f"{k} {v:.1f} s".replace(".", ",") for k, v in tm.items()
+                 if v >= 0.05 and k not in ("totale", "attesa AI")]
+        if "battiti AI" in tm:
+            parti.append(f"attesa AI {tm.get('attesa AI', 0.0):.1f} s".replace(".", ","))
+        parti.append(f"totale {tm.get('totale', sum(tm.values())):.1f} s".replace(".", ","))
         return "Tempi: " + " · ".join(parti)
 
     # ------------------------------------------------------------ memoria
