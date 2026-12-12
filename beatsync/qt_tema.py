@@ -116,7 +116,8 @@ def _foglio_stile(c):
         background: transparent; color: %(testo2)s; padding: 5px 12px; font-size: 12px;
     }
     QPushButton#piccolo:hover { color: %(testo)s; }
-    QPushButton#segmento { padding: 6px 12px; }
+    QPushButton#segmento { padding: 6px 10px; }
+    QPushButton#zoom { padding: 5px 9px; font-size: 12px; }
     QPushButton#segmento:checked {
         background: %(accento)s; color: %(accento_testo)s; border-color: %(accento)s;
         font-weight: 600;

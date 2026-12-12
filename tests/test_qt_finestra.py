@@ -142,23 +142,24 @@ def test_forma_d_onda(app, tmp_path, monkeypatch):
         assert w.view[1] - w.view[0] < span
         w.zoom_tutto()
         assert w.view[0] <= 0.01 and w.view[1] >= t.duration * 0.99
-        w.zoom_battute(8, inizio=True)
-        # selezione trascinando su un punto senza linee
+        w.zoom_battute(2, inizio=True)
+        # selezione trascinando su un punto senza linee (a più di 6 px da ogni battito)
         xs = onda.t2x(t.grid_beats())
-        vuoti = [x for x in range(40, onda.width() - 40, 5)
-                 if np.min(np.abs(xs - x)) > 10]
+        vuoti = [x for x in range(40, onda.width() - 40, 2)
+                 if np.min(np.abs(xs - x)) > 8]
         x0 = vuoti[0]
-        x1 = next(x for x in vuoti if x > x0 + 60)
+        x1 = next(x for x in vuoti if x > x0 + 40)
         _mouse(onda, "press", x0)
         _mouse(onda, "move", x1)
         _mouse(onda, "release", x1)
-        assert w.sel and w.sel[1] - w.sel[0] > 0.05
+        assert w.sel and w.sel[1] - w.sel[0] > 0.02
         assert "Selezione" in w.lbl_stato.text()
         # un clic semplice la toglie
         _mouse(onda, "press", x0)
         _mouse(onda, "release", x0)
         assert w.sel is None
         # selezione, taglio e annullo
+        w.zoom_battute(8, inizio=True)
         w.set_selection(w.view[0] + 1.0, w.view[0] + 2.0)
         dur = t.duration
         w.taglia()
