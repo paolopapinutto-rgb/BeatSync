@@ -34,6 +34,7 @@ class Player:
         self._buf = None            # tutto il brano (si salta dentro senza ripartire)
         self._idx = 0               # prossimo campione da mandare alla scheda
         self._seek_to = None        # salto chiesto, lo esegue la callback al blocco dopo
+        self._swap = None           # A/B: (audio, clic, campione) da prendere al blocco dopo
         self._src = None            # (audio, sr, clic) dell'ultimo play, per gli altri motori
         self._click = None          # metronomo (mono, lungo come il brano), mixato dal vivo
         self.click_gain = 0.0       # volume del metronomo (0 = spento)
@@ -78,6 +79,8 @@ class Player:
             return None
         st = self._stream
         if st is not None:
+            if self._swap is not None:               # scambio A/B non ancora eseguito
+                return self._swap[2] / self._sr
             if self._seek_to is not None:            # salto non ancora eseguito
                 return self._seek_to / self._sr
             try:
@@ -90,27 +93,57 @@ class Player:
             return self._pos0 + min(max(0.0, heard), self._dur)
         return self._pos0 + (time.monotonic() - self._t_start)
 
+    def _blocco(self, buf, click, i, n):
+        """n campioni da buf a partire da i, con il metronomo mixato (copia)."""
+        g = self.click_gain
+        blk = np.array(buf[i:i + n], dtype=np.float32, copy=True)
+        if click is not None and g > 0 and n:
+            blk += (g * click[i:i + n])[:, None]
+            np.clip(blk, -1, 1, out=blk)
+        return blk
+
     def _play_stream(self, seg, sr, i0=0):
         sd = self._sd
         self._buf, self._idx, self._sr = seg, i0, sr
         self._seek_to = None
+        self._swap = None
         self._cb_frame, self._cb_dac = i0, 0.0
 
         def callback(outdata, frames, time_info, status):
-            j = self._seek_to
-            if j is not None:
+            sw = self._swap
+            if sw is not None:
+                # A/B: dall'audio di prima a quello nuovo, nello stesso blocco, con una
+                # breve dissolvenza incrociata (niente buco e niente «clic»)
+                self._swap = None
                 self._seek_to = None
+                nb, nk, j = sw
+                i_old = self._idx
+                old = self._blocco(self._buf, self._click, i_old,
+                                   max(0, min(frames, len(self._buf) - i_old)))
+                self._buf, self._click = nb, nk
                 i = j
+                n = max(0, min(frames, len(nb) - i))
+                new = self._blocco(nb, nk, i, n)
+                m = min(len(old), n, self.XFADE)
+                if m:
+                    r = np.linspace(0.0, 1.0, m, dtype=np.float32)[:, None]
+                    new[:m] = old[:m] * (1.0 - r) + new[:m] * r
+                outdata[:n] = new
             else:
-                i = self._idx
-            n = max(0, min(frames, len(self._buf) - i))
-            k, g = self._click, self.click_gain
-            if k is not None and g > 0 and n:
-                blk = self._buf[i:i + n] + (g * k[i:i + n])[:, None]
-                np.clip(blk, -1, 1, out=blk)
-                outdata[:n] = blk
-            else:
-                outdata[:n] = self._buf[i:i + n]
+                j = self._seek_to
+                if j is not None:
+                    self._seek_to = None
+                    i = j
+                else:
+                    i = self._idx
+                n = max(0, min(frames, len(self._buf) - i))
+                k, g = self._click, self.click_gain
+                if k is not None and g > 0 and n:
+                    blk = self._buf[i:i + n] + (g * k[i:i + n])[:, None]
+                    np.clip(blk, -1, 1, out=blk)
+                    outdata[:n] = blk
+                else:
+                    outdata[:n] = self._buf[i:i + n]
             if n < frames:
                 outdata[n:] = 0
             self._cb_frame = i
@@ -192,6 +225,25 @@ class Player:
             self.play(audio, sr, pos, prepared=True, click=click, click_gain=self.click_gain)
             return True
         return False
+
+    XFADE = 441            # campioni di dissolvenza nello scambio A/B (10 ms a 44,1 kHz)
+
+    def switch(self, audio, sr, pos, prepared=False, click=None):
+        """A/B: continua l'ascolto con un altro audio (stesso brano, altra versione) da
+        pos (s), senza fermare l'uscita audio. True se fatto; False se con questo motore
+        o in questo momento non si può (chi chiama allora riparte con play())."""
+        if not self.playing or self._stream is None or self._buf is None:
+            return False
+        full = audio if prepared else self.prepare(audio)
+        if sr != self._sr or full.ndim != 2 or full.shape[1] != self._buf.shape[1]:
+            return False
+        j = int(min(max(0.0, pos) * sr, max(0, len(full) - 1)))
+        k = None if click is None else np.asarray(click, np.float32)
+        self._src = (full, sr, k)
+        self._dur = len(full) / sr
+        self._cb_dac = 0.0
+        self._swap = (full, k, j)
+        return True
 
     def set_click_gain(self, gain):
         """Volume del metronomo durante l'ascolto. True se cambia subito (sounddevice);
