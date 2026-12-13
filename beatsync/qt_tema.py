@@ -133,7 +133,19 @@ def _foglio_stile(c):
     }
     QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: %(accento)s; }
     QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: %(testo2)s; }
-    QComboBox::drop-down { border: none; width: 18px; }
+    QComboBox::drop-down { border: none; width: 22px; }
+    QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
+        width: 0; height: 0; border-left: 5px solid transparent;
+        border-right: 5px solid transparent; border-top: 6px solid %(testo2)s;
+    }
+    QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
+        width: 0; height: 0; border-left: 5px solid transparent;
+        border-right: 5px solid transparent; border-bottom: 6px solid %(testo2)s;
+    }
+    QSpinBox::up-button, QSpinBox::down-button,
+    QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+        border: none; width: 22px; background: transparent;
+    }
     QComboBox QAbstractItemView {
         background: %(pannello)s; border: 1px solid %(bordo)s; selection-background-color: %(accento)s;
         selection-color: %(accento_testo)s; outline: none;
