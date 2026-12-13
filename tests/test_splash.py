@@ -36,7 +36,8 @@ def test_load_while_without_splash():
 def test_splash_shows_and_closes():
     pytest.importorskip("tkinter")
     import tkinter as tk
-    from beatsync import splash
+    from beatsync import config, splash
+    config.save_value("finestra", "classica")       # il logo Tk è quello della classica
     sp = splash.show()
     assert sp is not None
     r, _t0 = sp

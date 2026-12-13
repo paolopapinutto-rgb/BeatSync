@@ -35,7 +35,7 @@ def show():
     """Apre il logo. Restituisce un oggetto da passare a close(), o None."""
     try:
         from . import config
-        if config.load_value("finestra", "classica") == "nuova":
+        if config.load_value("finestra", "nuova") == "nuova":
             return _show_qt()    # finestra nuova (Qt): niente Tk in questo avvio
     except Exception:  # noqa: BLE001
         pass

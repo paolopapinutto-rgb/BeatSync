@@ -9,6 +9,17 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.6
+- **Finestra nuova**, più ordinata, con la stessa grafica di AudioOptimizer (tema scuro o chiaro con l'arancio di BeatSync): lista dei brani con il semaforo a sinistra, forma d'onda al centro, cinque schede a pastiglie a destra con interruttori al posto delle caselle. È quella che si apre; **«Finestra classica»** (in alto a destra) riapre BeatSync con la finestra di prima, e da lì Info → «Prova la finestra nuova» torna alla nuova. I brani si aprono anche **trascinandoli** nella finestra.
+- **Aggiornamenti leggeri**: dalla 0.9.6 le versioni nuove si scaricano in **pochi KB** (solo il programma, non Python e le librerie). BeatSync controlla il file scaricato, si riapre da solo e tiene da parte la versione di prima; se quella nuova non partisse, riparte con quella interna. In Info c'è «Cerca aggiornamenti». La 0.9.6 va scaricata intera una volta sola (è più grande per via della nuova grafica).
+- **Tempo giusto anche tra due misure**: un battito che cade a metà tra due «frame» dell'analisi (es. 116 BPM) non perde più contro i due terzi del tempo (77 BPM). Le analisi salvate prima vengono rifatte da sole.
+- **AI più veloce**: lavora insieme all'analisi classica e alla tonalità, e si ferma quando l'analisi classica è già sicura (pallino verde). Il registro dice quanto dura ogni fase e scrive «Battiti confermati dall'AI» solo quando l'AI è davvero d'accordo (altrimenti avvisa e il pallino diventa giallo).
+- **«1» con l'AI più prudente**: se l'«1» trovato dall'analisi classica è sicuro, l'AI lo cambia solo se è d'accordo con sé stessa almeno all'80%; altrimenti resta quello classico e il registro invita a controllare.
+- **A/B senza interruzioni**: mentre ascolti si prepara l'altra versione, e A/B (anche B o Tab) passa da Originale a Sincronizzato senza buchi nell'audio.
+- **Correzioni durante l'ascolto**: spostare battiti o l'«1» e cambiare gli effetti non ferma più la musica; il metronomo cambia al volo e l'audio nuovo arriva appena pronto, nello stesso punto.
+- Mac Intel: serve macOS 11 (Big Sur) o più recente, per la nuova grafica.
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.5
 - **Battiti con l'AI** (scheda Griglia, acceso di base): il modello grande di Beat This! (Università di Linz) controlla i battiti trovati e **corregge da solo i tratti fuori tempo**, tipici degli intro lenti o poco ritmati. Dove l'analisi normale e l'AI sono d'accordo restano i battiti normali, agganciati al colpo al millisecondo. Il registro dice quanti tratti ha corretto. L'analisi richiede qualche decina di secondi in più; l'app è più grande per via del modello.
 - **Griglia fluida** con «Solo griglia elastica»: la griglia segue una curva di tempo liscia invece dei singoli battiti, così nei programmi DJ in sync il **pitch non salta più** da un battito all'altro (sui brani di prova lo sbalzo è sceso da circa il 3% a meno dello 0,2%). I battiti spostati a mano restano esatti.

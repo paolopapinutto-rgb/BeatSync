@@ -231,6 +231,13 @@ class Finestra(QMainWindow):
         QShortcut(QKeySequence(Qt.Key_Escape), self).activated.connect(self._tasto_esc)
         QShortcut(QKeySequence(QKeySequence.Undo), self).activated.connect(self.annulla_taglio)
         QShortcut(QKeySequence(Qt.Key_Space), self).activated.connect(self.toggle_play)
+        QShortcut(QKeySequence(QKeySequence.Save), self).activated.connect(self.esporta_corrente)
+        for tasto in (Qt.Key_B, Qt.Key_Tab):            # A/B come nella finestra classica
+            QShortcut(QKeySequence(tasto), self).activated.connect(
+                lambda: self.set_vista(not self.synced))
+        for n in range(8):                              # 1–8: hot cue in quel punto
+            QShortcut(QKeySequence(str(n + 1)), self).activated.connect(
+                lambda n=n: self.aggiungi_cue(n))
 
     def _testata(self):
         s = _scheda()
@@ -1209,16 +1216,21 @@ class Finestra(QMainWindow):
         self.dopo_correzione()
 
     # ============================================================ cue e correzioni
-    def aggiungi_cue(self):
+    def aggiungi_cue(self, num=None):
+        """Hot cue num (0–7, o il primo libero) dove si sta ascoltando, altrimenti sul
+        punto di ascolto; si aggancia al battito più vicino. Se c'è già, si sposta lì."""
         t = self.cur
         if not (t and t.analyzed):
             self.stato("Apri e analizza un brano prima di mettere i cue")
             return None
-        num = t.next_free_cue()
+        if num is None or isinstance(num, bool):
+            num = t.next_free_cue()
         if num is None:
             self.stato("Ci sono già 8 cue: tasto destro su un cue per toglierlo")
             return None
-        x = self.map_time(t, self.cursor, False) if self.synced else self.cursor
+        dove = self.posizione_ascolto()
+        dove = self.cursor if dove is None else dove
+        x = self.map_time(t, dove, False) if self.synced else dove
         c = t.set_cue(num, x)
         self.log(f"Cue {num + 1} messo a {fmt_time(t.cue_time(c, self.synced))}")
         self.ridisegna()
