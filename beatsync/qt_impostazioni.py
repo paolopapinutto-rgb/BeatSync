@@ -6,7 +6,7 @@ modifica emette `cambiato` e la finestra, dopo una breve pausa, le applica al br
 finestra classica: solo effetti → niente nuova griglia; analisi → rianalisi; il resto → nuova
 griglia. I pulsanti della scheda Correzioni chiamano direttamente la finestra (`f`).
 """
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QLocale, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QAbstractButton, QBoxLayout, QButtonGroup, QCheckBox, QComboBox,
                                QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
@@ -294,6 +294,7 @@ class PannelloImpostazioni(QTabWidget):
         self.sp_limite.setRange(0.5, 25.0)
         self.sp_limite.setSingleStep(0.5)
         self.sp_limite.setDecimals(1)
+        self.sp_limite.setLocale(QLocale(QLocale.Italian))      # 4,0 e non 4.0
         self._riga(g, "Limite stretch %", self.sp_limite)
         v.addWidget(_linea())
 
