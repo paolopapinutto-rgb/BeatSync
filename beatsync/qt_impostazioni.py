@@ -206,9 +206,9 @@ class Schede(QWidget):
         v.setSpacing(8)
         self.barra = QFrame()
         self.barra.setObjectName("barra_schede")
-        self._riga = QHBoxLayout(self.barra)
-        self._riga.setContentsMargins(3, 3, 3, 3)
-        self._riga.setSpacing(2)
+        self._fila = QHBoxLayout(self.barra)
+        self._fila.setContentsMargins(3, 3, 3, 3)
+        self._fila.setSpacing(2)
         v.addWidget(self.barra)
         self.pila = QStackedWidget()
         v.addWidget(self.pila, 1)
@@ -225,7 +225,7 @@ class Schede(QWidget):
         b.setCursor(Qt.PointingHandCursor)
         b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)   # larghe uguali, mai fuori
         self.gruppo.addButton(b, i)
-        self._riga.addWidget(b, 1)
+        self._fila.addWidget(b, 1)
         self.pulsanti.append(b)
         self.pila.addWidget(w)
         if i == 0:
