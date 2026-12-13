@@ -245,6 +245,16 @@ class Player:
         self._swap = (full, k, j)
         return True
 
+    def set_click(self, click):
+        """Nuovo metronomo durante l'ascolto (griglia corretta), senza fermarsi. True se
+        fatto subito (sounddevice); False con gli altri motori."""
+        if self._stream is None or self._buf is None:
+            return False
+        self._click = None if click is None else np.asarray(click, np.float32)
+        if self._src is not None:
+            self._src = (self._src[0], self._src[1], self._click)
+        return True
+
     def set_click_gain(self, gain):
         """Volume del metronomo durante l'ascolto. True se cambia subito (sounddevice);
         False se con questo motore bisogna ripartire perché si senta."""

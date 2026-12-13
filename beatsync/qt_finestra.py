@@ -38,9 +38,9 @@ from .key import camelot
 from .effects import active_effects
 from .key import KEY_IDS
 from .qt_impostazioni import PannelloImpostazioni
-from .player import Player
+from .ascolto import Ascolto
 from .qt_onda import GraficoStretch, Onda, Panoramica, fmt_time
-from .session import (DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, FX_FIELDS, MIN_BEAT_GAP, Settings,
+from .session import (DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, MIN_BEAT_GAP, Settings,
                       Track)
 from .warp import rubberband_available
 from .waveform import Peaks
@@ -121,20 +121,6 @@ class Led(QWidget):
         p.end()
 
 
-class _Uguale:
-    """Confronto per identità dentro una chiave (un oggetto è uguale solo a sé stesso)."""
-    __slots__ = ("obj",)
-
-    def __init__(self, obj):
-        self.obj = obj
-
-    def __eq__(self, other):
-        return isinstance(other, _Uguale) and other.obj is self.obj
-
-    def __hash__(self):
-        return id(self.obj)
-
-
 class DelegatoBrani(QStyledItemDelegate):
     """Riga della lista: pallino del semaforo, nome, BPM e tonalità a destra."""
 
@@ -204,12 +190,10 @@ class Finestra(QMainWindow):
         self.sel = None
         self.sel_synced = False
         self._msg_limite = None
-        # ascolto
-        self.player = Player()
-        self.play_track = None
-        self.play_synced = False
-        self._pcache = {}          # audio pronto per l'ascolto: {vista: (chiave, audio, clic)}
-        self._led_grid = None
+        # ascolto (audio pronto, A/B e correzioni senza fermarsi: ascolto.py)
+        self.ascolto = Ascolto(post=lambda fn: self.ui_q.put(("call", fn)),
+                               on_change=self._ascolto_cambiato,
+                               on_status=self._ascolto_stato)
         self._led_stato = None
         self._costruisci()
         self.setAcceptDrops(True)
@@ -521,6 +505,8 @@ class Finestra(QMainWindow):
                     self.aggiorna_tutto()
                 elif kind == "update":
                     self._mostra_aggiornamento(msg[1])
+                elif kind == "call":
+                    msg[1]()
                 elif kind in ("done", "error"):
                     self._pending.discard(msg[-1])
                     self._active = max(0, self._active - 1)
@@ -708,7 +694,7 @@ class Finestra(QMainWindow):
             self._applica_ora()                   # modifiche in sospeso: al brano di prima
             if self.player.playing:
                 self.stop_play()
-            self._pcache = {}
+            self.ascolto.svuota()
         self.cur = t
         if cambiato:
             self.sel = None
@@ -1055,7 +1041,7 @@ class Finestra(QMainWindow):
             stesso = self.play_track is t and self.play_synced == self.synced
             if pos is not None and stesso and t is not None and t.analyzed:
                 self.cursor = pos
-                scambiato = self._scambia(t, synced, self.map_time(t, pos, synced))
+                scambiato = self.ascolto.scambia(t, synced, self.map_time(t, pos, synced))
                 if not scambiato:
                     self.stop_play()
                     riprendi = True
@@ -1077,40 +1063,6 @@ class Finestra(QMainWindow):
         self.aggiorna_tutto()
         if riprendi:
             self.start_play()
-
-    def _scambia(self, t, synced, pos):
-        """A/B senza interruzioni: se l'altra versione è già pronta, il lettore cambia
-        audio senza fermare l'uscita (dissolvenza di 10 ms). → True se fatto."""
-        pronto = self._pcache.get(synced)
-        cambia = getattr(self.player, "switch", None)
-        if pronto is None or pronto[0] != self._chiave_ascolto(t, synced) or cambia is None:
-            return False
-        if not cambia(pronto[1], t.sr, pos, prepared=True, click=pronto[2]):
-            return False
-        self.play_synced = synced
-        times, down, _ = t.grid_synced() if synced else t.grid_original()
-        self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
-        return True
-
-    def _prepara_altra(self, t, synced):
-        """Mentre si ascolta una versione, l'altra si prepara in sottofondo: così A/B
-        non deve aspettare."""
-        altra = not synced
-        if not t.analyzed or (altra and t.settings.elastic):
-            return
-        chiave = self._chiave_ascolto(t, altra)
-        pronto = self._pcache.get(altra)
-        if pronto is not None and pronto[0] == chiave:
-            return
-
-        def job():
-            y, click = t.playback_parts(altra)
-            return Player.prepare(y), click
-
-        def done(res):
-            if self.cur is t:
-                self._pcache[altra] = (chiave, res[0], res[1])
-        self.submit("Preparo l'altra versione per A/B…", job, done, key=("play_altra",))
 
     def ensure_preview(self, t):
         """Anteprima sincronizzata (veloce) per la vista Sincronizzato."""
@@ -1137,9 +1089,10 @@ class Finestra(QMainWindow):
         self.submit(f"Creo l'anteprima di {t.name}…", job, done, key=("render", id(t)))
 
     def dopo_correzione(self):
-        """Dopo una correzione della griglia: si ridisegna e si rifà l'anteprima."""
+        """Dopo una correzione della griglia: si ridisegna e si rifà l'anteprima; se si
+        sta ascoltando il brano, si continua (metronomo o audio nuovi al volo)."""
         if self.player.playing and self.play_track is self.cur:
-            self.stop_play()
+            self.ascolto.rinnova(lambda t, x: self.map_time(t, x, True))
         self.aggiorna_tutto()
         if self.cur and self.synced:
             self.ensure_preview(self.cur)
@@ -1391,7 +1344,8 @@ class Finestra(QMainWindow):
             t.set_fx(s)
             self.log(descrizione_effetti(s))
             self.aggiorna_tutto()
-            self._riparti_se_in_ascolto()           # per sentire subito gli effetti
+            if self.player.playing and self.play_track is t:   # effetti nuovi al volo
+                self.ascolto.rinnova(lambda tr, x: self.map_time(tr, x, True))
             return
         try:
             serve = t.apply_settings(s)
@@ -1484,7 +1438,7 @@ class Finestra(QMainWindow):
         self.submit("Aggiorno Engine DJ…", job, done, key=("engine",))
 
     def closeEvent(self, e):
-        self.player.stop()
+        self.ascolto.stop()
         self._applica_ora()
         if self._timer_salva.isActive():
             self._timer_salva.stop()
@@ -1492,6 +1446,39 @@ class Finestra(QMainWindow):
         super().closeEvent(e)
 
     # ============================================================ ascolto
+    @property
+    def player(self):
+        return self.ascolto.player
+
+    @player.setter
+    def player(self, p):
+        self.ascolto.player = p
+
+    @property
+    def play_track(self):
+        return self.ascolto.track
+
+    @property
+    def play_synced(self):
+        return self.ascolto.synced
+
+    def _ascolto_cambiato(self):
+        if self.player.playing:
+            self.btn_play.setText(T("■  Stop"))
+        else:
+            self.btn_play.setText(T("▶  Ascolta"))
+            self.led.imposta(None)
+            self._led_stato = None
+        self.ridisegna()
+
+    def _ascolto_stato(self, testo):
+        if testo and testo.startswith("✗"):
+            self.log(testo)
+        elif testo:
+            self.lbl_stato.setText(T(testo))
+        elif not self._active:
+            self.lbl_stato.setText(T("Pronto"))
+
     def posizione_ascolto(self):
         """Posizione dell'ascolto (s) nella vista attuale, o None."""
         if not self.player.playing:
@@ -1512,12 +1499,6 @@ class Finestra(QMainWindow):
         else:
             self.start_play()
 
-    def _chiave_ascolto(self, t, synced):
-        s = t.settings
-        fx = tuple(repr(getattr(s, f, None)) for f in FX_FIELDS)
-        griglia = t._key() if t.analyzed else None
-        return (_Uguale(t), _Uguale(t.audio), synced, griglia, fx)
-
     def start_play(self):
         t = self.cur
         if not (t and t.loaded):
@@ -1525,47 +1506,13 @@ class Finestra(QMainWindow):
         if not self.player.available:
             QMessageBox.information(self, T("Ascolto"), T("Nessun motore audio disponibile."))
             return
-        synced = self.synced
-        if synced and not t.analyzed:
+        if self.synced and not t.analyzed:
             return
-        start = self.cursor
-        chiave = self._chiave_ascolto(t, synced)
-        pronto = self._pcache.get(synced)
-        if pronto is not None and pronto[0] == chiave:
-            self._suona(t, synced, pronto[1], pronto[2], start)   # già pronto: parte subito
-            return
-
-        def job():
-            y, click = t.playback_parts(synced)
-            return Player.prepare(y), click
-
-        def done(res):
-            y, click = res
-            if self.cur is t:
-                self._pcache[synced] = (chiave, y, click)
-            if self.cur is not t or self.synced != synced:
-                return
-            self._suona(t, synced, y, click, start)
-        self.player.stop()
-        self.submit("Preparo l'ascolto…", job, done, key=("play",))
-
-    def _suona(self, t, synced, y, click, start):
-        self.player.play(y, t.sr, start, prepared=True, click=click,
-                         click_gain=self._metro_gain())
-        self.play_track, self.play_synced = t, synced
-        self._led_grid = None
-        if t.analyzed:
-            times, down, _ = t.grid_synced() if synced else t.grid_original()
-            self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
-        self.btn_play.setText(T("■  Stop"))
-        self._prepara_altra(t, synced)
+        self.ascolto.click_gain = self._metro_gain()
+        self.ascolto.play(t, self.synced, self.cursor)
 
     def stop_play(self):
-        self.player.stop()
-        self.btn_play.setText(T("▶  Ascolta"))
-        self.led.imposta(None)
-        self._led_stato = None
-        self.ridisegna()
+        self.ascolto.stop()
 
     def seek_cursore(self):
         """Durante l'ascolto porta subito la riproduzione sul punto cliccato (senza
@@ -1573,7 +1520,7 @@ class Finestra(QMainWindow):
         if not self.player.playing:
             return
         stesso = self.play_track is self.cur and self.play_synced == self.synced
-        if stesso and self.player.seek(self.cursor):
+        if stesso and self.ascolto.seek(self.cursor):
             return
         self.start_play()
 
@@ -1597,24 +1544,26 @@ class Finestra(QMainWindow):
         return self.sl_metro.value() / 100.0
 
     def _metro_cambiato(self, *_a):
-        if self.player.playing and self.player.set_click_gain(self._metro_gain()):
+        if self.player.playing and self.ascolto.set_click_gain(self._metro_gain()):
             return                               # acceso/spento al volo, senza pause
+        self.ascolto.click_gain = self._metro_gain()
         self._riparti_se_in_ascolto()
 
     def _metro_volume(self, *_a):
+        self.ascolto.click_gain = self._metro_gain()
         if self.cb_metro.isChecked() and self.player.playing:
-            self.player.set_click_gain(self._metro_gain())
+            self.ascolto.set_click_gain(self._metro_gain())
         self._timer_metro.start()
 
     def _aggiorna_ascolto(self):
         """Ogni 40 ms: pulsante, lucina del battito, linea dell'ascolto, «Segui»."""
         if not self.player.playing:
             if self.btn_play.text() != T("▶  Ascolta"):
-                self.stop_play()
+                self._ascolto_cambiato()
             return
         pos = self.player.position()
         stato = None
-        g = self._led_grid
+        g = self.ascolto.led_grid
         if pos is not None and g is not None and len(g[0]):
             i = int(np.searchsorted(g[0], pos, side="right")) - 1
             if i >= 0 and pos - g[0][i] < 0.1:

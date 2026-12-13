@@ -284,10 +284,11 @@ class App:
         self.view = [0.0, 10.0]
         self.cursor = 0.0
         self.follow = True
-        self.player = Player()
-        self.play_track = None
-        self.play_synced = False
-        self._pcache = {}          # audio pronto per l'ascolto: {vista: (chiave, audio)}
+        # ascolto (audio pronto, A/B e correzioni senza fermarsi: ascolto.py)
+        from .ascolto import Ascolto
+        self.ascolto = Ascolto(post=lambda fn: self.ui_q.put(("call", fn)),
+                               on_change=self._ascolto_changed,
+                               on_status=self._ascolto_status)
 
         self.jobs = queue.Queue()
         self.ui_q = queue.Queue()
@@ -564,7 +565,6 @@ class App:
         self.led.create_oval(2, 2, d - 2, d - 2, fill=C["trough"], outline="", tags="led")
         self.led.pack(side="left")
         self._led_state = None
-        self._led_grid = None
         try:
             vol = float(config.load_value("volume_metronomo", 100))
         except (TypeError, ValueError):
@@ -1326,6 +1326,8 @@ class App:
                     self._log(msg[1])
                 elif kind == "progress":
                     self._set_batch(msg[1], msg[2])
+                elif kind == "call":
+                    msg[1]()
                 elif kind == "update":
                     self._show_update(*msg[1:])
                 elif kind == "update_light":
@@ -1549,7 +1551,7 @@ class App:
             t.settings = self._read_vars(t.settings)
         t.from_memory = False
         t.error = None
-        self._pcache = {}
+        self.ascolto.svuota()
         self._log(f"Rianalizzo {t.name} da capo")
         self._analyze(t)
         self.refresh_list()
@@ -1570,7 +1572,7 @@ class App:
         if self.player.playing:
             self.stop_play()
         if t is not self.cur:
-            self._pcache = {}
+            self.ascolto.svuota()
         self.cur = t
         self.sel = None
         self._load_vars(t.settings)
@@ -1757,7 +1759,8 @@ class App:
         if t.only_fx_changed(s):
             t.set_fx(s)
             self._log(self.fx_description(s))
-            self._restart_if_playing()
+            if self.player.playing and self.play_track is t:     # effetti nuovi al volo
+                self.ascolto.rinnova(lambda tr, x: self._map_time(tr, x, True))
             self.refresh_info()
             return
         try:
@@ -1770,8 +1773,10 @@ class App:
         self.after_plan_change()
 
     def after_plan_change(self):
+        """Dopo una correzione: se si sta ascoltando il brano si continua (metronomo o
+        audio nuovi al volo, ascolto.py)."""
         if self.player.playing and self.play_track is self.cur:
-            self.stop_play()
+            self.ascolto.rinnova(lambda t, x: self._map_time(t, x, True))
         self.refresh_all()
         if self.cur and self.v_synced.get():
             self.ensure_preview(self.cur)
@@ -1866,7 +1871,7 @@ class App:
             same = self.play_track is t and self.play_synced != bool(synced)
             if pos is not None and same and t is not None and t.analyzed:
                 self.cursor = pos                 # posizione nella versione di prima
-                if not self._ab_switch(t, bool(synced), self._map_time(t, pos, synced)):
+                if not self.ascolto.scambia(t, bool(synced), self._map_time(t, pos, synced)):
                     self.stop_play()
                     resume = True
             else:
@@ -1886,39 +1891,6 @@ class App:
         self.refresh_all()
         if resume:
             self.start_play()
-
-    def _ab_switch(self, t, synced, pos):
-        """A/B senza interruzioni: se l'altra versione è già pronta, il lettore cambia
-        audio senza fermare l'uscita (dissolvenza di 10 ms). → True se fatto."""
-        hit = self._pcache.get(synced)
-        switch = getattr(self.player, "switch", None)
-        if hit is None or hit[0] != self._play_key(t, synced) or switch is None:
-            return False
-        if not switch(hit[1], t.sr, pos, prepared=True, click=hit[2]):
-            return False
-        self.play_synced = synced
-        times, down, _ = t.grid_synced() if synced else t.grid_original()
-        self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
-        return True
-
-    def _prepare_other(self, t, synced):
-        """Mentre si ascolta una versione, l'altra si prepara in sottofondo per A/B."""
-        other = not synced
-        if not t.analyzed or (other and self.elastic_on()):
-            return
-        key = self._play_key(t, other)
-        hit = self._pcache.get(other)
-        if hit is not None and hit[0] == key:
-            return
-
-        def job():
-            y, click = t.playback_parts(other)
-            return Player.prepare(y), click
-
-        def done(res):
-            if self.cur is t:
-                self._pcache[other] = (key, res[0], res[1])
-        self.submit("Preparo l'altra versione per A/B…", job, done, key=("play_other",))
 
     def _toggle_view(self):
         self.v_synced.set(not self.v_synced.get())
@@ -2509,6 +2481,38 @@ class App:
         else:
             self.start_play()
 
+    # ascolto: lettore, brano e versione in ascolto, griglia della lucina (ascolto.py)
+    @property
+    def player(self):
+        return self.ascolto.player
+
+    @player.setter
+    def player(self, p):
+        self.ascolto.player = p
+
+    @property
+    def play_track(self):
+        return self.ascolto.track
+
+    @property
+    def play_synced(self):
+        return self.ascolto.synced
+
+    @property
+    def _led_grid(self):
+        return self.ascolto.led_grid
+
+    def _ascolto_changed(self):
+        self.btn_play.configure(text="■  Stop" if self.player.playing else "▶  Ascolta")
+
+    def _ascolto_status(self, text):
+        if text and text.startswith("✗"):
+            self._log(text)
+        elif text:
+            self.v_status.set(text)
+        elif not self._active:
+            self.v_status.set("Pronto")
+
     def start_play(self):
         t = self.cur
         if not (t and t.loaded):
@@ -2519,38 +2523,8 @@ class App:
         synced = bool(self.v_synced.get())
         if synced and not t.analyzed:
             return
-        start = self.cursor
-        key = self._play_key(t, synced)
-        hit = self._pcache.get(synced)
-        if hit is not None and hit[0] == key:
-            # audio già pronto: parte subito, senza rielaborare il brano
-            self._play_now(t, synced, hit[1], hit[2], start)
-            return
-
-        def job():
-            y, click = t.playback_parts(synced)
-            return Player.prepare(y), click
-
-        def done(res):
-            y, click = res
-            if self.cur is t:
-                self._pcache[synced] = (key, y, click)
-            if self.cur is not t or bool(self.v_synced.get()) != synced:
-                return
-            self._play_now(t, synced, y, click, start)
-        self.player.stop()
-        self.submit("Preparo l'ascolto…", job, done, key=("play",))
-
-    def _play_now(self, t, synced, y, click, start):
-        self.player.play(y, t.sr, start, prepared=True, click=click,
-                         click_gain=self._metro_gain())
-        self.play_track, self.play_synced = t, synced
-        self._led_grid = None
-        if t.analyzed:
-            times, down, _ = t.grid_synced() if synced else t.grid_original()
-            self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
-        self.btn_play.configure(text="■  Stop")
-        self._prepare_other(t, synced)
+        self.ascolto.click_gain = self._metro_gain()
+        self.ascolto.play(t, synced, self.cursor)
 
     def _metro_gain(self):
         """Volume del metronomo per il lettore: 100% = clic forte, 0 = spento."""
@@ -2559,8 +2533,9 @@ class App:
         return float(self.v_metro_vol.get()) / 100.0
 
     def _metro_vol_changed(self):
+        self.ascolto.click_gain = self._metro_gain()
         if self.v_metro.get() and self.player.playing:
-            self.player.set_click_gain(self._metro_gain())   # dal vivo; ripartire sarebbe troppo
+            self.ascolto.set_click_gain(self._metro_gain())  # dal vivo; ripartire sarebbe troppo
         if self._metro_save_after:
             self.root.after_cancel(self._metro_save_after)
         self._metro_save_after = self.root.after(
@@ -2580,14 +2555,6 @@ class App:
             col = {"down": C["red"], "beat": C["green"]}.get(state, C["trough"])
             self.led.itemconfigure("led", fill=col)
 
-    def _play_key(self, t, synced):
-        """Cosa determina l'audio di ascolto: se non cambia, si riusa quello pronto.
-        L'audio del brano si confronta per identità (cambia con i tagli)."""
-        s = t.settings
-        fx = tuple(repr(getattr(s, f, None)) for f in FX_FIELDS)
-        grid = t._key() if t.analyzed else None
-        return (_Same(t), _Same(t.audio), synced, grid, fx)
-
     def _seek_to_cursor(self):
         """Durante l'ascolto porta subito la riproduzione sul cursore (senza fermarsi
         e senza rielaborare il brano); se non si può saltare, riparte da lì."""
@@ -2599,11 +2566,12 @@ class App:
         self.start_play()
 
     def stop_play(self):
-        self.player.stop()
+        self.ascolto.stop()
         self.btn_play.configure(text="▶  Ascolta")
 
     def _metro_changed(self):
-        if self.player.playing and self.player.set_click_gain(self._metro_gain()):
+        self.ascolto.click_gain = self._metro_gain()
+        if self.player.playing and self.ascolto.set_click_gain(self._metro_gain()):
             return                               # acceso/spento al volo, senza pause
         self._restart_if_playing()
 

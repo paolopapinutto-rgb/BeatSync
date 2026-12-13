@@ -229,6 +229,7 @@ EN = {
         "Switch between original and synced without stopping playback",
     "Volume del metronomo": "Metronome volume",
     "Preparo l'altra versione per A/B…": "Preparing the other version for A/B…",
+    "Aggiorno l'ascolto…": "Updating playback…",
     "Finestra nuova: per tornare a quella di prima c'è «Finestra classica» in alto a destra.":
         "New window: to go back to the previous one there's «Classic window» at the top right.",
     "Allineamento": "Alignment", "Altri file": "Other files", "Suono": "Sound",
@@ -498,6 +499,7 @@ _P = [
     (r"✗ (.+): (.+)", lambda m: f"✗ {m[1]}: {T(m[2])}"),
     (r"⬆ Aggiorna a (\S+)", r"⬆ Update to \1"),
     (r"(\d+) brani · (\d+) analizzati", r"\1 tracks · \2 analyzed"),
+    (r"✗ Ascolto: (.+)", r"✗ Playback: \1"),
     (r"oltre il limite di ±(\S+)%", r"over the ±\1% limit"),
     (r"Tempi: (.+)", lambda m: "Times: " + T(m[1])),
     (r"L'AI non è d'accordo con questi battiti \(solo (\d+)% vicini, l'AI legge circa (\d+) "
