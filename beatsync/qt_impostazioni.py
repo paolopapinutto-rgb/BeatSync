@@ -632,8 +632,8 @@ class PannelloImpostazioni(Schede):
             self.sw_report.setChecked(bool(s.report))
             self._etichette()
             self._stato_elastica()
-            for w in self.findChildren(QWidget):
-                w.update()
+            for w in self.findChildren(Interruttore):   # (QTableWidget.update() su alcune
+                w.update()                              # versioni di Qt vuole un argomento)
         finally:
             self._carico = False
 
