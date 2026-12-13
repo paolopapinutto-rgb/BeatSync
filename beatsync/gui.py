@@ -3090,8 +3090,7 @@ class App:
             return
         if not messagebox.askyesno(
                 "Finestra nuova",
-                "Provare la finestra nuova? È ancora in costruzione: per ora ci sono la lista "
-                "dei brani, l'analisi e l'esportazione. Con «Finestra classica» torni qui.\n\n"
+                "Passare alla finestra nuova? Con «Finestra classica» torni qui.\n\n"
                 "BeatSync si riapre."):
             return
         config.save_value("finestra", "nuova")
@@ -3145,7 +3144,8 @@ def main():
             sys.stderr = f
         if sys.stdout is None:
             sys.stdout = f
-    if config.load_value("finestra", "classica") == "nuova" and _finestra_nuova():
+    # dalla 0.9.6 la finestra nuova è quella predefinita (la classica con il suo pulsante)
+    if config.load_value("finestra", "nuova") == "nuova" and _finestra_nuova():
         return
     try:
         _run()

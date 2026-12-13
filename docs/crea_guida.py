@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.5). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.6). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.5 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.6 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.5, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.6, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,12 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.6", "<b>Finestra nuova</b> più ordinata, con la grafica di AudioOptimizer: è quella che si apre "
+                       "(la vecchia resta con «Finestra classica», capitolo 2). <b>Aggiornamenti leggeri</b>: le versioni "
+                       "nuove si scaricano in pochi KB e BeatSync si riapre da solo. <b>Tempo giusto</b> anche quando il "
+                       "battito cade tra due misure (es. 116 BPM letti come 77). <b>AI più veloce</b>: lavora insieme al "
+                       "resto e si salta quando l'analisi è già sicura; i tempi di ogni fase nel registro. <b>«1» con l'AI</b> "
+                       "più prudente. <b>A/B e correzioni senza interruzioni</b> durante l'ascolto."],
              ["0.9.5", "<b>Battiti con l'AI</b>: il modello grande di Beat This! controlla i battiti e corregge da solo "
                        "i tratti fuori tempo (intro poco ritmati, battiti in controtempo). <b>Griglia fluida</b>: con "
                        "«Solo griglia elastica» la griglia segue il tempo senza scalini, niente più pitch che salta nei "
@@ -185,22 +191,24 @@ s += [P("Rubber Band (facoltativo)", h3),
 
 s += [P("2. La finestra", h2),
       table([["Zona", "A cosa serve"],
-             ["Barra strumenti", "Aprire i brani o una cartella intera, ascoltare (con o senza metronomo), attivare e disattivare gli "
-              "Effetti, passare dalla vista Originale a quella Sincronizzata, zoom, esportare. «?» apre la guida rapida. "
-              "Quando esce una versione nuova compare il pulsante «⬆ Nuova versione»: un clic la scarica e "
-              "la apre. La barra di avanzamento "
-              "mostra quanti brani sono stati analizzati o esportati. La finestra si può allargare e stringere: "
-              "se è stretta i pulsanti vanno a capo su più righe, così restano tutti a vista. <b>✂ Taglia</b> e "
-              "<b>↶ Annulla</b> tagliano il tratto selezionato e annullano l'ultimo taglio; <b>◆ Cue</b> mette un hot "
-              "cue; <b>⇄ A/B</b> passa da Originale a Sincronizzato anche durante l'ascolto; <b>◐ Tema</b> passa dal "
-              "tema scuro a quello chiaro, grigio come Windows 98, e viceversa (la scelta resta). I pulsanti dello "
-              "stesso gruppo restano sempre sulla stessa riga. <b>Info</b> mostra cos'è BeatSync e permette di "
-              "scegliere la lingua (italiano o inglese, dal riavvio successivo)."],
-             ["Lista brani", "Tutti i brani aperti. Simboli: ● pronto · ⚠ con avvisi · ✓ esportato · ✗ errore · … in "
-              "analisi. A destra del nome ci sono il BPM finale e la tonalità (es. 8A). Il <b>semaforo</b> a sinistra "
-              "dice quanto è sicura l'analisi: <b>verde</b> a posto, <b>giallo</b> da controllare, <b>rosso</b> quasi "
-              "certamente da correggere (i motivi sono nella scheda Analisi). Le correzioni fatte a mano contano "
-              "come sicure."],
+             ["Barra in alto", "<b>Apri brani</b> (Ctrl+O), <b>Apri cartella</b>, <b>Esporta</b> (Ctrl+S) ed "
+              "<b>Esporta tutti</b>. I brani si aprono anche <b>trascinandoli</b> nella finestra. A destra: "
+              "<b>Info</b> (cos'è BeatSync, «Cerca aggiornamenti»), <b>Tema</b> (scuro o chiaro, la scelta resta) e "
+              "<b>Finestra classica</b>, che riapre BeatSync con la finestra delle versioni precedenti (da lì, "
+              "Info → «Prova la finestra nuova» per tornare). Quando c'è una versione nuova compare «⬆ Aggiorna»: "
+              "un clic scarica solo il programma (pochi KB) e BeatSync si riapre da solo; la versione di prima resta "
+              "da parte e, se quella nuova non partisse, BeatSync riparte con quella interna."],
+             ["Lista brani", "A sinistra, tutti i brani aperti, con BPM finale e tonalità (es. 8A). Il <b>pallino</b> "
+              "è il semaforo dell'analisi: <b>verde</b> a posto, <b>giallo</b> da controllare, <b>rosso</b> quasi "
+              "certamente da correggere (i motivi sono nella scheda Analisi); grigio = analisi in corso. Le "
+              "correzioni fatte a mano contano come sicure. Tasto destro su un brano: <b>Rianalizza</b> o "
+              "<b>Rimuovi</b> (anche con Canc)."],
+             ["Comandi della forma d'onda", "<b>▶ Ascolta</b> (Spazio), <b>A/B</b> (anche B o Tab), "
+              "<b>Originale | Sincronizzato</b>, <b>Cue</b> (anche i tasti 1–8), <b>Taglia</b> (Canc) e <b>↶</b> per "
+              "annullare l'ultimo taglio (Ctrl+Z). Accanto alla panoramica: <b>Segui</b> (durante l'ascolto la "
+              "forma d'onda va dietro alla riproduzione) e lo zoom <b>− + 8 battute Tutto</b> (anche Ctrl+rotella)."],
+             ["Metronomo", "Accanto al BPM: la casella <b>Metronomo</b>, la <b>lucina</b> del battito (rossa sul «1», "
+              "verde sugli altri) e il volume del clic, da 0 a 200% (resta ricordato)."],
              ["Titolo e BPM", "Nome del brano, durata, modalità e, in grande, il BPM finale."],
              ["Panoramica", "Tutto il brano in piccolo. Il riquadro arancione è la parte visibile: clicca o trascina per "
               "spostarti. Le linee rosse segnano le battute oltre il limite."],
@@ -210,8 +218,10 @@ s += [P("2. La finestra", h2),
              ["Stretch per battuta", "Quanto viene allungata (sopra lo zero) o accorciata (sotto) ogni battuta. Rosso = "
               "oltre il limite. Clicca una barra per andare a quella battuta. Con un brano già a tempo fisso le barre "
               "sono tutte uguali e vicinissime allo zero."],
-             ["Scheda Griglia", "Modalità, battiti per battuta, BPM, arrotondamento, limite, intro, mediana/media "
-              "(capitolo 4)."],
+             ["Schede a destra", "Cinque schede a pastiglie. Le opzioni sì/no sono interruttori; le modifiche valgono "
+              "per il brano scelto e diventano quelle di partenza per i brani nuovi."],
+             ["Scheda Griglia", "Solo griglia elastica, allineamento, battiti per battuta, BPM, arrotondamento, "
+              "riferimento mediana/media, limite, intro, cambio di BPM, cambi di tempo, AI (capitolo 4)."],
              ["Scheda Correzioni", "Spostare l'«1», annullare i battiti spostati a mano, BPM doppio o dimezzato, "
               "tagli («↶» e «Annulla tutti»), tonalità automatica o scelta a mano."],
              ["Scheda Effetti", "Interruttore generale, poi Ampiezza stereo, Calore, Compressore ed Equalizzazione a 5 bande, "
@@ -220,7 +230,11 @@ s += [P("2. La finestra", h2),
               "volume finale (LUFS o picco a −0,3 dB)."],
              ["Scheda Analisi", "BPM mediana/media/finale, battute, stretch minimo e massimo, deriva del tempo, "
               "<b>Tempo originale</b> (già fisso o variabile), tonalità, affidabilità dell'«1», semaforo, avvisi."],
-             ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori."]],
+             ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori. "
+              "Dopo ogni analisi una riga «Tempi» dice quanto è durata ogni fase (caricamento, analisi, tonalità, "
+              "battiti AI e attesa dell'AI). «AI non necessaria» vuol dire che l'analisi classica era già sicura e "
+              "l'AI è stata saltata; «L'AI propone un altro ‹1›… resta quello classico» vuol dire che vale la pena "
+              "controllare l'«1»."]],
             [0.24, 0.76])]
 
 s += [P("3. Lavorare con un brano, passo per passo", h2)]
@@ -246,10 +260,13 @@ s += steps([
      "Durante l'ascolto un clic sulla forma d'onda fa saltare subito la riproduzione in quel punto. In alto a "
      "destra, accanto al BPM, c'è il volume del metronomo (0–200%) e un <b>LED</b> che lampeggia a ogni battito: "
      "rosso sul «1», verde sugli altri."),
-    ("Passa alla vista Sincronizzata", "Clicca <b>Sincronizzato</b> (o premi Tab): BeatSync crea l'anteprima del "
+    ("Passa alla vista Sincronizzata", "Clicca <b>Sincronizzato</b>: BeatSync crea l'anteprima del "
      "risultato. Le linee gialle diventano equidistanti e i colpi ci cadono sopra. Col metronomo deve restare "
      "agganciato dall'inizio alla fine, senza salti. <b>Confronto A/B</b>: durante l'ascolto premi <b>⇄ A/B</b> "
-     "(o B, o Tab) e l'ascolto continua nell'altra versione dallo stesso punto del brano."),
+     "(o B, o Tab) e l'ascolto continua nell'altra versione dallo stesso punto del brano, senza interruzioni: "
+     "mentre ascolti, l'altra versione si prepara in sottofondo. Anche correggendo la griglia o cambiando gli "
+     "effetti durante l'ascolto la musica non si ferma: il metronomo cambia al volo e l'audio nuovo arriva "
+     "appena pronto, nello stesso punto."),
     ("Metti i cue (se vuoi)", "Premi <b>◆ Cue</b> o un tasto da <b>1</b> a <b>8</b>: il cue va nel punto in cui "
      "stai ascoltando (o sul cursore), sulla linea della griglia più vicina. Per spostarlo trascinalo con il mouse "
      "(linea o bandierina): si aggancia alla linea più vicina, o resta dove lo lasci se tieni premuto <b>Alt</b>. "
@@ -265,7 +282,8 @@ s += steps([
     ("Esporta", "<b>Esporta</b> (Ctrl+S) salva il brano selezionato e ti chiede dove. <b>Esporta tutti</b> salva "
      "tutta la lista, nella cartella di ogni originale oppure in una cartella che scegli."),
 ])
-s += note("<b>Effetti.</b> Il pulsante Effetti nella barra in alto (o «Effetti attivi» nella scheda Effetti) li "
+s += note("<b>Effetti.</b> L'interruttore «Effetti attivi» nella scheda Effetti (nella finestra classica anche il pulsante "
+          "Effetti nella barra in alto) li "
           "accende e spegne tutti al volo, anche durante l'ascolto. Ogni effetto ha poi la sua casella: "
           "<b>Ampiezza stereo</b> (100–160%, i bassi restano al centro), <b>Calore</b> (0–100%: bassi caldi un po' "
           "più pieni, acuti duri un po' più morbidi), <b>Compressore</b> (0–100%: leggero, al massimo 6 dB sui "

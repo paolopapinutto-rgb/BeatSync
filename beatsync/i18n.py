@@ -228,6 +228,8 @@ EN = {
     "Passa tra originale e sincronizzato senza fermare l'ascolto":
         "Switch between original and synced without stopping playback",
     "Volume del metronomo": "Metronome volume",
+    "Passare alla finestra nuova? Con «Finestra classica» torni qui.\n\nBeatSync si riapre.":
+        "Switch to the new window? «Classic window» brings you back here.\n\nBeatSync restarts.",
     "Preparo l'altra versione per A/B…": "Preparing the other version for A/B…",
     "Aggiorno l'ascolto…": "Updating playback…",
     "l'AI propone un altro «1»: controlla": "the AI suggests another «1»: check it",
