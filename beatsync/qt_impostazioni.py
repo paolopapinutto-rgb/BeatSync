@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QAbstractButton, QBoxLayout, QButtonGroup, QCheckBox, QComboBox,
                                QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
-                               QTabWidget, QVBoxLayout, QWidget)
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 from . import qt_tema
 from .effects import EQ_BANDS, EQ_MAX_DB
@@ -191,17 +191,72 @@ def _db(v):
     return (("+" if v > 0 else "") + f"{v:.1f} dB").replace(".", ",")
 
 
+# ------------------------------------------------------------------ schede
+class Schede(QWidget):
+    """Schede a pastiglie (una riga di pulsanti larghi uguali) sopra il contenuto.
+    Al posto di QTabWidget: la riga non esce mai dal pannello, qualunque sia il carattere
+    del sistema. Stessi metodi usati di QTabWidget: addTab, setCurrentIndex, currentIndex,
+    count, tabText."""
+    currentChanged = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        self.barra = QFrame()
+        self.barra.setObjectName("barra_schede")
+        self._riga = QHBoxLayout(self.barra)
+        self._riga.setContentsMargins(3, 3, 3, 3)
+        self._riga.setSpacing(2)
+        v.addWidget(self.barra)
+        self.pila = QStackedWidget()
+        v.addWidget(self.pila, 1)
+        self.gruppo = QButtonGroup(self)
+        self.gruppo.setExclusive(True)
+        self.gruppo.idClicked.connect(self.setCurrentIndex)
+        self.pulsanti = []
+
+    def addTab(self, w, testo):
+        i = len(self.pulsanti)
+        b = QPushButton(testo)
+        b.setObjectName("scheda")
+        b.setCheckable(True)
+        b.setCursor(Qt.PointingHandCursor)
+        b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)   # larghe uguali, mai fuori
+        self.gruppo.addButton(b, i)
+        self._riga.addWidget(b, 1)
+        self.pulsanti.append(b)
+        self.pila.addWidget(w)
+        if i == 0:
+            b.setChecked(True)
+        return i
+
+    def setCurrentIndex(self, i):
+        if 0 <= i < len(self.pulsanti):
+            self.pulsanti[i].setChecked(True)
+            if self.pila.currentIndex() != i:
+                self.pila.setCurrentIndex(i)
+                self.currentChanged.emit(i)
+
+    def currentIndex(self):
+        return self.pila.currentIndex()
+
+    def count(self):
+        return len(self.pulsanti)
+
+    def tabText(self, i):
+        return self.pulsanti[i].text()
+
+
 # ------------------------------------------------------------------ pannello
-class PannelloImpostazioni(QTabWidget):
+class PannelloImpostazioni(Schede):
     cambiato = Signal()
 
     def __init__(self, f):
         super().__init__()
         self.f = f
         self._carico = False
-        self.setDocumentMode(True)
-        self.setUsesScrollButtons(False)
-        self.tabBar().setExpanding(True)
         self._spenti_elastica = []         # comandi che con «Solo griglia elastica» si spengono
         self.addTab(self._scorre(self._griglia()), T("Griglia"))
         self.addTab(self._scorre(self._correzioni()), T("Correzioni"))

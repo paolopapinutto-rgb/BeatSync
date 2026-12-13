@@ -135,12 +135,10 @@ def _foglio_stile(c):
     QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: %(testo2)s; }
     QComboBox::drop-down { border: none; width: 22px; }
     QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
-        width: 0; height: 0; border-left: 5px solid transparent;
-        border-right: 5px solid transparent; border-top: 6px solid %(testo2)s;
+        image: url(%(freccia_giu)s); width: 10px; height: 6px;
     }
     QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
-        width: 0; height: 0; border-left: 5px solid transparent;
-        border-right: 5px solid transparent; border-bottom: 6px solid %(testo2)s;
+        image: url(%(freccia_su)s); width: 10px; height: 6px;
     }
     QSpinBox::up-button, QSpinBox::down-button,
     QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
@@ -170,6 +168,15 @@ def _foglio_stile(c):
     }
     QListWidget::item { border-radius: 8px; }
 
+    QFrame#barra_schede {
+        background: %(campo)s; border: 1px solid %(bordo)s; border-radius: 8px;
+    }
+    QPushButton#scheda {
+        background: transparent; border: none; border-radius: 6px; color: %(testo2)s;
+        padding: 6px 2px; font-size: 12px;
+    }
+    QPushButton#scheda:hover { color: %(testo)s; background: %(pannello2)s; }
+    QPushButton#scheda:checked { background: %(accento)s; color: %(accento_testo)s; }
     QTabWidget::pane { border: none; }
     QTabBar::tab {
         background: transparent; color: %(testo2)s; padding: 6px 7px; margin-right: 2px;
@@ -207,6 +214,33 @@ def _foglio_stile(c):
     """ % c
 
 
+def _frecce(colore):
+    """Frecce dei menu e dei numeri: piccoli PNG disegnati qui (i fogli di stile di Qt
+    vogliono un'immagine) e salvati nella cartella temporanea."""
+    import os
+    import tempfile
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QImage, QPolygonF
+    from PySide6.QtGui import QPainter as _P
+    d = os.path.join(tempfile.gettempdir(), "beatsync_tema")
+    os.makedirs(d, exist_ok=True)
+    out = []
+    for nome, punti in (("giu", ((0, 0), (10, 0), (5, 6))), ("su", ((0, 6), (10, 6), (5, 0)))):
+        path = os.path.join(d, f"freccia_{nome}_{colore.lstrip('#')}.png")
+        if not os.path.exists(path):
+            img = QImage(20, 12, QImage.Format_ARGB32)
+            img.fill(Qt.transparent)
+            p = _P(img)
+            p.setRenderHint(_P.Antialiasing)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(colore))
+            p.drawPolygon(QPolygonF([QPointF(x * 2, y * 2) for x, y in punti]))
+            p.end()
+            img.save(path, "PNG")
+        out.append(path.replace("\\", "/"))
+    return out
+
+
 def applica(app, nome="scuro"):
     """Applica il tema «scuro» o «chiaro» a tutta l'applicazione."""
     global _attuale, nome_attuale
@@ -235,4 +269,9 @@ def applica(app, nome="scuro"):
     font = QFont("Segoe UI" if sys.platform == "win32" else app.font().family())
     font.setPointSize(10 if sys.platform == "win32" else 13)
     app.setFont(font)
-    app.setStyleSheet(_foglio_stile(c))
+    v = dict(c)
+    try:
+        v["freccia_giu"], v["freccia_su"] = _frecce(c["testo2"])
+    except Exception:  # noqa: BLE001  senza frecce si usa lo stesso
+        v["freccia_giu"] = v["freccia_su"] = ""
+    app.setStyleSheet(_foglio_stile(v))
