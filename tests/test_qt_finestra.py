@@ -80,9 +80,11 @@ def test_analizza_ed_esporta(app, tmp_path, monkeypatch):
         assert w.lbl_bpm.text() == f"{t.plan.bpm_target:.2f}"
         assert w.tab_an.rowCount() == len(t.summary_lines()) >= 10
         assert w.btn_export.isEnabled()
-        # le cinque schede stanno tutte nella riga, senza frecce
-        bar = w.tabs.tabBar()
-        assert bar.tabRect(4).right() <= bar.width(), (bar.tabRect(4), bar.width())
+        # le cinque schede stanno tutte nella riga, con il nome intero
+        for b in w.tabs.pulsanti:
+            assert b.geometry().right() <= w.tabs.barra.width(), b.text()
+            assert b.fontMetrics().horizontalAdvance(b.text()) <= b.width(), \
+                (b.text(), b.width())
         assert "1 brani · 1 analizzati" == w.lbl_conta.text()
         assert w.colore_stato(t) in ("verde", "giallo", "rosso")
         _shot(w, "scuro")
