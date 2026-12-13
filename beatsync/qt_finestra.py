@@ -218,8 +218,8 @@ class Finestra(QMainWindow):
         self._timer.timeout.connect(self._tick)
         self._timer.start(40)
         self.aggiorna_tutto()
-        self.log("Finestra nuova (in costruzione): lista dei brani, analisi ed esportazione. "
-                 "Forma d'onda, impostazioni e ascolto arrivano nei prossimi passi.")
+        self.log("Finestra nuova: per tornare a quella di prima c'è «Finestra classica» in "
+                 "alto a destra.")
         if not find_tool("ffmpeg"):
             self.log("⚠ ffmpeg non trovato: posso aprire solo file WAV.")
         QTimer.singleShot(3000, self.cerca_aggiornamenti)
@@ -1049,14 +1049,18 @@ class Finestra(QMainWindow):
         if synced == self.synced:
             self.aggiorna_tutto()
             return
-        riprendi = False
+        riprendi = scambiato = False
         if self.player.playing:                   # A/B: si continua nell'altra versione
             pos = self.player.position()
             stesso = self.play_track is t and self.play_synced == self.synced
-            self.stop_play()
             if pos is not None and stesso and t is not None and t.analyzed:
                 self.cursor = pos
-                riprendi = True
+                scambiato = self._scambia(t, synced, self.map_time(t, pos, synced))
+                if not scambiato:
+                    self.stop_play()
+                    riprendi = True
+            else:
+                self.stop_play()
         self.synced = synced
         if t and t.analyzed and t.plan is not None:
             span = self.view[1] - self.view[0]
@@ -1073,6 +1077,40 @@ class Finestra(QMainWindow):
         self.aggiorna_tutto()
         if riprendi:
             self.start_play()
+
+    def _scambia(self, t, synced, pos):
+        """A/B senza interruzioni: se l'altra versione è già pronta, il lettore cambia
+        audio senza fermare l'uscita (dissolvenza di 10 ms). → True se fatto."""
+        pronto = self._pcache.get(synced)
+        cambia = getattr(self.player, "switch", None)
+        if pronto is None or pronto[0] != self._chiave_ascolto(t, synced) or cambia is None:
+            return False
+        if not cambia(pronto[1], t.sr, pos, prepared=True, click=pronto[2]):
+            return False
+        self.play_synced = synced
+        times, down, _ = t.grid_synced() if synced else t.grid_original()
+        self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
+        return True
+
+    def _prepara_altra(self, t, synced):
+        """Mentre si ascolta una versione, l'altra si prepara in sottofondo: così A/B
+        non deve aspettare."""
+        altra = not synced
+        if not t.analyzed or (altra and t.settings.elastic):
+            return
+        chiave = self._chiave_ascolto(t, altra)
+        pronto = self._pcache.get(altra)
+        if pronto is not None and pronto[0] == chiave:
+            return
+
+        def job():
+            y, click = t.playback_parts(altra)
+            return Player.prepare(y), click
+
+        def done(res):
+            if self.cur is t:
+                self._pcache[altra] = (chiave, res[0], res[1])
+        self.submit("Preparo l'altra versione per A/B…", job, done, key=("play_altra",))
 
     def ensure_preview(self, t):
         """Anteprima sincronizzata (veloce) per la vista Sincronizzato."""
@@ -1520,6 +1558,7 @@ class Finestra(QMainWindow):
             times, down, _ = t.grid_synced() if synced else t.grid_original()
             self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
         self.btn_play.setText(T("■  Stop"))
+        self._prepara_altra(t, synced)
 
     def stop_play(self):
         self.player.stop()

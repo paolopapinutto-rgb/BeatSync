@@ -99,3 +99,47 @@ def test_click_mixed_live_and_volume_changes_at_once():
     out = st.block(500)
     assert out[0, 0] == 1.0                          # mai oltre il massimo
     assert len(p._sd.streams) == 1 and st.started == 1
+
+
+def test_scambio_ab_senza_interruzioni(monkeypatch):
+    """A/B: il lettore passa all'altro audio nello stesso blocco, con una dissolvenza,
+    senza chiudere l'uscita audio e dal punto chiesto."""
+    import types
+    import numpy as np
+
+    class Flusso:
+        def __init__(self, samplerate, channels, dtype, callback, latency):
+            self.cb, self.active, self.time, self.latency = callback, True, 0.0, 0.01
+
+        def start(self):
+            pass
+
+        def abort(self):
+            self.active = False
+
+        def close(self):
+            pass
+    sd = types.SimpleNamespace(OutputStream=Flusso, CallbackStop=Exception,
+                               query_devices=lambda: None)
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    from beatsync.player import Player
+    p = Player()
+    assert p.backend == "sounddevice"
+    sr = 44100
+    a = np.full((sr * 5, 2), 0.5, np.float32)
+    b = np.full((sr * 5, 2), -0.5, np.float32)
+    p.play(a, sr, 1.0, prepared=True)
+    flusso = p._stream
+    out = np.zeros((512, 2), np.float32)
+    ti = types.SimpleNamespace(outputBufferDacTime=0.0)
+    flusso.cb(out, 512, ti, None)
+    assert out[0, 0] == 0.5
+    assert p.switch(b, sr, 2.0, prepared=True)
+    assert abs(p.position() - 2.0) < 1e-9
+    flusso.cb(out, 512, ti, None)
+    assert p._stream is flusso                      # l'uscita audio non si è chiusa
+    assert out[0, 0] == 0.5 and out[-1, 0] == -0.5   # dissolvenza dal vecchio al nuovo
+    assert np.all(np.diff(out[:Player.XFADE, 0]) <= 1e-6)
+    assert p._idx == sr * 2 + 512
+    # audio con un altro numero di canali: niente scambio (si riparte)
+    assert not p.switch(np.zeros((sr, 1), np.float32), sr, 1.0, prepared=True)

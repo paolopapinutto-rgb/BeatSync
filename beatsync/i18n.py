@@ -228,6 +228,9 @@ EN = {
     "Passa tra originale e sincronizzato senza fermare l'ascolto":
         "Switch between original and synced without stopping playback",
     "Volume del metronomo": "Metronome volume",
+    "Preparo l'altra versione per A/B…": "Preparing the other version for A/B…",
+    "Finestra nuova: per tornare a quella di prima c'è «Finestra classica» in alto a destra.":
+        "New window: to go back to the previous one there's «Classic window» at the top right.",
     "Allineamento": "Alignment", "Altri file": "Other files", "Suono": "Sound",
     "Marcatori": "Markers", "Tempo letto": "Detected tempo", "«1» e battiti": "«1» and beats",
     "Inizio e cambi di tempo": "Start and tempo changes",

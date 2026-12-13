@@ -1864,10 +1864,13 @@ class App:
         if self.player.playing:
             pos = self.player.position()
             same = self.play_track is t and self.play_synced != bool(synced)
-            self.stop_play()
             if pos is not None and same and t is not None and t.analyzed:
                 self.cursor = pos                 # posizione nella versione di prima
-                resume = True
+                if not self._ab_switch(t, bool(synced), self._map_time(t, pos, synced)):
+                    self.stop_play()
+                    resume = True
+            else:
+                self.stop_play()
         if t and t.analyzed:
             span = self.view[1] - self.view[0]
             c = self._map_time(t, (self.view[0] + self.view[1]) / 2, synced)
@@ -1883,6 +1886,39 @@ class App:
         self.refresh_all()
         if resume:
             self.start_play()
+
+    def _ab_switch(self, t, synced, pos):
+        """A/B senza interruzioni: se l'altra versione è già pronta, il lettore cambia
+        audio senza fermare l'uscita (dissolvenza di 10 ms). → True se fatto."""
+        hit = self._pcache.get(synced)
+        switch = getattr(self.player, "switch", None)
+        if hit is None or hit[0] != self._play_key(t, synced) or switch is None:
+            return False
+        if not switch(hit[1], t.sr, pos, prepared=True, click=hit[2]):
+            return False
+        self.play_synced = synced
+        times, down, _ = t.grid_synced() if synced else t.grid_original()
+        self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
+        return True
+
+    def _prepare_other(self, t, synced):
+        """Mentre si ascolta una versione, l'altra si prepara in sottofondo per A/B."""
+        other = not synced
+        if not t.analyzed or (other and self.elastic_on()):
+            return
+        key = self._play_key(t, other)
+        hit = self._pcache.get(other)
+        if hit is not None and hit[0] == key:
+            return
+
+        def job():
+            y, click = t.playback_parts(other)
+            return Player.prepare(y), click
+
+        def done(res):
+            if self.cur is t:
+                self._pcache[other] = (key, res[0], res[1])
+        self.submit("Preparo l'altra versione per A/B…", job, done, key=("play_other",))
 
     def _toggle_view(self):
         self.v_synced.set(not self.v_synced.get())
@@ -2514,6 +2550,7 @@ class App:
             times, down, _ = t.grid_synced() if synced else t.grid_original()
             self._led_grid = (np.asarray(times, float), np.asarray(down, bool))
         self.btn_play.configure(text="■  Stop")
+        self._prepare_other(t, synced)
 
     def _metro_gain(self):
         """Volume del metronomo per il lettore: 100% = clic forte, 0 = spento."""

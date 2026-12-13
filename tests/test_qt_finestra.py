@@ -333,7 +333,7 @@ class FintoLettore:
 
     def __init__(self):
         self.playing = False
-        self.started, self.seeks, self.gain = [], [], 0.0
+        self.started, self.seeks, self.switches, self.gain = [], [], [], 0.0
 
     def play(self, y, sr, start, prepared=False, click=None, click_gain=0.0):
         self.playing = True
@@ -347,6 +347,12 @@ class FintoLettore:
     def seek(self, pos):
         self.seeks.append(pos)
         return self.playing
+
+    def switch(self, y, sr, pos, prepared=False, click=None):
+        if not self.playing:
+            return False
+        self.switches.append(pos)
+        return True
 
     def stop(self):
         self.playing = False
@@ -373,12 +379,20 @@ def test_ascolto(app, tmp_path, monkeypatch):
         assert w.posizione_ascolto() == 4.0
         _pump(app, at_least=0.15)
         assert w.led.stato in (None, "down", "beat")
-        # A/B: si continua nella versione sincronizzata dallo stesso punto del brano
+        # A/B: l'altra versione si prepara mentre si ascolta, poi lo scambio è senza
+        # interruzioni (il lettore non riparte) e dallo stesso punto del brano
+        _pump(app, lambda: w._active == 0 and True in w._pcache, timeout=60)
+        w.set_vista(True)
+        assert fp.playing and w.play_synced and len(fp.started) == 1
+        assert abs(fp.switches[-1] - w.map_time(t, 4.0, True)) < 0.01
+        _shot(w, "ascolto")
+        w.set_vista(False)
+        assert len(fp.started) == 1 and len(fp.switches) == 2 and not w.play_synced
+        # lettore senza scambio (altri motori audio): si ferma e riparte dallo stesso punto
+        fp.switch = lambda *a, **k: False
         w.set_vista(True)
         _pump(app, lambda: len(fp.started) == 2 and w._active == 0, timeout=60)
         assert fp.playing and w.play_synced
-        assert abs(fp.started[1] - w.map_time(t, 4.0, True)) < 0.01
-        _shot(w, "ascolto")
         w.set_vista(False)
         _pump(app, lambda: len(fp.started) == 3 and w._active == 0)
         # metronomo acceso e volume, dal vivo
