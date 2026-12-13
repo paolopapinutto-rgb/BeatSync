@@ -334,6 +334,7 @@ class FintoLettore:
     def __init__(self):
         self.playing = False
         self.started, self.seeks, self.switches, self.gain = [], [], [], 0.0
+        self.clicks = []
 
     def play(self, y, sr, start, prepared=False, click=None, click_gain=0.0):
         self.playing = True
@@ -346,6 +347,10 @@ class FintoLettore:
 
     def seek(self, pos):
         self.seeks.append(pos)
+        return self.playing
+
+    def set_click(self, click):
+        self.clicks.append(click)
         return self.playing
 
     def switch(self, y, sr, pos, prepared=False, click=None):
@@ -381,7 +386,7 @@ def test_ascolto(app, tmp_path, monkeypatch):
         assert w.led.stato in (None, "down", "beat")
         # A/B: l'altra versione si prepara mentre si ascolta, poi lo scambio è senza
         # interruzioni (il lettore non riparte) e dallo stesso punto del brano
-        _pump(app, lambda: w._active == 0 and True in w._pcache, timeout=60)
+        _pump(app, lambda: w.ascolto.busy == 0 and True in w.ascolto._audio, timeout=60)
         w.set_vista(True)
         assert fp.playing and w.play_synced and len(fp.started) == 1
         assert abs(fp.switches[-1] - w.map_time(t, 4.0, True)) < 0.01
@@ -405,6 +410,19 @@ def test_ascolto(app, tmp_path, monkeypatch):
         w.cursor = 6.0
         w.seek_cursore()
         assert fp.seeks[-1] == 6.0 and len(fp.started) == n
+        # correzione durante l'ascolto (Originale): si continua, cambia solo il metronomo
+        fp.switch = FintoLettore.switch.__get__(fp)
+        n = len(fp.started)
+        w.sposta_battito(10, float(t.grid_beats()[10]) + 0.02)
+        _pump(app, lambda: w.ascolto.busy == 0 and fp.clicks, timeout=60)
+        assert fp.playing and len(fp.started) == n and len(fp.clicks) == 1
+        # effetti cambiati durante l'ascolto: audio nuovo senza fermarsi
+        k = len(fp.switches)
+        w.pannello.sw_effetti.setChecked(True)
+        w.pannello.fx["warmth"][0].setChecked(True)
+        _pump(app, lambda: w.ascolto.busy == 0 and len(fp.switches) > k and w._active == 0,
+              timeout=60, at_least=0.6)
+        assert fp.playing and len(fp.started) == n
         # Stop: il punto di ascolto resta dove era arrivato
         w.toggle_play()
         assert not fp.playing and w.cursor == 4.0 and "Ascolta" in w.btn_play.text()
