@@ -245,6 +245,13 @@ class Onda(QWidget):
         p.setPen(QPen(QColor(c["accento"]), 1, Qt.DashLine))
         p.drawLine(QPointF(xc, top - 6), QPointF(xc, bot))
 
+        # linea dell'ascolto
+        pa = self.f.posizione_ascolto()
+        if pa is not None:
+            xp = float(self.t2x(pa))
+            p.setPen(QPen(QColor(c["accento"]), 2))
+            p.drawLine(QPointF(xp, 0), QPointF(xp, h))
+
         # etichetta della vista
         p.setPen(QColor(c["testo2"]))
         label = T("SINCRONIZZATO · griglia fissa" if synced else "ORIGINALE · battiti rilevati")
@@ -282,6 +289,7 @@ class Onda(QWidget):
             return
         self.drag = {"sel": True, "x0": x, "x": x, "t0": tm}
         f.cursor = max(0.0, tm)
+        f.seek_cursore()                 # durante l'ascolto: si salta subito lì
         f.ridisegna()
 
     def mouseMoveEvent(self, e):
@@ -317,6 +325,10 @@ class Onda(QWidget):
                 c = t.cue(d["cue"])
                 if c is not None:
                     f.cursor = max(0.0, t.cue_time(c, f.synced) if d["flag"] else self.x2t(x))
+                if d["flag"]:
+                    f.ascolta_da_cursore()   # clic sulla bandierina: ascolto dal cue
+                else:
+                    f.seek_cursore()
                 f.ridisegna()
             else:
                 f.sposta_cue(d["cue"], self.x2t(x), aggancia=not alt)
@@ -334,6 +346,7 @@ class Onda(QWidget):
             if abs(x - d["x0"]) < 2:         # clic su una linea senza trascinarla
                 f.drop_selection()
                 f.cursor = max(0.0, self.x2t(x))
+                f.seek_cursore()
                 f.ridisegna()
             else:
                 f.sposta_battito(d["i"], self.x2t(x), tutti_dopo=d["shift"])
@@ -401,6 +414,10 @@ class Panoramica(QWidget):
         p.setPen(QPen(QColor(c["accento"]), 2))
         p.setBrush(Qt.NoBrush)
         p.drawRect(QRectF(v0 / dur * w, 1, max(3.0, (v1 - v0) / dur * w), h - 2))
+        pa = self.f.posizione_ascolto()
+        if pa is not None:
+            p.setPen(QPen(QColor(c["testo"]), 1))
+            p.drawLine(QPointF(pa / dur * w, 0), QPointF(pa / dur * w, h))
 
     def _vai(self, x):
         dur = self.f.durata()

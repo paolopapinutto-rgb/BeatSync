@@ -4,8 +4,10 @@ Il trattino rosso scorre avanti e indietro sui quattro battiti finché il carica
 fatto in sottofondo (load_while), non è finito.
 
 Usa solo tkinter: si apre prima di importare il resto del programma. È una finestra
-Tk a sé, chiusa prima che parta la finestra principale. Se qualcosa non va
-(niente schermo, Tk assente) non si mostra e il programma parte lo stesso.
+Tk a sé, chiusa prima che parta la finestra principale. Con la finestra nuova (Qt) il
+logo è disegnato con Qt (stesso aspetto), così in quell'avvio Tk non si apre mai.
+Se qualcosa non va (niente schermo, Tk o Qt assenti) non si mostra e il programma
+parte lo stesso.
 """
 import math
 import sys
@@ -34,7 +36,7 @@ def show():
     try:
         from . import config
         if config.load_value("finestra", "classica") == "nuova":
-            return None          # finestra nuova (Qt): niente Tk in questo avvio
+            return _show_qt()    # finestra nuova (Qt): niente Tk in questo avvio
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -79,9 +81,81 @@ def show():
         return None
 
 
+def _show_qt():
+    """Il logo disegnato con Qt (per la finestra nuova). → (logo, t0) o None."""
+    try:
+        from PySide6.QtCore import QRectF, Qt
+        from PySide6.QtGui import QColor, QFont, QPainter
+        from PySide6.QtWidgets import QApplication, QWidget
+    except Exception:  # noqa: BLE001
+        return None
+
+    class LogoQt(QWidget):
+        def __init__(self, t0):
+            super().__init__(None, Qt.SplashScreen | Qt.FramelessWindowHint
+                             | Qt.WindowStaysOnTopHint)
+            self.t0 = t0
+            self.setFixedSize(480, 220)
+            self.setAttribute(Qt.WA_DeleteOnClose)
+
+        def paintEvent(self, _e):
+            w, h = self.width(), self.height()
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.fillRect(self.rect(), QColor(BG))
+            f = QFont(p.font())
+            f.setPixelSize(52)
+            f.setBold(True)
+            p.setFont(f)
+            p.setPen(QColor("#ffffff"))
+            p.drawText(QRectF(0, h * 0.12, w, h * 0.4), Qt.AlignCenter, "BeatSync")
+            bw, gap = 26, 10
+            x0 = w / 2 - (4 * bw + 3 * gap) / 2
+            y = h * 0.62
+            for i in range(4):
+                p.fillRect(QRectF(x0 + i * (bw + gap), y, bw, 5), QColor("#3ddc97"))
+            ph = (1 - math.cos(2 * math.pi * ((time.monotonic() - self.t0) / PERIOD))) / 2
+            p.fillRect(QRectF(x0 + ph * 3 * (bw + gap), y, bw, 5), QColor("#ff5c5c"))
+            f.setPixelSize(17)
+            f.setBold(False)
+            p.setFont(f)
+            p.setPen(QColor("#bbbbbb"))
+            p.drawText(QRectF(0, h * 0.70, w, h * 0.18), Qt.AlignCenter, "by AudioLab")
+            f.setPixelSize(12)
+            p.setFont(f)
+            p.setPen(QColor("#666666"))
+            p.drawText(QRectF(0, 0, w - 12, h - 8), Qt.AlignRight | Qt.AlignBottom,
+                       "v" + __version__)
+            p.end()
+
+        def passo(self):
+            self.update()
+            QApplication.processEvents()
+
+    try:
+        import sys as _sys
+        app = QApplication.instance() or QApplication(_sys.argv[:1])
+        app.setApplicationName("BeatSync")
+        t0 = time.monotonic()
+        logo = LogoQt(t0)
+        scr = app.primaryScreen()
+        if scr is not None:
+            g = scr.availableGeometry()
+            logo.move(g.x() + (g.width() - logo.width()) // 2,
+                      g.y() + (g.height() - logo.height()) // 3)
+        logo.show()
+        logo.passo()
+        return logo, t0
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _animate(sp):
     """Un passo dell'animazione: il trattino rosso va e viene, morbido agli estremi."""
     r, t0 = sp
+    if hasattr(r, "passo"):                     # logo Qt
+        r.passo()
+        return
     c = r._beatsync_canvas
     red, x0, y, bw, bh, span = c._beatsync_anim
     ph = (1 - math.cos(2 * math.pi * ((time.monotonic() - t0) / PERIOD))) / 2
@@ -127,9 +201,12 @@ def close(sp, min_s=1.5):
         while time.monotonic() < end:
             _animate(sp)
             time.sleep(0.02)
+        if hasattr(r, "passo"):
+            r.close()
+            return
         r.destroy()
     except Exception:  # noqa: BLE001
         try:
-            r.destroy()
+            r.close() if hasattr(r, "passo") else r.destroy()
         except Exception:  # noqa: BLE001
             pass
