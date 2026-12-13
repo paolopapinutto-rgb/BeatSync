@@ -221,6 +221,13 @@ EN = {
     "Cerca aggiornamenti": "Check for updates",
     "AI non necessaria: analisi classica sicura": "AI not needed: classic analysis is sure",
     "Taglia": "Cut", "Annulla taglio": "Undo cut", "Stretch per battuta": "Stretch per bar",
+    "Ascolta dal punto di ascolto (barra spaziatrice)": "Play from the playback point (space bar)",
+    "Clic su ogni battito durante l'ascolto": "A click on every beat while playing",
+    "Durante l'ascolto la forma d'onda segue la riproduzione":
+        "While playing, the waveform follows playback",
+    "Passa tra originale e sincronizzato senza fermare l'ascolto":
+        "Switch between original and synced without stopping playback",
+    "Volume del metronomo": "Metronome volume",
     "Allineamento": "Alignment", "Altri file": "Other files", "Suono": "Sound",
     "Marcatori": "Markers", "Tempo letto": "Detected tempo", "«1» e battiti": "«1» and beats",
     "Inizio e cambi di tempo": "Start and tempo changes",

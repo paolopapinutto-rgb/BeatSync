@@ -317,7 +317,86 @@ def test_scelta_della_finestra(monkeypatch):
     assert config.load_value("finestra") == "classica"
 
 
-def test_niente_logo_tk_con_la_finestra_nuova(monkeypatch):
+def test_logo_qt_con_la_finestra_nuova(app, monkeypatch):
+    """Con la finestra nuova il logo di avvio è disegnato con Qt (niente Tk)."""
     from beatsync import config, splash
     config.save_value("finestra", "nuova")
-    assert splash.show() is None
+    sp = splash.show()
+    assert sp is not None and hasattr(sp[0], "passo")
+    assert splash.load_while(sp, lambda: 42) == 42
+    splash.close(sp, min_s=0.1)
+    config.save_value("finestra", "classica")
+
+
+class FintoLettore:
+    available = True
+
+    def __init__(self):
+        self.playing = False
+        self.started, self.seeks, self.gain = [], [], 0.0
+
+    def play(self, y, sr, start, prepared=False, click=None, click_gain=0.0):
+        self.playing = True
+        self.started.append(start)
+        self.click, self.gain = click, click_gain
+
+    def set_click_gain(self, g):
+        self.gain = g
+        return True
+
+    def seek(self, pos):
+        self.seeks.append(pos)
+        return self.playing
+
+    def stop(self):
+        self.playing = False
+
+    def position(self):
+        return 4.0 if self.playing else None
+
+
+def test_ascolto(app, tmp_path, monkeypatch):
+    """Passo 5: Ascolta/Stop, A/B dallo stesso punto, clic durante l'ascolto = salto,
+    metronomo dal vivo, lucina del battito."""
+    src = _brano(tmp_path, bars=16)
+    w = _finestra(app, monkeypatch)
+    fp = FintoLettore()
+    w.player = fp
+    try:
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        t = w.cur
+        w.cursor = 4.0
+        w.toggle_play()
+        _pump(app, lambda: len(fp.started) == 1 and w._active == 0)
+        assert fp.playing and fp.started[0] == 4.0 and "Stop" in w.btn_play.text()
+        assert w.posizione_ascolto() == 4.0
+        _pump(app, at_least=0.15)
+        assert w.led.stato in (None, "down", "beat")
+        # A/B: si continua nella versione sincronizzata dallo stesso punto del brano
+        w.set_vista(True)
+        _pump(app, lambda: len(fp.started) == 2 and w._active == 0, timeout=60)
+        assert fp.playing and w.play_synced
+        assert abs(fp.started[1] - w.map_time(t, 4.0, True)) < 0.01
+        _shot(w, "ascolto")
+        w.set_vista(False)
+        _pump(app, lambda: len(fp.started) == 3 and w._active == 0)
+        # metronomo acceso e volume, dal vivo
+        w.cb_metro.setChecked(True)
+        assert fp.gain == w.sl_metro.value() / 100.0
+        w.sl_metro.setValue(150)
+        assert abs(fp.gain - 1.5) < 1e-9
+        # clic sull'onda durante l'ascolto: salto senza ripartire
+        n = len(fp.started)
+        w.cursor = 6.0
+        w.seek_cursore()
+        assert fp.seeks[-1] == 6.0 and len(fp.started) == n
+        # Stop: il punto di ascolto resta dove era arrivato
+        w.toggle_play()
+        assert not fp.playing and w.cursor == 4.0 and "Ascolta" in w.btn_play.text()
+        # stessa vista e niente cambiato: riparte subito con l'audio già pronto
+        w.toggle_play()
+        assert len(fp.started) == n + 1 and w._active == 0
+        w.toggle_play()
+    finally:
+        w.close()
