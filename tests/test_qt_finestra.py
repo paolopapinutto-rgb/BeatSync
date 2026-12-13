@@ -196,6 +196,68 @@ def test_forma_d_onda(app, tmp_path, monkeypatch):
         w.close()
 
 
+def test_impostazioni(app, tmp_path, monkeypatch):
+    """Passo 4: le schede mostrano le impostazioni del brano e le modifiche valgono per lui
+    (effetti senza nuova griglia, battiti per battuta con rianalisi), diventano quelle
+    predefinite; griglia elastica spegne i comandi; Engine DJ chiede conferma."""
+    from beatsync import config
+    src = _brano(tmp_path, bars=16)
+    w = _finestra(app, monkeypatch)
+    pn = w.pannello
+    try:
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        t = w.cur
+        assert pn.sp_bpb.value() == t.settings.bpb == 4
+        _shot(w, "scheda_griglia")
+        # solo effetti: niente rianalisi, descrizione nel registro
+        pn.sw_effetti.setChecked(True)
+        pn.fx["width"][0].setChecked(True)
+        pn.fx["width"][1].setValue(140)
+        _pump(app, lambda: not w._timer_imp.isActive() and w._active == 0, at_least=0.6)
+        assert t.settings.fx_enabled and abs(t.settings.fx_width - 1.4) < 1e-6
+        assert "stereo 140%" in w.registro.toPlainText()
+        assert w.defaults.fx_width == t.settings.fx_width
+        # battiti per battuta: nuova analisi con 3
+        pn.sp_bpb.setValue(3)
+        _pump(app, lambda: not w._timer_imp.isActive() and w._active == 0
+              and w.cur.plan is not None and w.cur.analysis.bpb == 3, at_least=0.6)
+        assert t.settings.bpb == 3
+        pn.sp_bpb.setValue(4)
+        _pump(app, lambda: not w._timer_imp.isActive() and w._active == 0
+              and w.cur.analysis.bpb == 4, at_least=0.6)
+        # salvate come predefinite
+        _pump(app, lambda: not w._timer_salva.isActive(), timeout=10)
+        assert config.load_defaults(type(t.settings)).fx_width == t.settings.fx_width
+        # griglia elastica: comandi spenti, vista Originale
+        w.set_vista(True)
+        pn.sw_elastica.setChecked(True)
+        _pump(app, lambda: not w._timer_imp.isActive() and w._active == 0, at_least=0.6)
+        assert t.settings.elastic and not w.synced
+        assert not pn.seg_modo.isEnabled() and not pn.sw_effetti.isEnabled()
+        assert pn.cb_marcatori.isEnabled() and pn.sp_bpb.isEnabled()
+        pn.sw_elastica.setChecked(False)
+        _pump(app, lambda: not w._timer_imp.isActive() and w._active == 0, at_least=0.6)
+        assert pn.seg_modo.isEnabled() and not t.settings.elastic
+        # Engine DJ: con Annulla resta spento
+        monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: QMessageBox.Cancel)
+        pn.sw_engine.setChecked(True)
+        assert not pn.sw_engine.isChecked()
+        # correzioni: «1» di un battito, tonalità a mano
+        w.sposta_uno(1)
+        assert "«1» spostato di +1" in w.registro.toPlainText()
+        w.tonalita_scelta(3)
+        assert t.key_manual is not None
+        w.tonalita_scelta(0)
+        assert t.key_manual is None
+        for i in range(4):
+            w.tabs.setCurrentIndex(i)
+            _pump(app, at_least=0.05)
+            _shot(w, f"scheda_{i}")
+    finally:
+        w.close()
+
+
 def test_esporta_tutti_senza_doppioni(app, tmp_path, monkeypatch):
     from beatsync import qt_finestra
     from beatsync.session import Settings, Track

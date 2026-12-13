@@ -2,8 +2,8 @@
 
 In costruzione, un passo alla volta (dalla 0.9.6):
   2. tema, barra in alto, lista dei brani, apertura, analisi ed esportazione
-  3. forma d'onda con griglia, cue, selezione e grafico dello stretch (qt_onda.py)  ← qui
-  4. le cinque schede delle impostazioni
+  3. forma d'onda con griglia, cue, selezione e grafico dello stretch (qt_onda.py)
+  4. le cinque schede delle impostazioni (qt_impostazioni.py)  ← qui
   5. ascolto, A/B, metronomo, logo di avvio, Info
 Finché non è completa si apre solo se scelta dalla finestra classica (Info → «Prova la
 finestra nuova»); il pulsante «Finestra classica» riporta a quella di prima.
@@ -35,6 +35,9 @@ from .audio_io import AUDIO_EXT, find_tool
 from .djgrid import CUE_COLORS, cue_hex
 from .i18n import T
 from .key import camelot
+from .effects import active_effects
+from .key import KEY_IDS
+from .qt_impostazioni import PannelloImpostazioni
 from .qt_onda import GraficoStretch, Onda, Panoramica, fmt_time
 from .session import DEFAULT_MAX_BPM, DEFAULT_MIN_BPM, MIN_BEAT_GAP, Settings, Track
 from .warp import rubberband_available
@@ -340,20 +343,17 @@ class Finestra(QMainWindow):
         s.setFixedWidth(380)
         v = QVBoxLayout(s)
         v.setContentsMargins(14, 14, 14, 14)
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        self.tabs.setUsesScrollButtons(False)       # le cinque schede stanno tutte in una riga
-        self.tabs.tabBar().setExpanding(True)
-        for nome in ("Griglia", "Correzioni", "Effetti", "Export"):
-            w = QWidget()
-            wl = QVBoxLayout(w)
-            wl.setContentsMargins(4, 16, 4, 4)
-            lb = _etichetta("In arrivo nel passo 4.\n\nIntanto valgono le impostazioni "
-                            "salvate: per cambiarle usa la «Finestra classica».",
-                            "segnaposto", a_capo=True)
-            wl.addWidget(lb)
-            wl.addStretch(1)
-            self.tabs.addTab(w, T(nome))
+        self.pannello = PannelloImpostazioni(self)
+        self.tabs = self.pannello
+        self._timer_imp = QTimer(self)
+        self._timer_imp.setSingleShot(True)
+        self._timer_imp.setInterval(400)
+        self._timer_imp.timeout.connect(self.applica_impostazioni)
+        self.pannello.cambiato.connect(self._timer_imp.start)
+        self._timer_salva = QTimer(self)
+        self._timer_salva.setSingleShot(True)
+        self._timer_salva.setInterval(1500)
+        self._timer_salva.timeout.connect(lambda: config.save_defaults(self.defaults))
         an = QWidget()
         al = QVBoxLayout(an)
         al.setContentsMargins(4, 12, 4, 4)
@@ -374,7 +374,8 @@ class Finestra(QMainWindow):
         self.lbl_avvisi = _etichetta("", "avvisi", a_capo=True)
         al.addWidget(self.lbl_avvisi)
         self.tabs.addTab(an, T("Analisi"))
-        self.tabs.setCurrentIndex(4)
+        self.tabs.setCurrentIndex(0)
+        self.pannello.carica(self.defaults)
         v.addWidget(self.tabs)
         return s
 
@@ -613,6 +614,8 @@ class Finestra(QMainWindow):
 
     def seleziona(self, t):
         cambiato = t is not self.cur
+        if cambiato:
+            self._applica_ora()                   # modifiche in sospeso: al brano di prima
         self.cur = t
         if cambiato:
             self.sel = None
@@ -625,6 +628,7 @@ class Finestra(QMainWindow):
                 self.synced = False
             if t is not None and self.synced:
                 self.ensure_preview(t)
+            self.pannello.carica(t.settings if t is not None else self.defaults)
         if t in self.tracks:
             i = self.tracks.index(t)
             if self.lst.currentRow() != i:
@@ -633,6 +637,7 @@ class Finestra(QMainWindow):
 
     # ============================================================ esportazione
     def esporta_corrente(self):
+        self._applica_ora()
         t = self.cur
         if not (t and t.analyzed):
             QMessageBox.information(self, T("Esporta"),
@@ -654,6 +659,7 @@ class Finestra(QMainWindow):
             self._esporta([(t, out)])
 
     def esporta_tutti(self):
+        self._applica_ora()
         if not self.tracks:
             return
         r = QMessageBox.question(
@@ -774,6 +780,7 @@ class Finestra(QMainWindow):
         self.btn_sync.setChecked(self.synced)
         self.ridisegna()
         t = self.cur
+        self.pannello.mostra_correzioni(t)
         if not t:
             self.lbl_brano.setText(T("Nessun brano"))
             self.lbl_sub.setText(T("Apri un brano per vedere forma d'onda e griglia"))
@@ -1220,6 +1227,125 @@ class Finestra(QMainWindow):
         self.log(_messaggio_spostamento(t, i, what, ok, stopped, want, fatto))
         self.dopo_correzione()
 
+    # ============================================================ impostazioni
+    def _applica_ora(self):
+        if self._timer_imp.isActive():
+            self._timer_imp.stop()
+            self.applica_impostazioni()
+
+    def applica_impostazioni(self):
+        """Le impostazioni cambiate nelle schede valgono per il brano scelto e diventano
+        quelle predefinite (salvate poco dopo). Solo effetti: niente nuova griglia."""
+        t = self.cur
+        s = self.pannello.leggi(t.settings if t else self.defaults)
+        self.defaults = s.copy()
+        self._timer_salva.start()
+        if s.elastic and self.synced:
+            self.set_vista(False)
+        if not t:
+            return
+        if t.only_fx_changed(s):
+            t.set_fx(s)
+            self.log(descrizione_effetti(s))
+            self.aggiorna_tutto()
+            return
+        try:
+            serve = t.apply_settings(s)
+        except Exception as e:  # noqa: BLE001  es. troppo poche battute
+            self.log(f"✗ {e}")
+            return
+        if serve:
+            self._analizza(t)
+        self.dopo_correzione()
+
+    def sposta_uno(self, n):
+        t = self.cur
+        if t and t.analyzed:
+            t.shift_downbeat(n)
+            self.log(f"«1» spostato di {n:+d} battito")
+            self.dopo_correzione()
+
+    def annulla_battiti(self):
+        t = self.cur
+        if t and t.analyzed and t.beats_edited:
+            t.reset_beats()
+            self.log("Spostamenti dei battiti annullati")
+            self.dopo_correzione()
+        else:
+            self.stato("Nessun battito spostato a mano")
+
+    def scala_tempo(self, fattore):
+        t = self.cur
+        if not (t and t.analyzed):
+            return
+        target = t.analysis.tempo_estimate * fattore
+        t.settings.min_bpm = round(target * 0.8, 1)
+        t.settings.max_bpm = round(target * 1.25, 1)
+        self.log(f"Rianalizzo cercando circa {target:.1f} BPM")
+        self._analizza(t)
+        self.aggiorna_tutto()
+
+    def ripristina_ricerca(self):
+        t = self.cur
+        if not t:
+            return
+        t.settings.min_bpm, t.settings.max_bpm = DEFAULT_MIN_BPM, DEFAULT_MAX_BPM
+        if t.loaded:
+            self._analizza(t)
+        self.aggiorna_tutto()
+
+    def tonalita_scelta(self, i):
+        t = self.cur
+        if not (t and t.analyzed):
+            self.pannello.cb_tonalita.setCurrentIndex(0)
+            return
+        t.set_key_manual(None if i == 0 else KEY_IDS[i - 1])
+        self.log("Tonalità " + ("automatica" if i == 0 else
+                                "a mano: " + self.pannello.cb_tonalita.currentText()))
+        self.aggiorna_tutto()
+
+    def aggiorna_engine(self):
+        """BETA: scrive in Engine DJ la griglia di tutti i brani esportati della lista."""
+        self._applica_ora()
+        if not self.pannello.sw_engine.isChecked():
+            QMessageBox.information(self, "Engine DJ",
+                                    T("Attiva prima «Griglia in Engine DJ (BETA)»."))
+            return
+        items = [t for t in self.tracks if t.exported_to and t.plan is not None]
+        if not items:
+            QMessageBox.information(self, "Engine DJ",
+                                    T("Esporta prima i brani: la griglia scritta in Engine DJ "
+                                      "è quella del file esportato."))
+            return
+
+        def job():
+            from . import engine_dj
+            if engine_dj.engine_running():
+                self._post("log", "✗ Engine DJ è aperto: chiudilo e riprova.")
+                return 0
+            ok = 0
+            for t in items:
+                msg = t.engine_update()
+                buono = msg.startswith("griglia scritta")
+                ok += buono
+                self._post("log", ("✓ " if buono else "✗ ") + f"{t.name} → Engine DJ: {msg}")
+            return ok
+
+        def done(ok):
+            if ok:
+                QMessageBox.information(
+                    self, "Engine DJ",
+                    T(f"Griglia scritta in Engine DJ per {ok} brani su {len(items)}.\n"
+                      "Dettagli nel registro."))
+        self.submit("Aggiorno Engine DJ…", job, done, key=("engine",))
+
+    def closeEvent(self, e):
+        self._applica_ora()
+        if self._timer_salva.isActive():
+            self._timer_salva.stop()
+            config.save_defaults(self.defaults)
+        super().closeEvent(e)
+
     # ============================================================ trascinare file
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
@@ -1343,6 +1469,31 @@ class Finestra(QMainWindow):
 
 
 # ------------------------------------------------------------------ funzioni di servizio
+def descrizione_effetti(s):
+    """«Effetti attivi: stereo 130%, …; volume finale a −14 LUFS» (come la finestra classica)."""
+    act = active_effects(s)
+    if not s.normalize:
+        vol = ""
+    elif getattr(s, "norm_mode", "lufs") == "peak":
+        vol = "; volume finale: picco a −0,3 dB"
+    else:
+        vol = f"; volume finale a {s.lufs_target:g} LUFS".replace("-", "−")
+    if not act:
+        return ("Effetti disattivati" if not s.fx_enabled else
+                "Effetti attivi ma nessuno abilitato (o tutti a zero)") + vol
+    parti = []
+    if "stereo" in act:
+        parti.append(f"stereo {round(s.fx_width * 100)}%")
+    if "calore" in act:
+        parti.append(f"calore {round(s.fx_warmth * 100)}%")
+    if "comp" in act:
+        parti.append(f"compressore {round(s.fx_comp * 100)}%")
+    if "eq" in act:
+        parti.append("EQ " + " ".join((f"{g:+.1f}" if g else "0").replace(".", ",")
+                                      for g in s.fx_eq) + " dB")
+    return "Effetti attivi: " + ", ".join(parti) + vol
+
+
 def _azione(menu, testo, fn):
     """Voce di menu che chiama fn() (senza l'argomento «checked» di Qt)."""
     a = menu.addAction(T(testo))

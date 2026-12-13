@@ -221,6 +221,24 @@ EN = {
     "Cerca aggiornamenti": "Check for updates",
     "AI non necessaria: analisi classica sicura": "AI not needed: classic analysis is sure",
     "Taglia": "Cut", "Annulla taglio": "Undo cut", "Stretch per battuta": "Stretch per bar",
+    "Allineamento": "Alignment", "Altri file": "Other files", "Suono": "Sound",
+    "Marcatori": "Markers", "Tempo letto": "Detected tempo", "«1» e battiti": "«1» and beats",
+    "Inizio e cambi di tempo": "Start and tempo changes",
+    "Audio non modificato: la griglia segue i battiti": "Audio unchanged: the grid follows the beats",
+    "Audio non modificato: la griglia segue i battiti. Spegne i comandi che non servono.":
+        "Audio unchanged: the grid follows the beats. Turns off the controls that aren't needed.",
+    "Avanti di un battito": "One beat later", "Indietro di un battito": "One beat earlier",
+    "Doppio del tempo": "Double the tempo", "Metà del tempo": "Half the tempo",
+    "Torna alla ricerca normale": "Back to the normal search",
+    "Nessun battito spostato a mano": "No beat moved by hand",
+    "BeatSync mette i brani a tempo fisso.": "BeatSync puts tracks on a fixed tempo.",
+    "Scrive in Engine DJ la griglia dei brani esportati":
+        "Writes the grid of the exported tracks into Engine DJ",
+    "Rekordbox, Traktor e VirtualDJ: griglia e cue scritti nel file (WAV, MP3, AIFF, FLAC).":
+        "Rekordbox, Traktor and VirtualDJ: grid and cues written in the file (WAV, MP3, AIFF, FLAC).",
+    "Seleziona trascinando sulla forma d'onda, poi «Taglia» o Canc; Ctrl+Z annulla.":
+        "Select by dragging on the waveform, then «Cut» or Del; Ctrl+Z undoes.",
+    "«auto» o un numero, es. 124": "«auto» or a number, e.g. 124",
     "Allontana (Ctrl+rotella)": "Zoom out (Ctrl+wheel)", "Avvicina (Ctrl+rotella)": "Zoom in (Ctrl+wheel)",
     "Anteprima non riuscita: ": "Preview failed: ",
     "clic su una barra per andarci · rosso = oltre il limite":

@@ -126,6 +126,33 @@ def _foglio_stile(c):
         padding: 5px 12px; font-size: 12px;
     }
 
+    QScrollArea, QWidget#radice_scheda { background: transparent; }
+    QComboBox, QSpinBox, QDoubleSpinBox {
+        background: %(campo)s; border: 1px solid %(bordo)s; border-radius: 8px;
+        padding: 5px 8px; min-height: 20px;
+    }
+    QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: %(accento)s; }
+    QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: %(testo2)s; }
+    QComboBox::drop-down { border: none; width: 18px; }
+    QComboBox QAbstractItemView {
+        background: %(pannello)s; border: 1px solid %(bordo)s; selection-background-color: %(accento)s;
+        selection-color: %(accento_testo)s; outline: none;
+    }
+    QSlider::groove:horizontal { height: 4px; background: %(bordo)s; border-radius: 2px; }
+    QSlider::sub-page:horizontal { background: %(accento)s; border-radius: 2px; }
+    QSlider::handle:horizontal {
+        background: %(accento)s; width: 14px; height: 14px; margin: -6px 0; border-radius: 7px;
+    }
+    QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {
+        background: %(bordo)s;
+    }
+    QCheckBox { spacing: 8px; }
+    QCheckBox::indicator {
+        width: 16px; height: 16px; border-radius: 4px; border: 1px solid %(bordo)s;
+        background: %(campo)s;
+    }
+    QCheckBox::indicator:checked { background: %(accento)s; border-color: %(accento)s; }
+    QCheckBox:disabled { color: %(testo2)s; }
     QListWidget {
         background: transparent; border: none; outline: none;
     }
