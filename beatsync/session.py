@@ -261,6 +261,8 @@ class Track:
                     yellow.append("posizione dell'«1» abbastanza sicura, meglio controllare")
         if getattr(an, "ai_disagree", False) and not self.beats_edited:
             yellow.append("l'AI non è d'accordo con i battiti")
+        if getattr(an, "ai_downbeat_disagree", False) and not self.manual_downbeat:
+            yellow.append("l'AI propone un altro «1»: controlla")
         refined = np.asarray(getattr(an, "beats_refined", []), bool)
         if len(refined) >= 16 and refined.mean() < 0.6 and not self.beats_edited:
             yellow.append("molti battiti senza un attacco netto")

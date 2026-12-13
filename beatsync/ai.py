@@ -143,6 +143,11 @@ def downbeat_phase(beats, ai_downs, bpb=4, tol=0.07):
 MODEL_FILES = ("beat_this_final0.onnx", "beat_this_small0.onnx")
 MODEL_FILE = MODEL_FILES[0]
 MIN_CONFIDENCE = 0.6              # sotto questa quota di voti l'AI non decide l'«1»
+# «1» classico sicuro (affidabilità «alta», sopra 1.0) e l'AI ne propone un altro: per
+# cambiarlo l'AI deve essere d'accordo con sé stessa almeno all'80% (0.9.6: a Pulstar e
+# Chilly l'AI al 62% cambiava un «1» classico giusto)
+CLASSIC_SURE = 1.0
+MIN_CONFIDENCE_AGAINST_SURE = 0.8
 _lock = threading.Lock()
 _session = None
 _error = None
@@ -371,15 +376,36 @@ def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None)
 
 
 def _choose_downbeat(an, downs):
+    return decide_downbeat(an, downs)
+
+
+def decide_downbeat(an, downs):
+    """L'«1» tra analisi classica e AI. → messaggio per il registro.
+    - d'accordo: niente cambia;
+    - l'AI incerta (sotto il 60%): resta il classico;
+    - non d'accordo e «1» classico sicuro: l'AI decide solo dall'80% in su, altrimenti
+      resta il classico e il brano va controllato (semaforo giallo);
+    - «1» classico incerto: decide l'AI."""
     ph, conf = downbeat_phase(an.beats, downs, an.bpb)
     an.ai_confidence = conf
+    an.ai_downbeat_disagree = False
     if ph is None or conf < MIN_CONFIDENCE:
         return f"AI incerta sull'«1» ({conf:.0%}): resta la scelta classica"
-    changed = ph != an.downbeat_phase
+    if ph == an.downbeat_phase:
+        an.downbeat_source = "ai"
+        return f"«1» confermato dall'AI ({conf:.0%} d'accordo)"
+    try:
+        classic = float(an.downbeat_confidence)
+    except (TypeError, ValueError):
+        classic = float("nan")
+    sicuro = classic == classic and classic > CLASSIC_SURE
+    if sicuro and conf < MIN_CONFIDENCE_AGAINST_SURE:
+        an.ai_downbeat_disagree = True
+        return (f"L'AI propone un altro «1» ({conf:.0%} d'accordo): resta quello classico, "
+                "controlla")
     an.downbeat_phase = ph
     an.downbeat_source = "ai"
-    return (f"«1» scelto dall'AI ({conf:.0%} d'accordo)"
-            + ("; diverso da quello classico" if changed else "; uguale a quello classico"))
+    return f"«1» scelto dall'AI ({conf:.0%} d'accordo); diverso da quello classico"
 
 
 def apply_to_analysis(an, mono, sr):
@@ -392,15 +418,7 @@ def apply_to_analysis(an, mono, sr):
         _beats, downs = ai_beats(session(), mono, sr)
     except Exception as e:  # noqa: BLE001
         return f"AI non usata: errore ({e})"
-    ph, conf = downbeat_phase(an.beats, downs, an.bpb)
-    an.ai_confidence = conf
-    if ph is None or conf < MIN_CONFIDENCE:
-        return f"AI incerta sull'«1» ({conf:.0%}): resta la scelta classica"
-    changed = ph != an.downbeat_phase
-    an.downbeat_phase = ph
-    an.downbeat_source = "ai"
-    return (f"«1» scelto dall'AI ({conf:.0%} d'accordo)"
-            + ("; diverso da quello classico" if changed else "; uguale a quello classico"))
+    return decide_downbeat(an, downs)
 
 
 def self_test(out_path):

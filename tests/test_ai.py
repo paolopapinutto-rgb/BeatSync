@@ -272,3 +272,32 @@ def test_ai_aspettata_se_l_analisi_e_dubbia(tmp_path, monkeypatch):
     t.analyze()
     assert visti.get("ok") and "battiti AI" in t.timings and "attesa AI" in t.timings_text()
     assert "AI" in t.ai_message and not t.ai_message.startswith("AI non necessaria")
+
+
+def test_l_ai_non_cambia_un_uno_classico_sicuro():
+    """«1» classico sicuro e AI incerta (62%): resta il classico e si segnala; l'AI
+    decide se è sicura (≥80%) o se il classico è incerto. (Pulstar e Chilly, 0.9.6)"""
+    from types import SimpleNamespace
+    beats = np.arange(64) * 0.5
+
+    def an(conf_classico):
+        return SimpleNamespace(beats=beats, bpb=4, downbeat_phase=0,
+                               downbeat_confidence=conf_classico, downbeat_source="classic")
+
+    def downs(quota):              # «1» dell'AI: quota sulla fase 1, il resto sulla fase 0
+        n = 16
+        k = int(round(quota * n))
+        return np.array([beats[4 * i + 1] for i in range(k)] +
+                        [beats[4 * i] for i in range(k, n)])
+    a = an(2.3)
+    msg = ai.decide_downbeat(a, downs(0.62))
+    assert a.downbeat_phase == 0 and a.ai_downbeat_disagree and "resta quello classico" in msg
+    a = an(2.3)
+    msg = ai.decide_downbeat(a, downs(0.85))
+    assert a.downbeat_phase == 1 and a.downbeat_source == "ai" and "diverso" in msg
+    a = an(0.3)                                       # classico incerto: decide l'AI
+    ai.decide_downbeat(a, downs(0.62))
+    assert a.downbeat_phase == 1
+    a = an(2.3)                                       # d'accordo
+    msg = ai.decide_downbeat(a, downs(0.0))
+    assert a.downbeat_phase == 0 and "confermato" in msg and not a.ai_downbeat_disagree
