@@ -406,6 +406,15 @@ def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
     coarse = coarse[coarse < len(mono) / sr - 0.01]
     frames = np.round(coarse * ANALYSIS_SR / HOP).astype(int)
     beats, refined = refine_beats(mono, sr, coarse)
+    # intro e finale con il tempo della musica, non quello prolungato dal tracciamento
+    env = full / (np.percentile(full, 99) + 1e-9) + low / (np.percentile(low, 99) + 1e-9)
+    fixed, idx = fix_edge_tempo(beats, env)
+    if len(idx):
+        drop = len(beats) - len(fixed)
+        refined, frames = refined[drop:].copy(), frames[drop:]
+        refined[idx] = False                     # restano sulla retta: i colpi lì sono pochi
+        beats = fixed
+        frames = np.round(beats * ANALYSIS_SR / HOP).astype(int)
     keep = beats < len(mono) / sr - 0.01
     beats, refined, frames = beats[keep], refined[keep], frames[keep]
 
@@ -419,6 +428,92 @@ def analyze(audio, sr, bpb=4, min_bpm=70.0, max_bpm=180.0,
     return Analysis(sr=sr, bpb=bpb, tempo_estimate=bpm, beats=beats,
                     beats_refined=refined, downbeat_phase=phase,
                     downbeat_confidence=conf, phase_scores=scores)
+
+
+# ----------------------------------------------------------------- tempo di intro e finale
+def music_period(env, t0, t1, period, fps=FPS):
+    """Periodo del battito misurato sulla musica tra t0 e t1 (autocorrelazione degli
+    attacchi a 1, 2 e 4 battiti, con precisione sotto il frame). → (periodo s, forza 0–1)."""
+    a, z = int(t0 * fps), int(t1 * fps)
+    e = np.asarray(env[a:z], float)
+    if len(e) < 8 * period * fps:
+        return None, 0.0
+    e = e - e.mean()
+    e0 = float(np.dot(e, e)) / len(e)
+    if e0 <= 0:
+        return None, 0.0
+    best = (None, 0.0)
+    for mult in (1, 2, 4):
+        L = mult * period * fps
+        lags = np.arange(int(L * 0.97), int(L * 1.03) + 2)
+        lags = lags[lags < len(e) // 2]
+        if len(lags) < 3:
+            continue
+        ac = np.array([np.dot(e[:-l], e[l:]) / (len(e) - l) for l in lags])
+        j = int(np.argmax(ac))
+        d = 0.0
+        if 0 < j < len(ac) - 1:
+            den = ac[j - 1] - 2 * ac[j] + ac[j + 1]
+            d = 0.5 * (ac[j - 1] - ac[j + 1]) / den if den < 0 else 0.0
+        r = float(ac[j] / e0)
+        if r > best[1]:
+            best = ((lags[j] + d) / fps / mult, r)
+    return best
+
+
+def fix_edge_tempo(beats, env, fps=FPS, sec=32, tol=0.0025, min_strength=0.4):
+    """Intro e finale con pochi colpi chiari: lì il tracciamento prolunga la griglia con
+    un tempo un po' diverso da quello del brano (es. 517 ms invece di 519,5: in 25 battiti
+    la griglia arriva 80 ms in anticipo sui colpi). Si misura il tempo della musica a
+    tratti di sec battiti; i tratti iniziali (o finali) in cui la griglia ha un tempo
+    diverso da quello misurato vengono rifatti con il tempo misurato, partendo dal primo
+    (o ultimo) tratto in cui griglia e musica sono d'accordo.
+    → (battiti, indici rifatti)"""
+    b = np.asarray(beats, float).copy()
+    n = len(b)
+    if n < 3 * sec:
+        return b, np.zeros(0, int)
+    starts = list(range(0, n - sec, sec))
+    good = []
+    for s in starts:
+        p = float(np.median(np.diff(b[s:s + sec + 1])))
+        per, r = music_period(env, b[s], b[s + sec], p, fps)
+        good.append(per is None or r < min_strength or abs(p / per - 1) <= tol)
+    if all(good) or not any(good):
+        return b, np.zeros(0, int)
+    e = ndimage.gaussian_filter1d(np.asarray(env, float), 1.0)
+    tt = np.arange(len(e)) / fps
+
+    def fits(x):                                  # quanto la griglia cade sugli attacchi
+        return float(np.interp(x, tt, e, left=0, right=0).sum())
+
+    def steady(x):                                # griglia prolungata: passo quasi costante
+        d = np.diff(x)
+        return len(d) >= 4 and float(np.mean(np.abs(d / np.median(d) - 1) < 0.005)) >= 0.8
+
+    done = []
+    first = good.index(True)                      # intro: dal primo tratto buono all'indietro
+    if first > 0:
+        f = starts[first]
+        per, r = music_period(env, max(0.0, b[0]), b[f], float(np.median(np.diff(b[:f + 1]))), fps)
+        idx = np.arange(f)
+        if per is not None and r >= min_strength and steady(b[:f + 1]):
+            nb = b[f] - per * (f - idx)
+            if fits(nb) > 1.05 * fits(b[idx]):
+                b[idx] = nb
+                done.extend(idx.tolist())
+    last = len(good) - 1 - good[::-1].index(True)  # finale: dall'ultimo tratto buono in avanti
+    if last < len(good) - 1:
+        f = starts[last] + sec
+        per, r = music_period(env, b[f], b[-1], float(np.median(np.diff(b[f:]))), fps)
+        idx = np.arange(f + 1, n)
+        if per is not None and r >= min_strength and steady(b[f:]):
+            nb = b[f] + per * (idx - f)
+            if fits(nb) > 1.05 * fits(b[idx]):
+                b[idx] = nb
+                done.extend(idx.tolist())
+    keep = b >= 0
+    return b[keep], np.array([i for i in done if keep[i]], int) - int((~keep).sum())
 
 
 # ----------------------------------------------------------------- curva di tempo

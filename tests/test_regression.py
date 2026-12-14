@@ -183,3 +183,36 @@ def test_tempo_between_two_frames():
     env += 0.05 * rng.random(n)
     bpm, _period = estimate_tempo(env, low=env)
     assert abs(bpm - 116.0) < 0.6, bpm
+
+
+def test_intro_with_wrong_tempo_is_rebuilt():
+    """Intro con pochi colpi: il tracciamento la prolunga a 517 ms mentre la musica va a
+    519,5 ms. Va rifatta con il tempo misurato, partendo dal primo tratto giusto; il resto
+    non si tocca."""
+    from beatsync.analysis import fix_edge_tempo, FPS
+    p = 0.5195
+    true = 1.0 + p * np.arange(200)
+    env = np.zeros(int((true[-1] + 2) * FPS))
+    rng = np.random.default_rng(3)
+    for k, t in enumerate(true):
+        i = int(round(t * FPS))
+        env[i] += 1.0 if k >= 40 else 0.4             # intro più debole
+        env[int(round((t + p / 2) * FPS))] += 0.3     # controtempo
+    env += 0.05 * rng.random(len(env))
+    beats = true.copy()
+    beats[:64] = true[64] - 0.517 * (64 - np.arange(64))   # intro a 517 ms, giusta solo in fondo
+    fixed, idx = fix_edge_tempo(beats, env)
+    assert len(idx) and idx.max() < 64
+    assert np.max(np.abs(fixed[:64] - true[:64])) < 0.015
+    assert np.array_equal(fixed[64:], beats[64:])
+
+
+def test_steady_grid_is_not_touched_by_edge_tempo():
+    from beatsync.analysis import fix_edge_tempo, FPS
+    p = 0.5
+    true = 0.5 + p * np.arange(160)
+    env = np.zeros(int((true[-1] + 2) * FPS))
+    for t in true:
+        env[int(round(t * FPS))] += 1.0
+    fixed, idx = fix_edge_tempo(true, env)
+    assert len(idx) == 0 and np.array_equal(fixed, true)
