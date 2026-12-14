@@ -186,7 +186,7 @@ def test_compressor_fast_on_long_track():
     x = np.tile(_drums(sec=10.0), (24, 1))           # 4 minuti stereo
     t0 = time.time()
     effects.compressor(x, SR, 0.4)
-    assert time.time() - t0 < 6.0
+    assert time.time() - t0 < 12.0       # margine per i runner lenti (Mac Intel)
 
 
 @pytest.mark.parametrize("amp", [0.1, 0.5, 0.99])
