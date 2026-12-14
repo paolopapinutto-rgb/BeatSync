@@ -208,6 +208,24 @@ def session():
         return _session
 
 
+AI_REGULAR = 0.08      # un tratto dell'AI si accetta solo con battiti entro ±8% dalla media
+
+
+def grid_irregularity(beats, bpb=4, limit=0.04):
+    """Quanto variano le battute (gruppi di bpb battiti) rispetto alla mediana.
+    → (scarto massimo 0–1, numero di battute oltre limit)."""
+    b = np.asarray(beats, float)
+    bpb = max(1, int(bpb or 4))
+    if len(b) < 2 * bpb + 1:
+        return 0.0, 0
+    bars = b[bpb::bpb] - b[:-bpb:bpb][:len(b[bpb::bpb])]
+    med = float(np.median(bars))
+    if med <= 0:
+        return 0.0, 0
+    dev = np.abs(bars / med - 1)
+    return float(dev.max()), int((dev > limit).sum())
+
+
 def fix_beats(beats, ai_b, min_run=4, chunk=32, tol=0.045):
     """Corregge i battiti dell'analisi classica con quelli dell'AI dove non sono d'accordo.
 
@@ -217,7 +235,8 @@ def fix_beats(beats, ai_b, min_run=4, chunk=32, tol=0.045):
     20 ms, un po' in ritardo sull'attacco) e a volte ne aggiunge o ne salta uno.
     Quindi: dove le due sono d'accordo restano i battiti classici; un tratto di almeno
     min_run battiti classici lontani dall'AI viene sostituito dai battiti dell'AI di quel
-    tratto, solo se lì l'AI è regolare (stesso numero di battiti, niente doppi o buchi).
+    tratto, solo se lì l'AI è regolare (stesso numero di battiti, distanze entro ±8%) e più
+    regolare dei battiti classici dello stesso tratto.
     → (battiti, maschera dei battiti presi dall'AI, numero di tratti corretti)
     """
     c = np.asarray(beats, float)
@@ -258,8 +277,11 @@ def fix_beats(beats, ai_b, min_run=4, chunk=32, tol=0.045):
             if abs(len(seg) - (k1 - k0 + 1)) > 1 or len(seg) < 2:
                 continue
             r = np.diff(np.concatenate([[lo], seg, [hi]])) / ibi
-            if r.min() < 0.75 or r.max() > 1.3:
+            if r.min() < 1 - AI_REGULAR or r.max() > 1 + AI_REGULAR:
                 continue                         # lì l'AI non è regolare: meglio non toccare
+            rc = np.diff(np.concatenate([[lo], c[k0:k1 + 1], [hi]])) / ibi
+            if np.abs(rc - 1).max() <= np.abs(r - 1).max():
+                continue                         # i battiti classici sono già regolari quanto l'AI
             repl[k0] = (k1, seg)
     nb, nm, k = [], [], 0
     while k < n:
@@ -346,6 +368,15 @@ def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None)
         from .analysis import refine_beats
         nb, from_ai, fixed = fix_beats(an.beats, ai_b)
         if fixed:
+            # la correzione si tiene solo se la griglia non peggiora
+            bpb = getattr(an, "bpb", 4)
+            prima = grid_irregularity(an.beats, bpb)
+            dopo = grid_irregularity(nb, bpb)
+            if dopo[1] > prima[1] or dopo[0] > prima[0] + 0.02:
+                msgs.append(f"L'AI proponeva di correggere {fixed} tratt{'o' if fixed == 1 else 'i'}, "
+                            "ma la griglia peggiorava: tenuti i battiti classici")
+                fixed = 0
+        if fixed:
             # i battiti presi dall'AI si agganciano all'attacco del colpo, come gli altri
             rb, rr = refine_beats(mono, sr, nb[from_ai])
             nb[from_ai] = rb
@@ -361,7 +392,7 @@ def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None)
             an.downbeat_phase %= an.bpb
             msgs.append(f"Battiti corretti dall'AI in {fixed} tratt{'o' if fixed == 1 else 'i'} "
                         f"({int(from_ai.sum())} battiti)")
-        else:
+        elif not msgs:
             frac, ai_bpm = agreement(an.beats, ai_b)
             if frac >= 0.8:
                 msgs.append("Battiti confermati dall'AI")

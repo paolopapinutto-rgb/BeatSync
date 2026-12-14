@@ -80,6 +80,44 @@ def test_fix_beats_ignores_irregular_ai():
     assert fixed == 0 and np.array_equal(nb, classic)
 
 
+def test_fix_beats_keeps_classic_on_drifting_tempo():
+    """Brano suonato che accelera e rallenta un po': i battiti classici lo seguono, l'AI
+    (più rigida, o con salti) non deve sostituirli."""
+    ibi = 0.52 * (1 + 0.02 * np.sin(np.arange(160) / 9))     # tempo che oscilla del ±2%
+    classic = 0.5 + np.concatenate([[0], np.cumsum(ibi)])
+    steady = classic[0] + np.median(ibi) * np.arange(len(classic))   # AI a tempo fisso
+    nb, from_ai, fixed = ai.fix_beats(classic, steady)
+    assert fixed == 0 and np.array_equal(nb, classic)
+    jumpy = classic.copy()                                   # AI con salti fino al 20%
+    jumpy[40:72] += 0.1 * np.sin(np.arange(32))
+    nb, from_ai, fixed = ai.fix_beats(classic, jumpy)
+    assert fixed == 0 and np.array_equal(nb, classic)
+
+
+def test_grid_irregularity():
+    b = 0.5 + 0.5 * np.arange(65)
+    assert ai.grid_irregularity(b, 4) == (0.0, 0)
+    b2 = b.copy()
+    b2[20:] += 0.1                                           # una battuta più lunga del 5%
+    dev, n = ai.grid_irregularity(b2, 4)
+    assert n == 1 and 0.04 < dev < 0.06
+
+
+def test_ai_correction_reverted_when_grid_gets_worse(monkeypatch):
+    from types import SimpleNamespace
+    classic = 0.5 + 0.5 * np.arange(64)
+    an = SimpleNamespace(beats=classic.copy(), beats_refined=np.ones(64, bool), bpb=4,
+                         downbeat_phase=0, ai_disagree=False)
+    worse = classic.copy()
+    worse[30:40] += 0.15
+    monkeypatch.setattr(ai, "fix_beats", lambda c, a: (worse, np.r_[np.zeros(30, bool),
+                        np.ones(10, bool), np.zeros(24, bool)], 2))
+    msg = ai.improve_analysis(an, None, 44100, beats=True, downbeat=False,
+                              precomputed=(classic, np.array([])))
+    assert "peggiorava" in msg and "2 tratti" in msg
+    assert np.array_equal(an.beats, classic)
+
+
 def test_fix_beats_agreeing_changes_nothing():
     true = 0.5 + 0.6 * np.arange(80)
     nb, from_ai, fixed = ai.fix_beats(true, true + 0.015)
