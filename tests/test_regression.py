@@ -216,3 +216,18 @@ def test_steady_grid_is_not_touched_by_edge_tempo():
         env[int(round(t * FPS))] += 1.0
     fixed, idx = fix_edge_tempo(true, env)
     assert len(idx) == 0 and np.array_equal(fixed, true)
+
+
+def test_steady_fit_checks_all_beats():
+    """Battiti affidabili quasi tutti nella seconda metà: la retta che va bene lì non deve
+    essere presa per buona se nella prima metà si scosta di 100 ms e più."""
+    from beatsync.warp import steady_tempo_fit
+    k = np.arange(400)
+    beats = 1.0 + 0.5195 * k
+    beats[:200] += np.linspace(0.18, 0.0, 200)        # prima metà: un tempo un po' diverso
+    refined = np.zeros(400, bool)
+    refined[220:] = True
+    refined[::40] = True
+    assert steady_tempo_fit(beats, refined) is None
+    straight = 1.0 + 0.5195 * k
+    assert steady_tempo_fit(straight, refined) is not None

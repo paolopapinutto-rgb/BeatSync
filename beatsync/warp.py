@@ -109,6 +109,13 @@ def steady_tempo_fit(beats, refined, max_sigma_ms=15.0, min_inside=0.85,
         win = np.lib.stride_tricks.sliding_window_view(r, drift_window)
         if np.max(np.abs(np.median(win, axis=1))) * 1000.0 > max_drift_ms:
             return None
+    # la stessa prova su tutti i battiti: se quelli affidabili sono pochi e tutti in un
+    # tratto, la retta può andare bene lì e scostarsi di molto altrove
+    r_all = b - (a * k + c)
+    if len(r_all) >= drift_window:
+        win = np.lib.stride_tricks.sliding_window_view(r_all, drift_window)
+        if np.max(np.abs(np.median(win, axis=1))) * 1000.0 > max_drift_ms:
+            return None
     return float(a), float(c)
 
 
