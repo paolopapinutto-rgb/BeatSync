@@ -157,16 +157,28 @@ class Onda(QWidget):
                 p.fillRect(r, fondo)
                 p.fillRect(r, QBrush(rosso, Qt.BDiagPattern))
 
-        # forma d'onda: completa (blu) e bassi/cassa (arancio)
-        mn, mx, lmn, lmx = pk.columns(t0, t1, w)
+        # forma d'onda a tre colori, come nei programmi DJ: energia degli acuti (grigio,
+        # dietro), dei medi (blu) e dei bassi (arancio, davanti). L'attacco del battito si
+        # vede come un bordo netto; la nota del basso, che arriva dopo, non inganna più.
         xs = np.arange(w, dtype=float)
         p.setPen(Qt.NoPen)
-        basso = QColor(c["accento"])
-        basso.setAlpha(210)
-        for lo, hi, col in ((mn, mx, QColor(c["onda"])), (lmn, lmx, basso)):
-            if np.any(hi - lo):
-                p.setBrush(col)
-                p.drawPolygon(_poligono(xs, hi, lo, mid, amp))
+        if hasattr(pk, "bands"):
+            low, midb, high = pk.bands(t0, t1, w)
+            acuti = QColor(c["testo2"])
+            acuti.setAlpha(170)
+            for v, col, k in ((high, acuti, 1.0), (midb, QColor(c["onda"]), 0.9),
+                              (low, QColor(c["accento"]), 0.8)):
+                if np.any(v):
+                    p.setBrush(col)
+                    p.drawPolygon(_poligono(xs, v * k, -v * k, mid, amp))
+        else:
+            mn, mx, lmn, lmx = pk.columns(t0, t1, w)
+            basso = QColor(c["accento"])
+            basso.setAlpha(210)
+            for lo, hi, col in ((mn, mx, QColor(c["onda"])), (lmn, lmx, basso)):
+                if np.any(hi - lo):
+                    p.setBrush(col)
+                    p.drawPolygon(_poligono(xs, hi, lo, mid, amp))
         p.setPen(QPen(QColor(c["bordo"]), 1))
         p.drawLine(0, int(mid), w, int(mid))
 
