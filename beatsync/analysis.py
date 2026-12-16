@@ -26,6 +26,7 @@ class Analysis:
     phase_scores: list = field(default_factory=list)
     downbeat_source: str = "classica"   # "classica" | "ai" (scelta dell'«1»)
     ai_confidence: float = float("nan")  # quota dei «1» dell'AI d'accordo (0..1)
+    grid_source: str = "classica"  # chi ha messo i battiti: "classica" | "ai"
     first_bar: int = 0             # battito da cui si contano le battute («Prima battuta qui»):
                                    # quelli prima sono un intro, tenuto ma senza numero
 

@@ -362,12 +362,12 @@ class PannelloImpostazioni(Schede):
         v.addWidget(self.sw_sezioni)
         from . import ai
         self.ai_ok, ai_why = ai.available()
-        self.sw_ai_battiti = Interruttore("Battiti con l'AI")
+        self.sw_ai_battiti = Interruttore("Griglia con l'AI")
         self.sw_ai_uno = Interruttore("«1» con l'AI")
         for sw in (self.sw_ai_battiti, self.sw_ai_uno):
             sw.setEnabled(self.ai_ok)
             v.addWidget(sw)
-        v.addWidget(_nota("corregge battiti e «1»; più lento" if self.ai_ok else ai_why))
+        v.addWidget(_nota("battiti e «1» trovati dall'AI; spento: analisi classica" if self.ai_ok else ai_why))
         v.addStretch(1)
         return w
 

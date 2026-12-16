@@ -44,7 +44,7 @@ class Settings:
     out_format: str = "wav"      # "wav" | "aiff" | "flac" | "mp3"
     sections: bool = True        # rileva i cambi di tempo voluti (più sezioni)
     ai_downbeat: bool = False    # l'«1» lo sceglie l'AI (facoltativo, spento di default)
-    ai_beats: bool = True        # l'AI corregge i tratti di battiti fuori tempo (se c'è il modello)
+    ai_beats: bool = True        # griglia dell'AI (se c'è il modello); spento: analisi classica
     min_bpm: float = DEFAULT_MIN_BPM
     max_bpm: float = DEFAULT_MAX_BPM
     fx_enabled: bool = False     # interruttore generale degli effetti
@@ -264,7 +264,8 @@ class Track:
         if getattr(an, "ai_downbeat_disagree", False) and not self.manual_downbeat:
             yellow.append("l'AI propone un altro «1»: controlla")
         refined = np.asarray(getattr(an, "beats_refined", []), bool)
-        if len(refined) >= 16 and refined.mean() < 0.6 and not self.beats_edited:
+        if (len(refined) >= 16 and refined.mean() < 0.6 and not self.beats_edited
+                and getattr(an, "grid_source", "classica") != "ai"):   # l'AI li trova anche così
             yellow.append("molti battiti senza un attacco netto")
         if abs(p.drift_pct) > 6 and not p.sections:
             yellow.append(f"il tempo deriva del {p.drift_pct:+.1f}%")
@@ -369,9 +370,9 @@ class Track:
             from . import ai
             from .analysis import to_mono
             serve = True
-            if not want_down:
-                # analisi classica già sicura (semaforo verde)? Allora l'AI potrebbe solo
-                # confermare: la si ferma e si risparmia il suo tempo
+            if not want_beats:
+                # solo «1» con l'AI e analisi classica già sicura (semaforo verde): l'AI
+                # potrebbe solo confermare, la si ferma e si risparmia il suo tempo
                 self.replan()
                 if self.reliability()[0] == "verde":
                     job.cancel()
@@ -450,6 +451,7 @@ class Track:
                 "downbeat_confidence": float(an.downbeat_confidence),
                 "phase_scores": [float(v) for v in an.phase_scores],
                 "downbeat_source": an.downbeat_source,
+                "grid_source": getattr(an, "grid_source", "classica"),
                 "ai_confidence": float(an.ai_confidence),
             }
             e["correzioni"] = {
@@ -493,6 +495,7 @@ class Track:
                           downbeat_confidence=float(a["downbeat_confidence"]),
                           phase_scores=list(a.get("phase_scores", [])),
                           downbeat_source=str(a.get("downbeat_source", "classica")),
+                          grid_source=str(a.get("grid_source", "classica")),
                           ai_confidence=float(a.get("ai_confidence", float("nan"))),
                           first_bar=int(a.get("prima_battuta", 0)))
             cuts = [(float(x), float(y)) for x, y in e.get("tagli", [])]

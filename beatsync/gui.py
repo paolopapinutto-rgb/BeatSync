@@ -793,7 +793,7 @@ class App:
         ai_ok, ai_why = ai.available()
         aif = ttk.Frame(g)
         aif.grid(row=11, column=0, columnspan=2, sticky="w", pady=(2, 0))
-        self.cb_ai_beats = ttk.Checkbutton(aif, text="Battiti con l'AI", variable=self.v_ai_beats)
+        self.cb_ai_beats = ttk.Checkbutton(aif, text="Griglia con l'AI", variable=self.v_ai_beats)
         self.cb_ai_beats.pack(side="left")
         self.cb_ai = ttk.Checkbutton(aif, text="«1» con l'AI", variable=self.v_ai)
         self.cb_ai.pack(side="left", padx=(self.px(10), 0))
@@ -802,7 +802,7 @@ class App:
             self.cb_ai_beats.state(["disabled"])
             self.v_ai.set(False)
             self.v_ai_beats.set(False)
-        ttk.Label(g, text=("corregge battiti e «1»; più lento" if ai_ok else ai_why),
+        ttk.Label(g, text=("battiti e «1» trovati dall'AI; spento: analisi classica" if ai_ok else ai_why),
                   style="Dim.TLabel", wraplength=self.px(250), justify="left").grid(
             row=12, column=0, columnspan=2, sticky="w")
         self.ai_ok = ai_ok

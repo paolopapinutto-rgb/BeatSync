@@ -348,8 +348,9 @@ def agreement(beats, ai_b, tol=0.06):
 
 
 def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None):
-    """Usa l'AI sull'analisi classica: corregge i tratti di battiti fuori tempo (beats) e
-    sceglie l'«1» (downbeat). Il modello gira una volta sola. → messaggio per il registro.
+    """Usa l'AI: con beats la griglia (battiti e «1») la mette l'AI; con solo downbeat
+    l'AI sceglie l'«1» sui battiti classici. Il modello gira una volta sola.
+    → messaggio per il registro.
     precomputed: (battiti, «1») dell'AI già calcolati (es. da InParallelo)."""
     if not (beats or downbeat):
         return None
@@ -365,45 +366,98 @@ def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None)
             return f"AI non usata: errore ({e})"
     msgs = []
     if beats:
-        from .analysis import refine_beats
-        nb, from_ai, fixed = fix_beats(an.beats, ai_b)
-        if fixed:
-            # la correzione si tiene solo se la griglia non peggiora
-            bpb = getattr(an, "bpb", 4)
-            prima = grid_irregularity(an.beats, bpb)
-            dopo = grid_irregularity(nb, bpb)
-            if dopo[1] > prima[1] or dopo[0] > prima[0] + 0.02:
-                msgs.append(f"L'AI proponeva di correggere {fixed} tratt{'o' if fixed == 1 else 'i'}, "
-                            "ma la griglia peggiorava: tenuti i battiti classici")
-                fixed = 0
-        if fixed:
-            # i battiti presi dall'AI si agganciano all'attacco del colpo, come gli altri
-            rb, rr = refine_beats(mono, sr, nb[from_ai])
-            nb[from_ai] = rb
-            refined = np.zeros(len(nb), bool)
-            old = {round(float(x), 6): bool(f) for x, f in zip(an.beats, an.beats_refined)}
-            for k, x in enumerate(nb):
-                refined[k] = old.get(round(float(x), 6), False)
-            refined[from_ai] = rr
-            order = np.argsort(nb)
-            nb, refined = nb[order], refined[order]
-            keep = np.concatenate([[True], np.diff(nb) > 0.05])
-            an.beats, an.beats_refined = nb[keep], refined[keep]
-            an.downbeat_phase %= an.bpb
-            msgs.append(f"Battiti corretti dall'AI in {fixed} tratt{'o' if fixed == 1 else 'i'} "
-                        f"({int(from_ai.sum())} battiti)")
-        elif not msgs:
-            frac, ai_bpm = agreement(an.beats, ai_b)
-            if frac >= 0.8:
-                msgs.append("Battiti confermati dall'AI")
-            else:
-                an.ai_disagree = True
-                msgs.append(f"L'AI non è d'accordo con questi battiti (solo {frac:.0%} vicini"
-                            + (f", l'AI legge circa {ai_bpm:.0f} BPM" if ai_bpm else "")
-                            + "): controlla la griglia")
+        # 0.9.7: la griglia la mette l'AI (sui brani suonati a mano trova i battiti meglio
+        # dell'analisi classica, che resta di riserva)
+        msg = use_ai_grid(an, mono, sr, ai_b, downs)
+        if msg is not None:
+            return msg
+        msgs.append("AI: troppo pochi battiti, tenuta l'analisi classica")
     if downbeat:
         msgs.append(_choose_downbeat(an, downs))
     return " · ".join(msgs)
+
+
+def regularize(beats, refined, tol=0.06, half_window=16):
+    """Tratti in cui i battiti dell'AI hanno un passo diverso da quello del brano intorno
+    (es. 5 battiti a 414 ms su un rullo di tamburi, o un battito in più su 13): rifatti
+    regolari tra il battito giusto prima e quello dopo, con il numero di battiti che ci sta
+    al passo del brano. → (battiti, agganciati, quanti tratti rifatti)"""
+    b = np.asarray(beats, float).copy()
+    r = np.asarray(refined, bool).copy()
+    if len(b) < 2 * half_window:
+        return b, r, 0
+    d = np.diff(b)
+    med = np.array([np.median(d[max(0, i - half_window):i + half_window + 1])
+                    for i in range(len(d))])
+    bad = np.abs(d / med - 1) > tol
+    runs, i = [], 0
+    while i < len(d):
+        if not bad[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(d) and (bad[j + 1] or (j + 2 < len(d) and bad[j + 2])):
+            j += 1
+        runs.append((i, j + 1))                  # battiti b[i] … b[j+1] da rifare
+        i = j + 1
+    if not runs:
+        return b, r, 0
+    out_b, out_r, last = [], [], 0
+    for i0, i1 in runs:
+        out_b.append(b[last:i0 + 1])
+        out_r.append(r[last:i0 + 1])
+        a_, z_ = b[i0], b[i1]
+        m = float(np.median(med[i0:i1]))
+        n = max(1, int(round((z_ - a_) / m)))
+        inner = a_ + (z_ - a_) * np.arange(1, n) / n
+        out_b.append(inner)
+        out_r.append(np.zeros(len(inner), bool))
+        last = i1
+    out_b.append(b[last:])
+    out_r.append(r[last:])
+    return np.concatenate(out_b), np.concatenate(out_r), len(runs)
+
+
+def use_ai_grid(an, mono, sr, ai_b, downs, min_beats=16):
+    """Battiti dell'AI come griglia: ognuno agganciato all'attacco del colpo più vicino
+    (l'AI lavora a passi di 20 ms), «1» scelto a maggioranza dai «1» dell'AI su tutto il
+    brano. → messaggio per il registro, o None se l'AI ha trovato troppo pochi battiti."""
+    from .analysis import refine_beats
+    ai_b = np.asarray(ai_b, float)
+    if len(ai_b) < min_beats:
+        return None
+    classic, classic_down = an.beats, None
+    if len(classic) > an.first_down:
+        classic_down = float(classic[an.first_down])
+    frac, _ = agreement(classic, ai_b)
+    nb, nr = refine_beats(mono, sr, ai_b)
+    order = np.argsort(nb)
+    nb, nr = nb[order], np.asarray(nr, bool)[order]
+    keep = np.concatenate([[True], np.diff(nb) > 0.05])
+    nb, nr = nb[keep], nr[keep]
+    nb, nr, rifatti = regularize(nb, nr)
+    an.beats, an.beats_refined = nb, nr
+    an.grid_source = "ai"
+    an.ai_disagree = False
+    an.ai_downbeat_disagree = False
+    an.phase_scores = []
+    an.first_bar = 0
+    ph, conf = downbeat_phase(nb, downs, an.bpb)
+    if ph is not None and conf >= MIN_CONFIDENCE:
+        an.downbeat_phase, an.downbeat_source, an.ai_confidence = int(ph), "ai", conf
+        uno = f"«1» dell'AI ({conf:.0%} d'accordo)"
+    else:
+        # l'AI incerta sull'«1»: resta quello dell'analisi classica, portato sui nuovi battiti
+        if classic_down is not None:
+            an.downbeat_phase = int(np.argmin(np.abs(nb - classic_down))) % an.bpb
+        an.downbeat_source = "classica"
+        an.ai_confidence = conf
+        uno = f"«1» classico (l'AI è incerta: {conf:.0%})"
+    msg = (f"Griglia dell'AI: {len(nb)} battiti, {nr.mean():.0%} agganciati all'attacco "
+           f"(uguali all'analisi classica: {frac:.0%})")
+    if rifatti:
+        msg += f", {rifatti} tratt{'o' if rifatti == 1 else 'i'} irregolar{'e' if rifatti == 1 else 'i'} rifatt{'o' if rifatti == 1 else 'i'}"
+    return f"{msg} · {uno}"
 
 
 def _choose_downbeat(an, downs):

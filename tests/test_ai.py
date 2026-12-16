@@ -103,19 +103,30 @@ def test_grid_irregularity():
     assert n == 1 and 0.04 < dev < 0.06
 
 
-def test_ai_correction_reverted_when_grid_gets_worse(monkeypatch):
+def test_ai_grid_replaces_offbeat_classic_grid():
+    """0.9.7: la griglia la mette l'AI. Analisi classica sui levare (come l'intro di
+    «Spank»), AI sul battito: i battiti diventano quelli dell'AI agganciati ai colpi e
+    l'«1» è quello votato dall'AI."""
     from types import SimpleNamespace
-    classic = 0.5 + 0.5 * np.arange(64)
-    an = SimpleNamespace(beats=classic.copy(), beats_refined=np.ones(64, bool), bpb=4,
-                         downbeat_phase=0, ai_disagree=False)
-    worse = classic.copy()
-    worse[30:40] += 0.15
-    monkeypatch.setattr(ai, "fix_beats", lambda c, a: (worse, np.r_[np.zeros(30, bool),
-                        np.ones(10, bool), np.zeros(24, bool)], 2))
-    msg = ai.improve_analysis(an, None, 44100, beats=True, downbeat=False,
-                              precomputed=(classic, np.array([])))
-    assert "peggiorava" in msg and "2 tratti" in msg
-    assert np.array_equal(an.beats, classic)
+    sr = 22050
+    p = 0.5
+    true = 1.0 + p * np.arange(64)
+    y = np.zeros(int((true[-1] + 1) * sr), np.float32)
+    t = np.arange(int(0.05 * sr)) / sr
+    hit = (np.sin(2 * np.pi * 80 * t) * np.exp(-t * 60)).astype(np.float32)
+    for x in true:
+        i = int(x * sr)
+        y[i:i + len(hit)] += hit
+    an = SimpleNamespace(beats=true + p / 2, beats_refined=np.ones(64, bool), bpb=4,
+                         downbeat_phase=1, downbeat_source="classica", first_bar=0,
+                         ai_confidence=float("nan"), phase_scores=[1, 2, 3, 4])
+    an.first_down = 1
+    ai_b = true + 0.015                             # l'AI a passi di 20 ms: un po' in ritardo
+    downs = ai_b[2::4]
+    msg = ai.improve_analysis(an, y, sr, beats=True, precomputed=(ai_b, downs))
+    assert "Griglia dell'AI" in msg and an.grid_source == "ai"
+    assert np.max(np.abs(an.beats - true)) < 0.008      # agganciati all'attacco vero
+    assert an.downbeat_phase == 2 and an.downbeat_source == "ai"
 
 
 def test_fix_beats_agreeing_changes_nothing():
@@ -128,12 +139,14 @@ def test_fix_beats_agreeing_changes_nothing():
 def test_ai_beats_message_in_analysis(tmp_path):
     t, _ = _track(tmp_path, False, fn="live")
     t.analyze()
-    assert t.ai_message and "Battiti" in t.ai_message
+    assert t.ai_message and "Griglia dell'AI" in t.ai_message
+    assert t.analysis.grid_source == "ai"
 
 
 @needs_ai
 def test_ai_fixes_pickup_downbeat(tmp_path):
     t_off, downs = _track(tmp_path, False)
+    t_off.settings.ai_beats = False                 # solo analisi classica
     t_off.analyze()
     t_on, _ = _track(tmp_path / ".." / tmp_path.name, True)
     t_on.analyze()
@@ -144,8 +157,10 @@ def test_ai_fixes_pickup_downbeat(tmp_path):
     d = t_on.analysis.downbeats
     assert min(abs(d - first_true)) < 0.03
     assert np.isclose((d[1] - d[0]), 4 * 60 / 110, rtol=0.05)
-    # i battiti sono gli stessi dell'analisi classica
-    assert np.array_equal(t_on.analysis.beats, t_off.analysis.beats)
+    # la griglia è dell'AI, sugli stessi colpi dell'analisi classica
+    assert t_on.analysis.grid_source == "ai"
+    near = [np.min(np.abs(t_on.analysis.beats - x)) for x in t_off.analysis.beats[4:-4]]
+    assert np.median(near) < 0.01
     assert any("AI" in v for _, v in t_on.summary_lines())
 
 
@@ -279,7 +294,7 @@ def test_ai_saltata_se_l_analisi_e_sicura(tmp_path, monkeypatch):
         raise AssertionError("l'AI non è stata fermata")
     monkeypatch.setattr(ai, "ai_beats", lentissima)
     path, _ = _brano_finto(tmp_path, lambda: synth.electronic_syncopated(bars=16))
-    t = Track(path, Settings())
+    t = Track(path, Settings(ai_beats=False, ai_downbeat=True))   # solo «1» con l'AI
     t.load()
     t0 = time.time()
     t.analyze()
@@ -339,3 +354,22 @@ def test_l_ai_non_cambia_un_uno_classico_sicuro():
     a = an(2.3)                                       # d'accordo
     msg = ai.decide_downbeat(a, downs(0.0))
     assert a.downbeat_phase == 0 and "confermato" in msg and not a.ai_downbeat_disagree
+
+
+def test_regularize_fixes_wrong_count_and_roll():
+    """Griglia dell'AI con un battito in più su 13 (passo 483 invece di 519) e un rullo
+    di tamburi letto a 414 ms: quei tratti tornano regolari, il resto non si tocca."""
+    p = 0.519
+    good = 1.0 + p * np.arange(120)
+    b = list(good[:40])
+    b += list(good[40] + (good[53] - good[40]) * np.arange(14) / 14)   # 14 battiti dove ce ne stanno 13
+    b += list(good[53:80])
+    b += list(good[80] + 0.414 * np.arange(1, 5))                     # rullo: 4 battiti a 414 ms
+    b += list(good[84:])
+    b = np.array(sorted(b))
+    nb, nr, n = ai.regularize(b, np.ones(len(b), bool))
+    assert n == 2
+    assert len(nb) == len(good)
+    assert np.max(np.abs(nb - good)) < 0.03
+    same, _, n0 = ai.regularize(good, np.ones(len(good), bool))
+    assert n0 == 0 and np.array_equal(same, good)

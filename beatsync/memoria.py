@@ -29,7 +29,7 @@ from . import __version__
 FILE_NAME = ".beatsync_memoria.json"
 # Da aumentare quando cambia il modo in cui l'analisi calcola i battiti: le
 # memorie vecchie vengono ignorate e i brani rianalizzati.
-ANALYSIS_VERSION = 4      # 4: tempo di intro e finale misurato sulla musica
+ANALYSIS_VERSION = 5      # 5: griglia dell'AI (0.9.7)
 FORMAT = 1
 
 _lock = threading.RLock()

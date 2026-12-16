@@ -43,7 +43,8 @@ def test_error_is_red(tmp_path):
 def test_manual_downbeat_counts_as_sure(tmp_path):
     audio, sr, _ = synth.live(bars=12)
     t = _track(tmp_path, audio, sr)
-    t.analysis.downbeat_confidence = 0.1        # «1» incerto: rosso
+    t.analysis.downbeat_source = "classica"     # «1» dell'analisi classica…
+    t.analysis.downbeat_confidence = 0.1        # …incerto: rosso
     assert t.reliability()[0] == "rosso"
     t.set_downbeat_near(float(t.analysis.downbeats[0]))
     assert not any("«1»" in w for w in t.reliability()[1])
