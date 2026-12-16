@@ -9,6 +9,8 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+> **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
+
 ### Novità della 0.9.7
 - **La griglia la mette l'AI**: con «Griglia con l'AI» (scheda Griglia, acceso di base) battiti e «1» sono quelli trovati dal modello Beat This!, e ogni battito viene **agganciato all'attacco del colpo** (l'AI lavora a passi di 20 ms; agganciati, cadono sul colpo entro pochi millisecondi). Sui brani suonati a mano funziona molto meglio: per esempio l'intro di «Spank» (Jimmy Bo Horne) non finisce più sui levare. L'«1» lo decide l'AI a maggioranza su tutto il brano; se l'AI è incerta resta quello dell'analisi classica.
 - **Tratti irregolari dell'AI rifatti**: dove l'AI conta un battito in più o legge un rullo di tamburi come battiti, il tratto viene rifatto regolare tra il battito giusto prima e quello dopo. Il registro dice quanti.
