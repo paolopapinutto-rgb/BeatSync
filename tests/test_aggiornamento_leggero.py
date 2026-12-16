@@ -105,7 +105,7 @@ def _release(monkeypatch, tmp_path, body, assets=("BeatSync_App.zip",), build=10
     monkeypatch.setattr(update, "__build__", build)
     monkeypatch.setattr(update, "__canale__", canale)
     urls = []
-    dati = {"tag_name": "v0.9.7", "html_url": "https://example.invalid/r", "body": body,
+    dati = {"tag_name": "v9.9.9", "html_url": "https://example.invalid/r", "body": body,
             "assets": [{"name": n, "browser_download_url": "https://example.invalid/" + n,
                         "digest": "sha256:" + "ab" * 32} for n in assets]}
 
@@ -116,13 +116,13 @@ def _release(monkeypatch, tmp_path, body, assets=("BeatSync_App.zip",), build=10
     return urls
 
 
-NOTE = "Novità…\n\n<!-- beatsync-app versione=0.9.7 build=42 base=1 -->\n"
+NOTE = "Novità…\n\n<!-- beatsync-app versione=9.9.9 build=42 base=1 -->\n"
 
 
 def test_check_light(monkeypatch, tmp_path):
     urls = _release(monkeypatch, tmp_path, NOTE)
     info = update.check_light(force=True)
-    assert info["versione"] == "0.9.7" and info["build"] == 42
+    assert info["versione"] == "9.9.9" and info["build"] == 42
     assert info["url"].endswith("/BeatSync_App.zip") and info["sha256"] == "ab" * 32
     assert urls == [update.API]
 
@@ -140,7 +140,7 @@ def test_check_light_niente(monkeypatch, tmp_path, cosa):
 
 def test_canale_di_prova(monkeypatch, tmp_path):
     """Le versioni di prova guardano la loro pre-release e non propongono l'installer."""
-    urls = _release(monkeypatch, tmp_path, NOTE.replace("0.9.7", "0.9.6"), canale="v0.9.6-test")
+    urls = _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.6"), canale="v0.9.6-test")
     assert update.check_light(force=True)["build"] == 42
     assert urls[-1].endswith("/releases/tags/v0.9.6-test")
     assert update.check(force=True) is None
@@ -188,7 +188,7 @@ def test_prove_controllate_a_ogni_avvio(monkeypatch, tmp_path):
     update.check_light()
     update.check_light()
     assert len(urls) == 1
-    urls = _release(monkeypatch, tmp_path / "p", NOTE.replace("0.9.7", "0.9.6"),
+    urls = _release(monkeypatch, tmp_path / "p", NOTE.replace("9.9.9", "0.9.6"),
                     canale="v0.9.6-test")
     update.check_light()
     update.check_light()
@@ -197,7 +197,7 @@ def test_prove_controllate_a_ogni_avvio(monkeypatch, tmp_path):
 
 def test_prove_con_appunti_a_parte(monkeypatch, tmp_path):
     """La prova non scrive in aggiornamenti.json (lo leggono anche le versioni vecchie)."""
-    _release(monkeypatch, tmp_path, NOTE.replace("0.9.7", "0.9.6"), canale="v0.9.6-test")
+    _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.6"), canale="v0.9.6-test")
     update.check_light()
     cartella = tmp_path / "BeatSync"
     assert (cartella / "aggiornamenti_prova.json").is_file()
