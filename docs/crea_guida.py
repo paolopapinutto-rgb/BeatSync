@@ -317,7 +317,11 @@ s += [P("4. Impostazioni", h2),
         "~/BeatSync su Mac)."),
       table([["Impostazione", "Cosa fa", "Consiglio"],
              ["Per battuta / Per battito", "Per battuta: allinea l'inizio di ogni battuta e lascia il groove del "
-              "batterista dentro la battuta. Per battito: allinea ogni battito, tutto quantizzato.",
+              "batterista dentro la battuta. Per battito: allinea ogni battito, tutto quantizzato. "
+              "Nei programmi DJ la griglia è perfettamente regolare: con <i>Per battuta</i> gli «1» cadono esatti "
+              "sulle linee, mentre il 2°, 3° e 4° battito possono stare qualche millisecondo prima o dopo "
+              "(con la batteria suonata a mano anche 10–15 ms), perché seguono il batterista. Per mixare non si "
+              "sente: il sync lavora sugli «1». Se vuoi ogni battito sulla linea, usa <i>Per battito</i>.",
               "Per battuta. Per battito se devi tagliare loop o sovrapporre parti programmate."],
              ["Battiti per battuta", "Quanti battiti ha una battuta (4 = 4/4, 3 = valzer…).", "4"],
              ["BPM finale", "«auto» calcola il tempo dalla mediana delle battute. Puoi scrivere un numero per "
@@ -438,6 +442,13 @@ s += [P("5. Come BeatSync corregge il tempo", h2),
             [0.28, 0.72])]
 
 s += [P("6. Usare i brani nei software DJ", h2),
+      *note("<b>Importante.</b> Per Traktor, Rekordbox ed Engine DJ la griglia di BeatSync (BPM, posizione "
+           "dell'«1») e i cue <b>non stanno dentro il file esportato</b>, ma nei file "
+           "<b>BeatSync_traktor.nml</b> e <b>BeatSync_rekordbox.xml</b> che BeatSync scrive nella stessa cartella. "
+           "Se carichi solo il file audio, il programma rifà la griglia per conto suo: il BPM di solito è giusto "
+           "(il file è a tempo fisso), ma l'«1» e le linee le mette dove crede e i cue non ci sono. Per avere "
+           "griglia e cue di BeatSync importa quei file come spiegato qui sotto. Serato e VirtualDJ invece leggono "
+           "griglia e cue direttamente dal file."),
       table([["Programma", "Cosa fare"],
              ["Serato DJ", "Niente: griglia e cue sono dentro il file esportato, in tutti i formati (WAV, AIFF, "
               "FLAC e MP3: dati «Serato BeatGrid» e «Serato Markers2»). Apri il file in Serato e la griglia è già "
