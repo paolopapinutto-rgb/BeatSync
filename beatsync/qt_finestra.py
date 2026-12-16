@@ -21,7 +21,7 @@ import traceback
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFileDialog, QFrame,
+from PySide6.QtWidgets import (QGridLayout, QAbstractItemView, QApplication, QCheckBox, QFileDialog, QFrame,
                                QHBoxLayout, QHeaderView, QLabel, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSlider,
@@ -312,23 +312,23 @@ class Finestra(QMainWindow):
         col.addWidget(self.lbl_sub)
         top.addLayout(col, 1)
 
-        def dato(titolo, nome):
-            c = QVBoxLayout()
-            c.setSpacing(0)
-            c.addWidget(_etichetta(titolo, "etichetta"))
-            lb = _etichetta("–", nome)
-            c.addWidget(lb)
-            top.addLayout(c)
-            return lb
-        self.lbl_bpm = dato("BPM", "bpm")
-        self.lbl_key = dato("Tonalità", "valore")
+        # BPM, tonalità e metronomo in una griglia a due righe: titoli sulla stessa
+        # riga, valori appoggiati sulla stessa linea in basso
+        dati = QGridLayout()
+        dati.setHorizontalSpacing(18)
+        dati.setVerticalSpacing(0)
+        sotto = Qt.AlignLeft | Qt.AlignBottom
+        for colonna, titolo in enumerate(("BPM", "Tonalità")):
+            dati.addWidget(_etichetta(titolo, "etichetta"), 0, colonna, sotto)
+        self.lbl_bpm = _etichetta("–", "bpm")
+        self.lbl_key = _etichetta("–", "valore")
+        dati.addWidget(self.lbl_bpm, 1, 0, sotto)
+        dati.addWidget(self.lbl_key, 1, 1, sotto)
         # metronomo: casella, lucina del battito, volume
-        mc = QVBoxLayout()
-        mc.setSpacing(2)
         self.cb_metro = QCheckBox(T("Metronomo"))
         self.cb_metro.setToolTip(T("Clic su ogni battito durante l'ascolto"))
         self.cb_metro.toggled.connect(self._metro_cambiato)
-        mc.addWidget(self.cb_metro)
+        dati.addWidget(self.cb_metro, 0, 2, sotto)
         mr = QHBoxLayout()
         mr.setSpacing(6)
         self.led = Led()
@@ -344,8 +344,8 @@ class Finestra(QMainWindow):
         self.sl_metro.setValue(int(min(200, max(0, vol))))
         self.sl_metro.valueChanged.connect(self._metro_volume)
         mr.addWidget(self.sl_metro)
-        mc.addLayout(mr)
-        top.addLayout(mc)
+        dati.addLayout(mr, 1, 2, Qt.AlignLeft | Qt.AlignVCenter)
+        top.addLayout(dati)
         self._timer_metro = QTimer(self)
         self._timer_metro.setSingleShot(True)
         self._timer_metro.setInterval(500)

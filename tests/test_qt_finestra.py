@@ -432,3 +432,27 @@ def test_ascolto(app, tmp_path, monkeypatch):
         w.toggle_play()
     finally:
         w.close()
+
+
+def test_bpm_tonalita_metronomo_allineati(app, monkeypatch):
+    """BPM, tonalità e metronomo: titoli sulla stessa riga, BPM e tonalità appoggiati
+    sulla stessa linea in basso, cursore del volume sulla riga dei valori."""
+    w = _finestra(app, monkeypatch)
+    try:
+        w.resize(1400, 860)
+        w.show()
+        w.lbl_bpm.setText("124.00")
+        w.lbl_key.setText("7B")
+        app.processEvents()
+
+        def basso(x):
+            return x.mapTo(w, x.rect().bottomLeft()).y()
+
+        def alto(x):
+            return x.mapTo(w, x.rect().topLeft()).y()
+
+        assert abs(basso(w.lbl_bpm) - basso(w.lbl_key)) <= 2
+        assert alto(w.cb_metro) < alto(w.sl_metro)
+        assert alto(w.sl_metro) >= basso(w.cb_metro) - 2       # cursore sotto la casella
+    finally:
+        w.close()
