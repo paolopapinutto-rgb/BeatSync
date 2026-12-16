@@ -11,6 +11,11 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 
 > **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
 
+### Novità della 0.9.8
+- **Griglia dell'AI corretta sui battiti doppi**: in alcuni tratti l'AI mette due battiti attaccati (il battito e un altro 80 ms prima). Nella 0.9.7 questo creava finti cambi di tempo (es. 92 → 140 → 118 BPM) e stretch fino al 20–38%. Ora il battito in più viene tolto prima di agganciare i battiti ai colpi, seguendo la griglia che viene da prima del tratto. Provato su Deborah Haslam «Let Me Trouble» (ora 92 BPM unico, stretch entro ±1,2%) e Gaznevada «Special Agent Man» (100 BPM unico, entro ±2%).
+- Le analisi fatte con la 0.9.7 vengono rifatte da sole alla prima apertura (le correzioni a mano su quei brani vanno rifatte).
+- Guida PDF: avviso sui file NML/XML da importare in Traktor, Rekordbox ed Engine DJ, e nota su «Per battuta» nei programmi DJ.
+
 ### Novità della 0.9.7
 - **La griglia la mette l'AI**: con «Griglia con l'AI» (scheda Griglia, acceso di base) battiti e «1» sono quelli trovati dal modello Beat This!, e ogni battito viene **agganciato all'attacco del colpo** (l'AI lavora a passi di 20 ms; agganciati, cadono sul colpo entro pochi millisecondi). Sui brani suonati a mano funziona molto meglio: per esempio l'intro di «Spank» (Jimmy Bo Horne) non finisce più sui levare. L'«1» lo decide l'AI a maggioranza su tutto il brano; se l'AI è incerta resta quello dell'analisi classica.
 - **Tratti irregolari dell'AI rifatti**: dove l'AI conta un battito in più o legge un rullo di tamburi come battiti, il tratto viene rifatto regolare tra il battito giusto prima e quello dopo. Il registro dice quanti.

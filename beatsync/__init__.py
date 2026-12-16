@@ -1,5 +1,5 @@
 """BeatSync: allinea un brano a una griglia di tempo fissa."""
-__version__ = "0.9.7"
+__version__ = "0.9.8"
 # numero di compilazione: lo scrive GitHub (0 = programma avviato dal codice).
 # Serve agli aggiornamenti leggeri: vince sempre il codice con il numero più alto.
 __build__ = 0

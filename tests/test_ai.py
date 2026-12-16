@@ -373,3 +373,15 @@ def test_regularize_fixes_wrong_count_and_roll():
     assert np.max(np.abs(nb - good)) < 0.03
     same, _, n0 = ai.regularize(good, np.ones(len(good), bool))
     assert n0 == 0 and np.array_equal(same, good)
+
+
+def test_ai_double_beats_removed_before_snapping():
+    """«Special Agent Man»: in un tratto l'AI mette un battito in più 80 ms prima di ogni
+    battito. Si tolgono i doppi seguendo la griglia di prima, non si inventano tempi nuovi."""
+    p = 0.6
+    true = 1.0 + p * np.arange(100)
+    doppi = true[40:60] - 0.08
+    b = np.sort(np.concatenate([true, doppi]))
+    nb, _, tolti = ai.drop_doubles(b, np.zeros(len(b), bool))
+    assert tolti == 20
+    assert np.max(np.abs(nb - true)) < 1e-9

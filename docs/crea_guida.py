@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.7). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.8). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.7 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.8 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.7, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.8, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,8 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.8", "Griglia dell'AI senza <b>battiti doppi</b>: niente più finti cambi di tempo nei tratti in "
+                       "cui l'AI metteva due battiti attaccati."],
              ["0.9.7", "<b>La griglia la mette l'AI</b>: battiti e «1» trovati da Beat This!, ogni battito agganciato "
                        "all'attacco del colpo; i tratti irregolari dell'AI vengono rifatti regolari. Sui brani suonati a "
                        "mano funziona molto meglio. <b>Forma d'onda a tre colori</b> (acuti, medi, bassi), BPM, tonalità "

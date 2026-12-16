@@ -377,6 +377,35 @@ def improve_analysis(an, mono, sr, beats=True, downbeat=False, precomputed=None)
     return " · ".join(msgs)
 
 
+def drop_doubles(beats, refined, frac=0.4):
+    """Battiti doppi dell'AI (es. due battiti a 80 ms uno dall'altro, come in un tratto di
+    «Special Agent Man»): dei due resta quello che lascia i passi più vicini al passo del
+    brano. → (battiti, agganciati, quanti tolti)"""
+    b = list(np.asarray(beats, float))
+    r = list(np.asarray(refined, bool))
+    if len(b) < 8:
+        return np.asarray(b), np.asarray(r, bool), 0
+    med = float(np.median(np.diff(b)))
+    tolti, i = 0, 1
+    while i < len(b):
+        if b[i] - b[i - 1] >= frac * med:
+            i += 1
+            continue
+        prev = b[i - 2] if i >= 2 else None
+        nxt = b[i + 1] if i + 1 < len(b) else None
+
+        def errore(x):
+            # conta il battito giusto prima (la griglia continua da lì); all'inizio, quello dopo
+            if prev is not None:
+                return abs((x - prev) / med - 1)
+            return abs((nxt - x) / med - 1) if nxt is not None else 0.0
+        via = i if errore(b[i - 1]) <= errore(b[i]) else i - 1
+        del b[via], r[via]
+        tolti += 1
+        i = max(1, via)
+    return np.asarray(b), np.asarray(r, bool), tolti
+
+
 def regularize(beats, refined, tol=0.06, half_window=16):
     """Tratti in cui i battiti dell'AI hanno un passo diverso da quello del brano intorno
     (es. 5 battiti a 414 ms su un rullo di tamburi, o un battito in più su 13): rifatti
@@ -430,7 +459,13 @@ def use_ai_grid(an, mono, sr, ai_b, downs, min_beats=16):
     if len(classic) > an.first_down:
         classic_down = float(classic[an.first_down])
     frac, _ = agreement(classic, ai_b)
-    nb, nr = refine_beats(mono, sr, ai_b)
+    # prima si tolgono i battiti doppi dell'AI, poi ci si aggancia agli attacchi:
+    # l'aggancio distribuisce i battiti senza attacco tra quelli agganciati, e con un
+    # battito doppio in mezzo li metterebbe a metà o a un terzo del battito
+    ab = np.unique(np.round(np.sort(ai_b), 4))
+    ab = ab[np.concatenate([[True], np.diff(ab) > 0.05])]
+    ab, _, doppi = drop_doubles(ab, np.zeros(len(ab), bool))
+    nb, nr = refine_beats(mono, sr, ab)
     order = np.argsort(nb)
     nb, nr = nb[order], np.asarray(nr, bool)[order]
     keep = np.concatenate([[True], np.diff(nb) > 0.05])
