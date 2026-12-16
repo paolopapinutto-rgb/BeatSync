@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.6). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.7). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.6 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.7 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.6, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.7, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,10 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.7", "<b>La griglia la mette l'AI</b>: battiti e «1» trovati da Beat This!, ogni battito agganciato "
+                       "all'attacco del colpo; i tratti irregolari dell'AI vengono rifatti regolari. Sui brani suonati a "
+                       "mano funziona molto meglio. <b>Forma d'onda a tre colori</b> (acuti, medi, bassi), BPM, tonalità "
+                       "e metronomo allineati, icona di BeatSync nella barra del titolo."],
              ["0.9.6", "<b>Finestra nuova</b> più ordinata, con la grafica di AudioOptimizer: è quella che si apre "
                        "(la vecchia resta con «Finestra classica», capitolo 2). <b>Aggiornamenti leggeri</b>: le versioni "
                        "nuove si scaricano in pochi KB e BeatSync si riapre da solo. <b>Tempo giusto</b> anche quando il "
@@ -212,7 +216,10 @@ s += [P("2. La finestra", h2),
              ["Titolo e BPM", "Nome del brano, durata, modalità e, in grande, il BPM finale."],
              ["Panoramica", "Tutto il brano in piccolo. Il riquadro arancione è la parte visibile: clicca o trascina per "
               "spostarti. Le linee rosse segnano le battute oltre il limite."],
-             ["Forma d'onda", "Blu = suono completo, arancione = cassa e bassi. Linee gialle numerate = «1» di ogni "
+             ["Forma d'onda", "Tre colori, come nei programmi DJ: grigio = acuti (charleston, piatti), blu = medi "
+              "(rullante, voce, chitarre), arancione davanti = bassi (cassa e basso). L'attacco del battito si vede "
+              "come un bordo netto dove salgono tutti i colori; il gonfiore arancione che arriva subito dopo è la "
+              "coda della cassa o la nota del basso. Linee gialle numerate = «1» di ogni "
               "battuta, linee grigie = gli altri battiti. Sfondo rosso = battuta con stretch oltre il limite. Le linee "
               "colorate con la bandierina numerata sono i cue."],
              ["Stretch per battuta", "Quanto viene allungata (sopra lo zero) o accorciata (sotto) ogni battuta. Rosso = "
@@ -232,9 +239,9 @@ s += [P("2. La finestra", h2),
               "<b>Tempo originale</b> (già fisso o variabile), tonalità, affidabilità dell'«1», semaforo, avvisi."],
              ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori. "
               "Dopo ogni analisi una riga «Tempi» dice quanto è durata ogni fase (caricamento, analisi, tonalità, "
-              "battiti AI e attesa dell'AI). «AI non necessaria» vuol dire che l'analisi classica era già sicura e "
-              "l'AI è stata saltata; «L'AI propone un altro ‹1›… resta quello classico» vuol dire che vale la pena "
-              "controllare l'«1»."]],
+              "battiti AI e attesa dell'AI). «Griglia dell'AI: … battiti, …% agganciati all'attacco» dice quanti "
+              "battiti dell'AI sono stati agganciati a un colpo netto (gli altri restano dove li ha messi l'AI) e "
+              "quanti tratti irregolari sono stati rifatti."]],
             [0.24, 0.76])]
 
 s += [P("3. Lavorare con un brano, passo per passo", h2)]
@@ -322,15 +329,17 @@ s += [P("4. Impostazioni", h2),
               "e aggiunge silenzio fino a una battuta intera. <i>taglia</i>: elimina. <i>automatico</i>: taglia solo "
               "se è silenzio.", "automatico"],
              ["Mediana / Media", "Come calcolare il tempo di riferimento.", "Mediana: ignora fill ed errori"],
-             ["Battiti con l'AI", "Dopo l'analisi normale, un modello di intelligenza artificiale (Beat This!, "
-              "Università di Linz, modello grande) ascolta il brano e controlla i battiti. Dove sono d'accordo restano "
-              "quelli normali, che sono agganciati al colpo con precisione al millisecondo; un tratto di almeno una "
-              "battuta fuori tempo (tipico degli intro lenti o poco ritmati) viene sostituito dai battiti dell'AI, "
-              "agganciati anche loro al colpo. Se lì l'AI non è regolare non si tocca niente. Il registro dice quanti "
-              "tratti ha corretto. L'analisi richiede qualche decina di secondi in più.",
-              "acceso; spegnilo per un'analisi più veloce"],
-             ["«1» con l'AI", "L'«1» di ogni battuta lo sceglie un modello di intelligenza artificiale (Beat This!, "
-              "Università di Linz). I battiti restano quelli dell'analisi normale: cambia solo dove cade l'«1». "
+             ["Griglia con l'AI", "La griglia la mette un modello di intelligenza artificiale (Beat This!, "
+              "Università di Linz, modello grande): trova i battiti e l'«1», e ogni battito viene poi agganciato "
+              "all'attacco del colpo, con precisione di pochi millisecondi. L'«1» lo decide l'AI a maggioranza su "
+              "tutto il brano; se è incerta resta quello dell'analisi normale. Dove l'AI conta un battito in più o "
+              "scambia un rullo di tamburi per battiti, quel tratto viene rifatto regolare. Spento: si usa l'analisi "
+              "normale, come nelle versioni prima della 0.9.7. Gira tutto sul computer, senza internet; sul tuo PC "
+              "richiede circa 15–30 secondi per brano. Sui Mac serve macOS 11 o più recente.",
+              "acceso"],
+             ["«1» con l'AI", "Conta solo con «Griglia con l'AI» spenta. L'«1» di ogni battuta lo sceglie un modello di "
+              "intelligenza artificiale (Beat This!, Università di Linz). I battiti restano quelli dell'analisi "
+              "normale: cambia solo dove cade l'«1». "
               "Utile soprattutto con i brani che iniziano con un levare. Gira tutto sul computer, senza internet; "
               "l'analisi richiede qualche secondo in più. Se l'AI è incerta resta la scelta normale. Sui Mac "
               "serve macOS 11 o più recente.", "spento; accendilo se l'«1» è sbagliato"],

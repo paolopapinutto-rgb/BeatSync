@@ -9,6 +9,16 @@ Scarica il pacchetto per il tuo sistema (qui sotto, sezione **Assets**):
 
 Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni sono nel file LEGGIMI e nella guida PDF dentro ogni pacchetto; la guida si può scaricare anche da sola: **BeatSync_Guida.pdf**.
 
+### Novità della 0.9.7
+- **La griglia la mette l'AI**: con «Griglia con l'AI» (scheda Griglia, acceso di base) battiti e «1» sono quelli trovati dal modello Beat This!, e ogni battito viene **agganciato all'attacco del colpo** (l'AI lavora a passi di 20 ms; agganciati, cadono sul colpo entro pochi millisecondi). Sui brani suonati a mano funziona molto meglio: per esempio l'intro di «Spank» (Jimmy Bo Horne) non finisce più sui levare. L'«1» lo decide l'AI a maggioranza su tutto il brano; se l'AI è incerta resta quello dell'analisi classica.
+- **Tratti irregolari dell'AI rifatti**: dove l'AI conta un battito in più o legge un rullo di tamburi come battiti, il tratto viene rifatto regolare tra il battito giusto prima e quello dopo. Il registro dice quanti.
+- **Fissa o elastica, come prima**: se i battiti stanno su una linea dritta il brano viene solo ricampionato (già a tempo fisso), altrimenti la griglia segue il batterista battuta per battuta.
+- **Analisi classica di riserva**: spegnendo «Griglia con l'AI», o dove l'AI non c'è (Mac con macOS più vecchio di 11), resta l'analisi di prima, con l'intro misurata col tempo della musica e il controllo del «tempo fisso» su tutti i battiti.
+- **Forma d'onda a tre colori** nella finestra nuova: acuti (grigio), medi (blu) e bassi (arancio). L'attacco del battito si vede come un bordo netto e la nota del basso, che arriva dopo, non inganna più.
+- **Finestra nuova più ordinata**: BPM, tonalità e metronomo allineati; **icona di BeatSync** (la Q quadrata) nella barra del titolo.
+- Le analisi salvate vengono rifatte da sole alla prima apertura.
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.6
 - **Finestra nuova**, più ordinata, con la stessa grafica di AudioOptimizer (tema scuro o chiaro con l'arancio di BeatSync): lista dei brani con il semaforo a sinistra, forma d'onda al centro, cinque schede a pastiglie a destra con interruttori al posto delle caselle. È quella che si apre; **«Finestra classica»** (in alto a destra) riapre BeatSync con la finestra di prima, e da lì Info → «Prova la finestra nuova» torna alla nuova. I brani si aprono anche **trascinandoli** nella finestra.
 - **Aggiornamenti leggeri**: dalla 0.9.6 le versioni nuove si scaricano in **pochi KB** (solo il programma, non Python e le librerie). BeatSync controlla il file scaricato, si riapre da solo e tiene da parte la versione di prima; se quella nuova non partisse, riparte con quella interna. In Info c'è «Cerca aggiornamenti». La 0.9.6 va scaricata intera una volta sola (è più grande per via della nuova grafica).
