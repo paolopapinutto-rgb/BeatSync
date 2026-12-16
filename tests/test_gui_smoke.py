@@ -152,7 +152,9 @@ def test_window_analyze_export(tmp_path, monkeypatch):
         app._set_selection(0.0, 1.0)
         app.cut_selection()
         _pump(root, lambda: t.cuts and app._active == 0)
-        assert t.cuts[0][0] < 0.3 and t.cuts[0][1] > 0.1   # il silenzio aggiunto non conta
+        # il silenzio aggiunto non conta: il taglio parte dall'inizio della musica (0,35 s;
+        # con la griglia dell'AI l'«1» è il primo colpo e il silenzio prima viene tolto)
+        assert t.cuts[0][0] < 0.4 and t.cuts[0][1] > 0.1
         app._toggle_view()
         _pump(root, lambda: app._active == 0)
         # hot cue: tasto 1–8 o «◆ Cue», disegnati sulla forma d'onda, tasto destro per toglierli
