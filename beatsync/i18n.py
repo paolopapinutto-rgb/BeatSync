@@ -92,7 +92,7 @@ EN = {
     "trova l'«1» anche con un levare; più lento": "finds the «1» even with a pickup; slower",
     "Griglia con l'AI": "Grid with AI",
     "Battiti confermati dall'AI": "Beats confirmed by AI",
-    "battiti e «1» trovati dall'AI; spento: analisi classica": "beats and «1» found by the AI; off: classic analysis",
+    "battiti e «1» dall'AI; più lento": "beats and «1» from the AI; slower",
     "Sposta «1»": "Move «1»",
     "oppure tasto destro sulla forma d'onda (vista Originale)":
         "or right-click on the waveform (Original view)",
