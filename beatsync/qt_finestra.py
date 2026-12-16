@@ -20,7 +20,7 @@ import time
 import traceback
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QGridLayout, QAbstractItemView, QApplication, QCheckBox, QFileDialog, QFrame,
                                QHBoxLayout, QHeaderView, QLabel, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu, QMessageBox,
@@ -95,6 +95,29 @@ class Logo(QWidget):
         p.drawRect(QRectF(8.5 * k, 8.5 * k, 11 * k, 11 * k))
         p.fillRect(QRectF(19 * k, 19 * k, 5 * k, 5 * k), QColor("#ff8a3d"))
         p.end()
+
+
+def icona():
+    """Icona del programma per la barra del titolo e la barra delle applicazioni: la «Q»
+    quadrata del logo, disegnata qui (così arriva anche con l'aggiornamento leggero)."""
+    ic = QIcon()
+    for lato in (16, 24, 32, 48, 64, 128, 256):
+        pm = QPixmap(lato, lato)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#0c0d10"))
+        p.drawRoundedRect(QRectF(0, 0, lato, lato), lato * 0.22, lato * 0.22)
+        k = lato / 30.0
+        spessore = max(1.5, 3.4 * k)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor("#ffffff"), spessore))
+        p.drawRect(QRectF(7.5 * k, 7.5 * k, 12.5 * k, 12.5 * k))
+        p.fillRect(QRectF(19 * k, 19 * k, 5.5 * k, 5.5 * k), QColor("#ff8a3d"))
+        p.end()
+        ic.addPixmap(pm)
+    return ic
 
 
 class Led(QWidget):
@@ -1821,7 +1844,9 @@ def main():
     i18n.set_language(config.load_value("lingua", "it"))
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("BeatSync")
+    app.setWindowIcon(icona())
     qt_tema.applica(app, config.load_value("tema", "scuro"))
     w = Finestra()
+    w.setWindowIcon(app.windowIcon())
     w.show()
     return app.exec()

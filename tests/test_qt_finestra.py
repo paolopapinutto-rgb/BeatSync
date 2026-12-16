@@ -456,3 +456,13 @@ def test_bpm_tonalita_metronomo_allineati(app, monkeypatch):
         assert alto(w.sl_metro) >= basso(w.cb_metro) - 2       # cursore sotto la casella
     finally:
         w.close()
+
+
+def test_icona_del_programma(app):
+    """La «Q» quadrata come icona di finestra e barra delle applicazioni."""
+    from beatsync import qt_finestra
+    ic = qt_finestra.icona()
+    assert not ic.isNull()
+    img = ic.pixmap(48, 48).toImage()
+    colori = {img.pixelColor(x, y).name() for x in range(48) for y in range(48)}
+    assert "#ff8a3d" in colori and "#ffffff" in colori and "#0c0d10" in colori
