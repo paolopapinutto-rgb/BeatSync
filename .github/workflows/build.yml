@@ -184,9 +184,10 @@ jobs:
             --paths . --collect-submodules beatsync \
             $(for m in $BASE_EXTRA; do echo --hidden-import $m; done) \
             --add-binary "bin/ffmpeg.exe;." --add-data "beatsync/models;beatsync/models" \
+            --add-data "docs/BeatSync_Guida.pdf;beatsync" \
             --exclude-module sympy base/avvio.py
 
-      # aggiornamento leggero: solo il codice (pochi KB)
+      # aggiornamento leggero: il codice e la guida PDF (circa 300 KB)
       - name: BeatSync_App.zip
         shell: bash
         run: python scripts/crea_app_zip.py BeatSync_App.zip
@@ -331,6 +332,7 @@ jobs:
             --paths . --collect-submodules beatsync \
             $(for m in $BASE_EXTRA; do echo --hidden-import $m; done) \
             --add-binary "bin/ffmpeg:." --add-data "beatsync/models:beatsync/models" \
+            --add-data "docs/BeatSync_Guida.pdf:beatsync" \
             --exclude-module sympy base/avvio.py
 
       - name: Prova dell'app compilata (AI)

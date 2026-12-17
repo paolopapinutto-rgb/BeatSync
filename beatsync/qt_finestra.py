@@ -6,7 +6,7 @@ In costruzione, un passo alla volta (dalla 0.9.6):
   4. le cinque schede delle impostazioni (qt_impostazioni.py)
   5. ascolto, A/B, metronomo con lucina, logo di avvio  ← qui
 Finché non è completa si apre solo se scelta dalla finestra classica (Info → «Prova la
-finestra nuova»); il pulsante «Finestra classica» riporta a quella di prima.
+finestra nuova»); «Classica» in Informazioni → Impostazioni riporta a quella di prima.
 
 Il lavoro pesante (caricamento, analisi, esportazione) gira in un thread a parte, uno alla
 volta come nella finestra classica; l'interfaccia legge i messaggi ogni 40 ms.
@@ -225,8 +225,8 @@ class Finestra(QMainWindow):
         self._timer.timeout.connect(self._tick)
         self._timer.start(40)
         self.aggiorna_tutto()
-        self.log("Finestra nuova: per tornare a quella di prima c'è «Finestra classica» in "
-                 "alto a destra.")
+        self.log("Finestra nuova: per tornare a quella di prima c'è «Classica» in "
+                 "Informazioni → Impostazioni.")
         if not find_tool("ffmpeg"):
             self.log("⚠ ffmpeg non trovato: posso aprire solo file WAV.")
         QTimer.singleShot(3000, self.cerca_aggiornamenti)
@@ -287,10 +287,8 @@ class Finestra(QMainWindow):
         self.btn_update = _bottone("Aggiorna", self.installa_aggiornamento, "aggiorna")
         self.btn_update.hide()
         h.addWidget(self.btn_update)
-        h.addWidget(_bottone("Info", self.info, "piccolo"))
-        h.addWidget(_bottone("Tema", self.cambia_tema, "piccolo", "Tema chiaro o scuro"))
-        h.addWidget(_bottone("Finestra classica", self.finestra_classica, "piccolo",
-                             "Torna alla finestra di prima (BeatSync si riapre)"))
+        h.addWidget(_bottone("ⓘ  Informazioni", self.info, "piccolo",
+                             "Versione, guida, aggiornamenti, tema e finestra classica"))
         return s
 
     def _lista(self):
@@ -1633,28 +1631,29 @@ class Finestra(QMainWindow):
             self.aggiungi(paths)
 
     # ============================================================ tema, info, finestre
-    def cambia_tema(self):
-        nuovo = "chiaro" if qt_tema.nome_attuale == "scuro" else "scuro"
+    def cambia_tema(self, nuovo=None):
+        if nuovo not in ("scuro", "chiaro"):
+            nuovo = "chiaro" if qt_tema.nome_attuale == "scuro" else "scuro"
         qt_tema.applica(QApplication.instance(), nuovo)
         config.save_value("tema", nuovo)
         self.lst.viewport().update()
         self.update()
 
-    def info(self):
-        box = QMessageBox(self)
-        box.setWindowTitle(T("Info su BeatSync"))
-        box.setTextFormat(Qt.RichText)
-        box.setText(
-            f"<b>BeatSync {__version__}</b> (build {__build__})<br>"
-            f"{T('Griglia e Sincronizzazione')}<br><br>"
-            f"{T('BeatSync mette i brani a tempo fisso.')}<br>"
-            f"<a href='{GITHUB}'>github.com/paolopapinutto-rgb/BeatSync</a><br><br>"
-            f"<b>{T('Realizzato da AudioLab')}</b>")
-        cerca = box.addButton(T("Cerca aggiornamenti"), QMessageBox.ActionRole)
-        box.addButton(T("Chiudi"), QMessageBox.RejectRole)
-        box.exec()
-        if box.clickedButton() is cerca:
-            self.cerca_aggiornamenti(a_mano=True)
+    def info(self, scheda=0):
+        """Finestra Informazioni (come in AudioOptimizer): guida PDF, aggiornamenti, GitHub,
+        crediti e licenza; nella seconda scheda tema e finestra classica."""
+        from .qt_info import FinestraInfo
+        d = FinestraInfo(self, scheda)
+        d.tema_cambiato.connect(self.cambia_tema)
+        d.cerca_aggiornamenti.connect(lambda: self.cerca_aggiornamenti(a_mano=True))
+
+        def classica():
+            d.accept()
+            self.finestra_classica()
+        d.finestra_classica.connect(classica)
+        self._info = d
+        d.exec()
+        self._info = None
 
     def finestra_classica(self):
         config.save_value("finestra", "classica")

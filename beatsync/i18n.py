@@ -334,6 +334,36 @@ EN = {
         "Beats and «1» with AI: Beat This! model by the University of Linz (MIT license).\n"
         "Built with Python, NumPy, SciPy, ffmpeg and ONNX Runtime.",
     "Realizzato da AudioLab": "Made by AudioLab",
+    # finestra Informazioni della finestra nuova (qt_info.py)
+    "ⓘ  Informazioni": "ⓘ  About",
+    "Versione, guida, aggiornamenti, tema e finestra classica":
+        "Version, guide, updates, theme and classic window",
+    "BeatSync · Informazioni": "BeatSync · About",
+    "Informazioni": "About", "Impostazioni": "Settings",
+    "Versione %s · build %s": "Version %s · build %s",
+    "BeatSync mette i brani a tempo fisso e scrive la griglia per i programmi DJ. Battiti e "
+    "«1» li trova l'AI; tutto funziona sul tuo computer, senza internet.":
+        "BeatSync puts tracks on a steady tempo and writes the grid for DJ software. The AI "
+        "finds the beats and the «1»; everything runs on your computer, offline.",
+    "Apri la guida (PDF)": "Open the guide (PDF)",
+    "La guida arriva con un prossimo aggiornamento": "The guide comes with a future update",
+    "Pagina su GitHub": "GitHub page",
+    "battiti e «1» con l'AI (Università di Linz)": "AI beats and «1» (University of Linz)",
+    "esegue il modello AI": "runs the AI model",
+    "lettura e scrittura dei formati audio": "reads and writes audio formats",
+    "interfaccia": "interface", "calcolo": "math", "filtri e analisi": "filters and analysis",
+    "ascolto (PortAudio)": "playback (PortAudio)", "sito": "website",
+    "Licenza GPL-3.0. Puoi usare, studiare, modificare e ridistribuire il programma; chi "
+    "distribuisce versioni modificate deve pubblicarne anche il codice. Realizzato da AudioLab.":
+        "GPL-3.0 license. You can use, study, change and share the program; whoever shares "
+        "changed versions must publish their source code too. Made by AudioLab.",
+    "Realizzato con": "Built with", "Aspetto": "Appearance", "TEMA": "THEME",
+    "Scuro": "Dark", "Chiaro": "Light", "Finestra": "Window", "Nuova": "New",
+    "Classica": "Classic",
+    "Scegliendo «Classica» BeatSync si riapre con la finestra di prima; da lì torni qui con "
+    "«Prova la finestra nuova».":
+        "Choosing «Classic» reopens BeatSync with the previous window; from there «Try the new "
+        "window» brings you back here.",
     "Chiudi": "Close",
     "Lingua / Language": "Language / Lingua",
     "La nuova lingua vale dal prossimo avvio di BeatSync.\nThe new language applies the next "

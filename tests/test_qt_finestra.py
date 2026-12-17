@@ -294,7 +294,7 @@ def test_in_inglese(app, tmp_path, monkeypatch):
         _shot(w, "inglese")
         testi = [x.text() for x in w.findChildren(QLabel) + w.findChildren(QPushButton)]
         testi += [w.tabs.tabText(i) for i in range(w.tabs.count())]
-        assert "Open tracks" in testi and "Classic window" in testi and "Analysis" in testi
+        assert "Open tracks" in testi and "ⓘ  About" in testi and "Analysis" in testi
         left = sorted(m for m in i18n.misses if not m.lower().endswith((".wav", ".wav…")))
         assert not left, left
     finally:
@@ -466,3 +466,67 @@ def test_icona_del_programma(app):
     img = ic.pixmap(48, 48).toImage()
     colori = {img.pixelColor(x, y).name() for x in range(48) for y in range(48)}
     assert "#ff8a3d" in colori and "#ffffff" in colori and "#0c0d10" in colori
+
+
+def test_finestra_informazioni(app, monkeypatch, tmp_path):
+    """Informazioni come in AudioOptimizer: guida PDF, aggiornamenti, crediti; nella scheda
+    Impostazioni il tema e la finestra classica. In inglese nessun testo resta in italiano."""
+    from beatsync import config, i18n, qt_info, qt_tema
+    from PySide6.QtWidgets import QDialog, QLabel, QPushButton
+    for lingua in ("it", "en"):
+        w = _finestra(app, monkeypatch, lingua)
+        try:
+            i18n.misses.clear()
+            visti = []
+
+            def finto_exec(d):
+                visti.append(d)
+                d.show()
+                _pump(app, at_least=0.1)
+                testi = [x.text() for x in d.findChildren(QLabel) + d.findChildren(QPushButton)]
+                testi += [d.schede.tabText(i) for i in range(d.schede.count())]
+                d._testi = testi
+                _shot(d, "info_" + lingua)
+                d.schede.setCurrentIndex(1)
+                _pump(app, at_least=0.1)
+                _shot(d, "impostazioni_" + lingua)
+                b_chiaro = [b for b in d.gruppo_tema.buttons() if b.property("chiave") == "chiaro"][0]
+                b_chiaro.click()
+                d.close()
+                return 0
+            monkeypatch.setattr(QDialog, "exec", finto_exec)
+            w.info()
+            d = visti[0]
+            assert d.btn_guida.isEnabled() and qt_info.percorso_guida()
+            assert qt_tema.nome_attuale == "chiaro" and config.load_value("tema") == "chiaro"
+            if lingua == "en":
+                assert "Open the guide (PDF)" in d._testi and "Settings" in d._testi
+                left = sorted(i18n.misses)
+                assert not left, left
+            else:
+                assert "Apri la guida (PDF)" in d._testi and "Impostazioni" in d._testi
+            w.cambia_tema("scuro")
+        finally:
+            w.close()
+            i18n.set_language("it")
+            config.save_value("lingua", "it")
+
+
+def test_informazioni_finestra_classica(app, monkeypatch):
+    """«Classica» nella scheda Impostazioni salva la scelta e riavvia."""
+    from beatsync import config, qt_finestra
+    from PySide6.QtWidgets import QDialog
+    w = _finestra(app, monkeypatch, "it")
+    riavvii = []
+    monkeypatch.setattr(qt_finestra, "riavvia", lambda: riavvii.append(1) or True)
+    try:
+        def finto_exec(d):
+            b = [b for b in d.gruppo_finestra.buttons() if b.property("chiave") == "classica"][0]
+            b.click()
+            return 0
+        monkeypatch.setattr(QDialog, "exec", finto_exec)
+        w.info(1)
+        assert config.load_value("finestra") == "classica" and riavvii == [1]
+    finally:
+        config.save_value("finestra", "nuova")
+        w.close()

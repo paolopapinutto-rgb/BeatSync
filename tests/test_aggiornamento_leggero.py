@@ -44,13 +44,20 @@ def _zip(tmp_path, init=None, extra=None, nome="app.zip"):
 INIT = '__version__ = "9.9.9"\n__build__ = 500\n__canale__ = None\nBASE_MINIMA = %d\n'
 
 
-def test_zip_contiene_solo_il_codice(tmp_path):
+def test_zip_contiene_solo_il_codice_e_la_guida(tmp_path):
     p = _zip(tmp_path)
     with zipfile.ZipFile(p) as z:
         nomi = z.namelist()
     assert "app/beatsync/__init__.py" in nomi and "app/beatsync/gui.py" in nomi
-    assert all(n.startswith("app/beatsync/") and n.endswith(".py") for n in nomi)
-    assert p.stat().st_size < 400 * 1024                 # pochi KB, niente modelli né librerie
+    assert "app/beatsync/BeatSync_Guida.pdf" in nomi     # «Apri la guida» della versione giusta
+    assert all(n.startswith("app/beatsync/") and n.endswith((".py", ".pdf")) for n in nomi)
+    assert p.stat().st_size < 600 * 1024                 # niente modelli né librerie
+
+
+def test_la_guida_arriva_con_l_aggiornamento(tmp_path):
+    root = tmp_path / "dati"
+    update.install_app_zip(str(_zip(tmp_path)), root=str(root), base=1)
+    assert (root / "app" / "beatsync" / "BeatSync_Guida.pdf").stat().st_size > 10000
 
 
 def test_installa_e_tiene_la_precedente(tmp_path):
