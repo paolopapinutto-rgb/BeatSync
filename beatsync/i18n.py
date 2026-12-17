@@ -360,6 +360,11 @@ EN = {
     "Realizzato con": "Built with", "Aspetto": "Appearance", "TEMA": "THEME",
     "Scuro": "Dark", "Chiaro": "Light", "Finestra": "Window", "Nuova": "New",
     "Classica": "Classic",
+    "Aggiornamenti": "Updates", "Ricevi le build di prova": "Get test builds",
+    "Con la casella accesa «Cerca aggiornamenti» propone anche le versioni di prova "
+    "(pre-release su GitHub), con l'aggiornamento leggero. Le versioni normali arrivano sempre.":
+        "When ticked, «Check for updates» also offers test versions (pre-releases on GitHub), "
+        "with the light update. Normal versions always arrive.",
     "Scegliendo «Classica» BeatSync si riapre con la finestra di prima; da lì torni qui con "
     "«Prova la finestra nuova».":
         "Choosing «Classic» reopens BeatSync with the previous window; from there «Try the new "

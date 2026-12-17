@@ -530,3 +530,25 @@ def test_informazioni_finestra_classica(app, monkeypatch):
     finally:
         config.save_value("finestra", "nuova")
         w.close()
+
+
+def test_informazioni_build_di_prova(app, monkeypatch):
+    """Casella «Ricevi le build di prova»: spenta di base, la scelta resta salvata."""
+    from beatsync import config, update
+    from PySide6.QtWidgets import QDialog
+    w = _finestra(app, monkeypatch, "it")
+    stati = []
+    try:
+        def finto_exec(d):
+            stati.append(d.chk_prove.isChecked())
+            d.chk_prove.setChecked(True)
+            return 0
+        monkeypatch.setattr(QDialog, "exec", finto_exec)
+        w.info(1)
+        assert stati == [False]
+        assert config.load_value("build_prova") is True and update.ricevi_prove()
+        w.info(1)
+        assert stati == [False, True]
+    finally:
+        config.save_value("build_prova", False)
+        w.close()

@@ -47,27 +47,62 @@ def is_newer(remote, local=__version__):
     return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
 
 
-def _state_file():
+PROVE = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
+
+
+def ricevi_prove():
+    """Cercare anche le build di prova? Lo dice la casella «Ricevi le build di prova»
+    (Informazioni → Impostazioni); se non è mai stata toccata: sì per le versioni di prova,
+    no per le altre."""
+    try:
+        from . import config
+        v = config.load_value("build_prova")
+    except Exception:  # noqa: BLE001
+        v = None
+    return bool(__canale__) if v is None else bool(v)
+
+
+def _state_file(prova=False):
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     folder = os.path.join(base, "BeatSync")
     os.makedirs(folder, exist_ok=True)
     # le prove tengono i loro appunti a parte: le versioni normali (anche le vecchie,
     # che leggono aggiornamenti.json) non devono mai vedere una pre-release di prova
-    return os.path.join(folder, "aggiornamenti_prova.json" if __canale__ else
-                        "aggiornamenti.json")
+    return os.path.join(folder, "aggiornamenti_prova.json" if prova else "aggiornamenti.json")
 
 
-def api_url():
-    """Le versioni di prova guardano la loro pre-release, le altre l'ultima release."""
+def api_url(prova=False):
+    """Release normali: l'ultima release. Prove: la pre-release della versione di prova
+    installata; per una versione normale che le riceve, la più nuova fra le pre-release."""
+    if not prova:
+        return API
     if __canale__:
         return f"https://api.github.com/repos/{REPO}/releases/tags/{__canale__}"
-    return API
+    return PROVE
 
 
-def _release(force=False, timeout=5.0):
+def _riga_app(data):
+    m = _MARK.search(data.get("body") or "")
+    return ({"versione": m.group(1), "build": int(m.group(2)), "base": int(m.group(3))}
+            if m else None)
+
+
+def _scegli_prova(elenco):
+    """Dall'elenco delle release: la pre-release di prova con il numero di build più alto."""
+    migliore, build = {}, -1
+    for r in elenco if isinstance(elenco, list) else []:
+        app = _riga_app(r)
+        if (r.get("prerelease") and "test" in str(r.get("tag_name", "")).lower()
+                and app and app["build"] > build):
+            migliore, build = r, app["build"]
+    return migliore
+
+
+def _release(force=False, timeout=5.0, prova=False):
     """Dati della release (al massimo una richiesta al giorno, il resto dalla memoria):
     dict(tag, url, assets, digests, app). Senza rete: None."""
-    path = _state_file()
+    path = _state_file(prova)
+    url = api_url(prova)
     state = {}
     if os.path.exists(path):
         try:
@@ -76,26 +111,25 @@ def _release(force=False, timeout=5.0):
         except (OSError, ValueError):
             state = {}
     # le prove si controllano a ogni avvio (una nuova può arrivare dopo pochi minuti)
-    durata = 0 if __canale__ else 24 * 3600
-    if (not force and state.get("api", API) == api_url()
+    durata = 0 if prova else 24 * 3600
+    if (not force and state.get("api", API) == url
             and time.time() - state.get("last_check", 0) < durata):
         return state
-    req = urllib.request.Request(api_url(), headers={"Accept": "application/vnd.github+json",
-                                                     "User-Agent": "BeatSync"})
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                               "User-Agent": "BeatSync"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.load(r)
+    if url == PROVE:
+        data = _scegli_prova(data)
     assets, digests = {}, {}
     for a in data.get("assets", []):
         if a.get("browser_download_url"):
             assets[a.get("name", "")] = a["browser_download_url"]
             if str(a.get("digest") or "").startswith("sha256:"):
                 digests[a.get("name", "")] = a["digest"][7:].lower()
-    m = _MARK.search(data.get("body") or "")
-    app = ({"versione": m.group(1), "build": int(m.group(2)), "base": int(m.group(3))}
-           if m else None)
-    state = {"last_check": time.time(), "api": api_url(), "tag": data.get("tag_name", ""),
+    state = {"last_check": time.time(), "api": url, "tag": data.get("tag_name", ""),
              "url": data.get("html_url") or RELEASES, "assets": assets, "digests": digests,
-             "app": app}
+             "app": _riga_app(data)}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(state, f)
     return state
@@ -104,8 +138,10 @@ def _release(force=False, timeout=5.0):
 def check(force=False, timeout=5.0, with_assets=False):
     """Restituisce (versione, pagina) se su GitHub c'è una versione più nuova, altrimenti None.
     Con with_assets=True: (versione, pagina, {nome file: link per scaricarlo}).
+    Guarda solo le release normali (anche dalle versioni di prova: così una prova vede
+    quando esce la versione definitiva).
     Non solleva mai eccezioni: senza rete o con GitHub irraggiungibile risponde None."""
-    if os.environ.get("BEATSYNC_NO_UPDATE") or __canale__:
+    if os.environ.get("BEATSYNC_NO_UPDATE"):
         return None
     try:
         st = _release(force, timeout)
@@ -126,23 +162,30 @@ def base_version():
 
 
 def check_light(force=False, timeout=5.0):
-    """Aggiornamento leggero disponibile? → dict(versione, build, url, sha256, pagina)
-    oppure None (niente di nuovo, base troppo vecchia, programma dal codice, senza rete)."""
+    """Aggiornamento leggero disponibile? → dict(versione, build, url, sha256, pagina, prova)
+    oppure None (niente di nuovo, base troppo vecchia, programma dal codice, senza rete).
+    Guarda sempre la release normale e, se ricevi_prove(), anche le build di prova:
+    vince quella con il numero di build più alto."""
     if os.environ.get("BEATSYNC_NO_UPDATE") or not base_version():
         return None
-    try:
-        st = _release(force, timeout)
-    except Exception:  # noqa: BLE001
-        return None
-    app, assets = st.get("app"), st.get("assets", {})
-    if not app or APP_ZIP not in assets:
-        return None
-    if app["build"] <= __build__ or app["base"] > base_version():
-        return None
-    if not __canale__ and not is_newer(app["versione"]) and app["versione"] != __version__:
-        return None             # mai tornare a una versione più vecchia
-    return {"versione": app["versione"], "build": app["build"], "url": assets[APP_ZIP],
-            "sha256": st.get("digests", {}).get(APP_ZIP), "pagina": st.get("url")}
+    migliore = None
+    for prova in ([False, True] if ricevi_prove() else [False]):
+        try:
+            st = _release(force, timeout, prova)
+        except Exception:  # noqa: BLE001
+            continue
+        app, assets = st.get("app"), st.get("assets", {})
+        if not app or APP_ZIP not in assets:
+            continue
+        if app["build"] <= __build__ or app["base"] > base_version():
+            continue
+        if not prova and not is_newer(app["versione"]) and app["versione"] != __version__:
+            continue            # mai tornare a una versione più vecchia
+        if migliore is None or app["build"] > migliore["build"]:
+            migliore = {"versione": app["versione"], "build": app["build"],
+                        "url": assets[APP_ZIP], "sha256": st.get("digests", {}).get(APP_ZIP),
+                        "pagina": st.get("url"), "prova": prova}
+    return migliore
 
 
 def app_root():

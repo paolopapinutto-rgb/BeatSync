@@ -104,7 +104,9 @@ def test_zip_rovinato(tmp_path):
 
 
 def _release(monkeypatch, tmp_path, body, assets=("BeatSync_App.zip",), build=10, base="1",
-             canale=None):
+             canale=None, prove=None):
+    """GitHub finto. prove = (corpo, build) della pre-release di prova (tag v0.9.6-test),
+    che risponde all'indirizzo del suo tag e all'elenco delle release."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("BEATSYNC_NO_UPDATE", raising=False)
@@ -112,12 +114,23 @@ def _release(monkeypatch, tmp_path, body, assets=("BeatSync_App.zip",), build=10
     monkeypatch.setattr(update, "__build__", build)
     monkeypatch.setattr(update, "__canale__", canale)
     urls = []
-    dati = {"tag_name": "v9.9.9", "html_url": "https://example.invalid/r", "body": body,
-            "assets": [{"name": n, "browser_download_url": "https://example.invalid/" + n,
-                        "digest": "sha256:" + "ab" * 32} for n in assets]}
+
+    def rel(tag, corpo, pre=False):
+        return {"tag_name": tag, "html_url": "https://example.invalid/" + tag, "body": corpo,
+                "prerelease": pre,
+                "assets": [{"name": n, "browser_download_url": "https://example.invalid/%s/%s"
+                            % (tag, n), "digest": "sha256:" + "ab" * 32} for n in assets]}
+    normale = rel("v9.9.9", body)
+    prova = rel("v0.9.6-test", prove if prove is not None else body, True)
 
     def fake_urlopen(req, timeout=None):
         urls.append(req.full_url)
+        if req.full_url == update.PROVE:
+            dati = [prova, normale, rel("v0.9.1-test", NOTE.replace("build=42", "build=7"), True)]
+        elif "/tags/" in req.full_url:
+            dati = prova
+        else:
+            dati = normale
         return io.BytesIO(json.dumps(dati).encode())
     monkeypatch.setattr(update.urllib.request, "urlopen", fake_urlopen)
     return urls
@@ -146,11 +159,55 @@ def test_check_light_niente(monkeypatch, tmp_path, cosa):
 
 
 def test_canale_di_prova(monkeypatch, tmp_path):
-    """Le versioni di prova guardano la loro pre-release e non propongono l'installer."""
+    """Le versioni di prova guardano la loro pre-release (e anche la release normale)."""
     urls = _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.6"), canale="v0.9.6-test")
-    assert update.check_light(force=True)["build"] == 42
-    assert urls[-1].endswith("/releases/tags/v0.9.6-test")
-    assert update.check(force=True) is None
+    info = update.check_light(force=True)
+    assert info["build"] == 42 and info["prova"]
+    assert urls[-1].endswith("/releases/tags/v0.9.6-test") and update.API in urls
+
+
+def test_la_prova_vede_la_release_normale(monkeypatch, tmp_path):
+    """Esce la versione normale (build più alta): la prova la propone, leggera o completa."""
+    _release(monkeypatch, tmp_path, NOTE.replace("build=42", "build=60"), canale="v0.9.6-test",
+             prove=NOTE.replace("9.9.9", "0.9.6"))
+    info = update.check_light(force=True)
+    assert info["build"] == 60 and not info["prova"] and info["versione"] == "9.9.9"
+    assert update.check(force=True)[0] == "v9.9.9"
+
+
+def test_la_prova_non_torna_indietro(monkeypatch, tmp_path):
+    """La release normale con una build più vecchia della prova installata non si propone."""
+    _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.8").replace("build=42", "build=30"),
+             build=42, canale="v0.9.6-test")
+    assert update.check_light(force=True) is None
+
+
+def test_versione_normale_riceve_le_prove(monkeypatch, tmp_path):
+    """Casella «Ricevi le build di prova»: spenta di base; accesa, si prende la pre-release di
+    prova più nuova dall'elenco, con l'aggiornamento leggero."""
+    from beatsync import config
+    corpo = NOTE.replace("9.9.9", "0.9.8").replace("build=42", "build=30")
+    urls = _release(monkeypatch, tmp_path, corpo, build=20,
+                    prove=NOTE.replace("9.9.9", "0.9.8").replace("build=42", "build=50"))
+    assert not update.ricevi_prove()
+    assert update.check_light(force=True)["build"] == 30
+    assert update.PROVE not in urls
+    config.save_value("build_prova", True)
+    info = update.check_light(force=True)
+    assert info["build"] == 50 and info["prova"] and "/v0.9.6-test/" in info["url"]
+    assert update.PROVE in urls
+    config.save_value("build_prova", False)
+    assert update.check_light(force=True)["build"] == 30
+
+
+def test_prova_con_casella_spenta(monkeypatch, tmp_path):
+    """Una versione di prova con la casella spenta guarda solo la release normale."""
+    from beatsync import config
+    urls = _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.6"), canale="v0.9.6-test")
+    assert update.ricevi_prove()
+    config.save_value("build_prova", False)
+    assert update.check_light(force=True) is None
+    assert urls == [update.API]
 
 
 def test_stessa_cartella_della_base(monkeypatch, tmp_path):
@@ -199,13 +256,15 @@ def test_prove_controllate_a_ogni_avvio(monkeypatch, tmp_path):
                     canale="v0.9.6-test")
     update.check_light()
     update.check_light()
-    assert len(urls) == 2
+    assert urls.count(update.API) == 1 and len(urls) == 3
 
 
 def test_prove_con_appunti_a_parte(monkeypatch, tmp_path):
-    """La prova non scrive in aggiornamenti.json (lo leggono anche le versioni vecchie)."""
+    """La pre-release di prova non finisce in aggiornamenti.json (lo leggono anche le versioni
+    vecchie): lì c'è solo la release normale."""
     _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.6"), canale="v0.9.6-test")
     update.check_light()
     cartella = tmp_path / "BeatSync"
     assert (cartella / "aggiornamenti_prova.json").is_file()
-    assert not (cartella / "aggiornamenti.json").exists()
+    normale = json.loads((cartella / "aggiornamenti.json").read_text(encoding="utf-8"))
+    assert normale["api"] == update.API and normale["tag"] == "v9.9.9"

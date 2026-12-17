@@ -2,7 +2,7 @@
 
 Due schede:
   Informazioni  versione, descrizione, guida PDF, aggiornamenti, GitHub, crediti, licenza
-  Impostazioni  tema (scuro / chiaro) e finestra (nuova / classica)
+  Impostazioni  tema (scuro / chiaro), finestra (nuova / classica), build di prova
 
 La guida (BeatSync_Guida.pdf) si cerca prima accanto a questo file (arriva anche con
 l'aggiornamento leggero, dentro BeatSync_App.zip), poi nella copia interna del programma,
@@ -13,10 +13,10 @@ import sys
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel,
                                QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
-from . import __build__, __version__, qt_tema
+from . import __build__, __version__, config, qt_tema
 from .i18n import T
 
 URL_GITHUB = "https://github.com/paolopapinutto-rgb/BeatSync"
@@ -214,6 +214,17 @@ class FinestraInfo(QDialog):
         lay.addWidget(_label(T("Scegliendo «Classica» BeatSync si riapre con la finestra di "
                                "prima; da lì torni qui con «Prova la finestra nuova»."),
                              "etichetta"))
+
+        lay.addWidget(_separatore())
+        lay.addWidget(_label(T("Aggiornamenti"), "sezione"))
+        from .update import ricevi_prove
+        self.chk_prove = QCheckBox(T("Ricevi le build di prova"))
+        self.chk_prove.setChecked(ricevi_prove())
+        self.chk_prove.toggled.connect(lambda v: config.save_value("build_prova", bool(v)))
+        lay.addWidget(self.chk_prove)
+        lay.addWidget(_label(T("Con la casella accesa «Cerca aggiornamenti» propone anche le "
+                               "versioni di prova (pre-release su GitHub), con l'aggiornamento "
+                               "leggero. Le versioni normali arrivano sempre."), "etichetta"))
         lay.addStretch(1)
         w = QWidget()
         w.setLayout(lay)
