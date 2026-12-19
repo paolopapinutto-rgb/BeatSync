@@ -42,17 +42,27 @@ def test_splash_shows_and_closes():
     assert sp is not None
     r, _t0 = sp
     assert r.winfo_viewable()
-    # il caricamento gira in sottofondo e intanto il trattino rosso si muove
+    # il caricamento gira in sottofondo e intanto la barra bianca percorre l'onda
     c = r._beatsync_canvas
-    red = c._beatsync_anim[0]
-    x_start = c.coords(red)[0]
+    testa = c._beatsync_anim[1]
+    x_start = c.coords(testa)[0]
     import time
 
     def slow():
         time.sleep(0.5)
         return "caricato"
     assert splash.load_while(sp, slow) == "caricato"
-    assert c.coords(red)[0] != x_start
+    assert c.coords(testa)[0] > x_start
+    d = os.environ.get("BEATSYNC_SHOTS")
+    if d and sys.platform.startswith("win"):
+        os.makedirs(d, exist_ok=True)
+        try:
+            from PIL import ImageGrab
+            x, y = r.winfo_rootx(), r.winfo_rooty()
+            ImageGrab.grab((x, y, x + r.winfo_width(), y + r.winfo_height())).save(
+                os.path.join(d, "tk_logo_avvio.png"))
+        except Exception:  # noqa: BLE001
+            pass
     with pytest.raises(RuntimeError):
         splash.load_while(sp, lambda: (_ for _ in ()).throw(RuntimeError("x")))
     splash.close(sp, min_s=0.2)

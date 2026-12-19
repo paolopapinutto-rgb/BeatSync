@@ -324,6 +324,9 @@ def test_logo_qt_con_la_finestra_nuova(app, monkeypatch):
     sp = splash.show()
     assert sp is not None and hasattr(sp[0], "passo")
     assert splash.load_while(sp, lambda: 42) == 42
+    sp[0].t0 -= 1.3                      # barra bianca a un terzo della forma d'onda
+    sp[0].passo()
+    _shot(sp[0], "logo_avvio")
     splash.close(sp, min_s=0.1)
     config.save_value("finestra", "classica")
 

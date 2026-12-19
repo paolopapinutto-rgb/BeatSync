@@ -1,7 +1,10 @@
-"""Logo di avvio: rettangolo nero con «BeatSync by AudioLab», mostrato subito
-all'apertura mentre si caricano le librerie (numpy, scipy, il motore AI…).
-Il trattino rosso scorre avanti e indietro sui quattro battiti finché il caricamento,
-fatto in sottofondo (load_while), non è finito.
+"""Logo di avvio, mostrato subito all'apertura mentre si caricano le librerie
+(numpy, scipy, il motore AI…).
+
+Dalla 0.9.9 è il logo del nome nuovo, Quadra-BeatGrid (bozza B): «QUADRA» con la Q
+quadrata, «BEATGRID» arancio, una forma d'onda con le linee della griglia e la barra
+bianca che la percorre finché il caricamento, fatto in sottofondo (load_while), non è
+finito; sotto «BY AUDIOLAB» e l'avviso che dalla 1.0 il programma cambia nome.
 
 Usa solo tkinter: si apre prima di importare il resto del programma. È una finestra
 Tk a sé, chiusa prima che parta la finestra principale. Con la finestra nuova (Qt) il
@@ -16,8 +19,37 @@ import time
 
 from . import __version__
 
-BG = "#000000"
-PERIOD = 1.44          # s per un andata e ritorno del trattino rosso
+BG = "#0c0d10"
+ARANCIO = "#ff8a3d"
+ROSSO = "#ff5c5c"
+GRIGIO = "#a7adb8"
+PERIOD = 4.0           # s perché la barra bianca percorra tutta la forma d'onda
+AVVISO = "BeatSync cambia nome: dalla versione 1.0 si chiamerà Quadra-BeatGrid"
+
+# disegno di riferimento 720 × 440 (poi rimpicciolito): forma d'onda di 96 colonne,
+# una linea rossa della griglia ogni 12
+W0, H0, SCALA = 720, 440, 0.8
+ONDA = (90, 34, 47.8, 51.9, 53.4, 58.7, 60.6, 46.4, 30.6, 28.9, 43.9, 50.7, 90, 54.2, 52.8,
+        54.7, 38.9, 22.8, 39.3, 45.3, 54.7, 64.5, 64.9, 59.4, 90, 28, 30.6, 45.5, 54.5, 54.6,
+        61.4, 50.5, 54.5, 38.8, 23.1, 35.8, 90, 59.5, 69.5, 67, 53.8, 41.9, 29.4, 30.2, 40.3,
+        51.4, 66.8, 52.9, 90, 50.2, 34.6, 23.3, 37.4, 47.6, 67.2, 56, 58.7, 48.9, 43.9, 28.1,
+        90, 46.8, 51.8, 62, 69.8, 50.5, 42.7, 34, 23.7, 38.7, 46.4, 55.4, 90, 59.5, 46.3, 44.3,
+        29.8, 32.9, 47, 62.3, 51.7, 57.6, 65.5, 51.7, 90, 24.1, 39, 54.6, 54.8, 55.9, 59.1,
+        47.6, 40.9, 29.7, 30.5, 39.2)
+ONDA_X, ONDA_Y, ONDA_W, ONDA_H = 100, 222, 520, 90
+PASSO, COLONNA = 5.4, 3.2
+
+
+def _fase(t0):
+    """Dove è la barra bianca: 0 → 1 da sinistra a destra, poi ricomincia."""
+    return ((time.monotonic() - t0) / PERIOD) % 1.0
+
+
+def _mix(c1, c2, a):
+    """Colore c1 sopra c2 con opacità a (per Tk, che non ha la trasparenza)."""
+    p = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+    q = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#%02x%02x%02x" % tuple(round(a * x + (1 - a) * y) for x, y in zip(p, q))
 
 
 def _dpi_aware():
@@ -31,6 +63,11 @@ def _dpi_aware():
             pass
 
 
+def _famiglia():
+    return "Segoe UI" if sys.platform.startswith("win") else (
+        "Helvetica" if sys.platform == "darwin" else "DejaVu Sans")
+
+
 def show():
     """Apre il logo. Restituisce un oggetto da passare a close(), o None."""
     try:
@@ -41,51 +78,94 @@ def show():
         pass
     try:
         import tkinter as tk
+        import tkinter.font as tkfont
         _dpi_aware()
         r = tk.Tk()
         r.withdraw()
         r.overrideredirect(True)
         r.configure(bg=BG)
-        k = max(1.0, r.winfo_fpixels("1i") / 96.0)
-        w, h = int(480 * k), int(220 * k)
+        k = max(1.0, r.winfo_fpixels("1i") / 96.0) * SCALA
+        w, h = int(W0 * k), int(H0 * k)
         sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
         r.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
         try:
             r.attributes("-topmost", True)
         except Exception:  # noqa: BLE001
             pass
-        fam = "Segoe UI" if sys.platform.startswith("win") else (
-            "Helvetica" if sys.platform == "darwin" else "DejaVu Sans")
+        fam = _famiglia()
         c = tk.Canvas(r, width=w, height=h, bg=BG, highlightthickness=0, bd=0)
         c.pack()
-        c.create_text(w / 2, h * 0.38, text="BeatSync", fill="#ffffff",
-                      font=(fam, 40, "bold"))
-        # quattro battiti, come il LED: il «1» rosso, gli altri verdi
-        bw, gap = 26 * k, 10 * k
-        x0 = w / 2 - (4 * bw + 3 * gap) / 2
-        y = h * 0.62
-        for i in range(4):
-            x = x0 + i * (bw + gap)
-            c.create_rectangle(x, y, x + bw, y + 5 * k, outline="", fill="#3ddc97")
-        # il trattino rosso, sopra i verdi: lo muove _animate
-        red = c.create_rectangle(x0, y, x0 + bw, y + 5 * k, outline="", fill="#ff5c5c")
-        c._beatsync_anim = (red, x0, y, bw, 5 * k, 3 * (bw + gap))
-        c.create_text(w / 2, h * 0.79, text="by AudioLab", fill="#bbbbbb", font=(fam, 13))
+
+        def px(v):
+            return -max(1, int(round(v * k)))          # dimensione in pixel per Tk
+        # QUADRA: la Q quadrata e «UADRA»
+        f_tit = tkfont.Font(root=r, family=fam, size=px(80), weight="bold")
+        lato, bordo = 58 * k, 11 * k
+        tw = f_tit.measure("UADRA")
+        x = (w - (lato + 10 * k + tw)) / 2
+        yc = 92 * k
+        q0, q1 = yc - lato / 2, yc + lato / 2
+        for x1, y1, x2, y2 in ((x, q0, x + lato, q0 + bordo), (x, q1 - bordo, x + lato, q1),
+                               (x, q0, x + bordo, q1), (x + lato - bordo, q0, x + lato, q1)):
+            c.create_rectangle(x1, y1, x2, y2, outline="", fill="#ffffff")
+        c.create_rectangle(x + lato - 3 * k, q1 - 3 * k, x + lato + 15 * k, q1 + 15 * k,
+                           outline="", fill=ARANCIO)
+        c.create_text(x + lato + 10 * k, yc, anchor="w", text="UADRA", fill="#ffffff",
+                      font=f_tit)
+        # BEATGRID spaziato
+        f_sot = tkfont.Font(root=r, family=fam, size=px(36))
+        _spaziato(c, w / 2, 158 * k, "BEATGRID", f_sot, 13 * k, ARANCIO)
+        # forma d'onda con le linee della griglia
+        barre = []
+        for i, hh in enumerate(ONDA):
+            bx = (ONDA_X + i * PASSO) * k
+            y0 = (ONDA_Y + (ONDA_H - hh) / 2) * k
+            barre.append((c.create_rectangle(bx, y0, bx + COLONNA * k, y0 + hh * k,
+                                             outline="", fill=ARANCIO), bx, i % 12 == 0))
+        testa = c.create_rectangle(0, (ONDA_Y - 8) * k, 2 * k, (ONDA_Y + ONDA_H + 8) * k,
+                                   outline="", fill="#ffffff")
+        c._beatsync_anim = (barre, testa, k)
+        f_by = tkfont.Font(root=r, family=fam, size=px(15))
+        _spaziato(c, w / 2, 345 * k, "BY AUDIOLAB", f_by, 4 * k, GRIGIO)
+        c.create_text(w / 2, 392 * k, text=AVVISO, fill="#8a909b",
+                      font=tkfont.Font(root=r, family=fam, size=px(14)))
         c.create_text(w - 12 * k, h - 10 * k, anchor="se", text="v" + __version__,
-                      fill="#666666", font=(fam, 9))
+                      fill="#555a63", font=tkfont.Font(root=r, family=fam, size=px(12)))
         r._beatsync_canvas = c
+        t0 = time.monotonic()
+        _disegna_tk(c, 0.0)
         r.deiconify()
         r.update()
-        return r, time.monotonic()
+        return r, t0
     except Exception:  # noqa: BLE001
         return None
+
+
+def _spaziato(c, xc, yc, testo, font, spazio, colore):
+    """Testo centrato con le lettere distanziate (Tk non lo sa fare da solo)."""
+    larghe = [font.measure(ch) for ch in testo]
+    x = xc - (sum(larghe) + spazio * (len(testo) - 1)) / 2
+    for ch, lw in zip(testo, larghe):
+        c.create_text(x, yc, anchor="w", text=ch, fill=colore, font=font)
+        x += lw + spazio
+
+
+def _disegna_tk(c, fase):
+    barre, testa, k = c._beatsync_anim
+    xt = (ONDA_X + fase * ONDA_W) * k
+    for item, bx, griglia in barre:
+        a = 0.95 if griglia else 0.45
+        if bx > xt:
+            a *= 0.38                              # la parte non ancora «suonata»
+        c.itemconfigure(item, fill=_mix(ROSSO if griglia else ARANCIO, BG, a))
+    c.coords(testa, xt, (ONDA_Y - 8) * k, xt + 2 * k, (ONDA_Y + ONDA_H + 8) * k)
 
 
 def _show_qt():
     """Il logo disegnato con Qt (per la finestra nuova). → (logo, t0) o None."""
     try:
         from PySide6.QtCore import QRectF, Qt
-        from PySide6.QtGui import QColor, QFont, QPainter
+        from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
         from PySide6.QtWidgets import QApplication, QWidget
     except Exception:  # noqa: BLE001
         return None
@@ -95,36 +175,68 @@ def _show_qt():
             super().__init__(None, Qt.SplashScreen | Qt.FramelessWindowHint
                              | Qt.WindowStaysOnTopHint)
             self.t0 = t0
-            self.setFixedSize(480, 220)
+            self.setFixedSize(int(W0 * SCALA), int(H0 * SCALA))
             self.setAttribute(Qt.WA_DeleteOnClose)
 
         def paintEvent(self, _e):
-            w, h = self.width(), self.height()
             p = QPainter(self)
             p.setRenderHint(QPainter.Antialiasing)
             p.fillRect(self.rect(), QColor(BG))
+            p.scale(SCALA, SCALA)
             f = QFont(p.font())
-            f.setPixelSize(52)
+            f.setFamily(_famiglia())
+            # QUADRA: la Q quadrata e «UADRA»
+            f.setPixelSize(80)
             f.setBold(True)
+            f.setLetterSpacing(QFont.AbsoluteSpacing, -1)
             p.setFont(f)
-            p.setPen(QColor("#ffffff"))
-            p.drawText(QRectF(0, h * 0.12, w, h * 0.4), Qt.AlignCenter, "BeatSync")
-            bw, gap = 26, 10
-            x0 = w / 2 - (4 * bw + 3 * gap) / 2
-            y = h * 0.62
-            for i in range(4):
-                p.fillRect(QRectF(x0 + i * (bw + gap), y, bw, 5), QColor("#3ddc97"))
-            ph = (1 - math.cos(2 * math.pi * ((time.monotonic() - self.t0) / PERIOD))) / 2
-            p.fillRect(QRectF(x0 + ph * 3 * (bw + gap), y, bw, 5), QColor("#ff5c5c"))
-            f.setPixelSize(17)
+            tw = QFontMetricsF(f).horizontalAdvance("UADRA")
+            lato, bordo = 58.0, 11.0
+            x = (W0 - (lato + 10 + tw)) / 2
+            yc = 92.0
+            q = QRectF(x, yc - lato / 2, lato, lato)
+            bianco = QColor("#ffffff")
+            p.fillRect(QRectF(q.left(), q.top(), lato, bordo), bianco)
+            p.fillRect(QRectF(q.left(), q.bottom() - bordo, lato, bordo), bianco)
+            p.fillRect(QRectF(q.left(), q.top(), bordo, lato), bianco)
+            p.fillRect(QRectF(q.right() - bordo, q.top(), bordo, lato), bianco)
+            p.fillRect(QRectF(q.right() - 3, q.bottom() - 3, 18, 18), QColor(ARANCIO))
+            p.setPen(bianco)
+            p.drawText(QRectF(q.right() + 10, yc - 60, tw + 20, 120),
+                       Qt.AlignLeft | Qt.AlignVCenter, "UADRA")
+            # BEATGRID spaziato
+            f.setPixelSize(36)
             f.setBold(False)
+            f.setLetterSpacing(QFont.AbsoluteSpacing, 13)
             p.setFont(f)
-            p.setPen(QColor("#bbbbbb"))
-            p.drawText(QRectF(0, h * 0.70, w, h * 0.18), Qt.AlignCenter, "by AudioLab")
+            p.setPen(QColor(ARANCIO))
+            p.drawText(QRectF(13, 130, W0, 56), Qt.AlignCenter, "BEATGRID")
+            # forma d'onda con le linee della griglia e la barra che la percorre
+            xt = ONDA_X + _fase(self.t0) * ONDA_W
+            for i, hh in enumerate(ONDA):
+                col = QColor(ROSSO if i % 12 == 0 else ARANCIO)
+                col.setAlphaF(0.95 if i % 12 == 0 else 0.45)
+                p.fillRect(QRectF(ONDA_X + i * PASSO, ONDA_Y + (ONDA_H - hh) / 2,
+                                  COLONNA, hh), col)
+            velo = QColor(BG)
+            velo.setAlphaF(0.62)
+            p.fillRect(QRectF(xt, ONDA_Y, ONDA_X + ONDA_W - xt, ONDA_H), velo)
+            p.fillRect(QRectF(xt, ONDA_Y - 8, 2, ONDA_H + 16), bianco)
+            # BY AUDIOLAB, l'avviso del nome nuovo e la versione
+            f.setPixelSize(15)
+            f.setLetterSpacing(QFont.AbsoluteSpacing, 4)
+            p.setFont(f)
+            p.setPen(QColor(GRIGIO))
+            p.drawText(QRectF(4, 330, W0, 30), Qt.AlignCenter, "BY AUDIOLAB")
+            f.setPixelSize(14)
+            f.setLetterSpacing(QFont.AbsoluteSpacing, 0)
+            p.setFont(f)
+            p.setPen(QColor("#8a909b"))
+            p.drawText(QRectF(0, 378, W0, 30), Qt.AlignCenter, AVVISO)
             f.setPixelSize(12)
             p.setFont(f)
-            p.setPen(QColor("#666666"))
-            p.drawText(QRectF(0, 0, w - 12, h - 8), Qt.AlignRight | Qt.AlignBottom,
+            p.setPen(QColor("#555a63"))
+            p.drawText(QRectF(0, 0, W0 - 14, H0 - 10), Qt.AlignRight | Qt.AlignBottom,
                        "v" + __version__)
             p.end()
 
@@ -151,16 +263,12 @@ def _show_qt():
 
 
 def _animate(sp):
-    """Un passo dell'animazione: il trattino rosso va e viene, morbido agli estremi."""
+    """Un passo dell'animazione: la barra bianca percorre la forma d'onda."""
     r, t0 = sp
     if hasattr(r, "passo"):                     # logo Qt
         r.passo()
         return
-    c = r._beatsync_canvas
-    red, x0, y, bw, bh, span = c._beatsync_anim
-    ph = (1 - math.cos(2 * math.pi * ((time.monotonic() - t0) / PERIOD))) / 2
-    x = x0 + ph * span
-    c.coords(red, x, y, x + bw, y + bh)
+    _disegna_tk(r._beatsync_canvas, _fase(t0))
     r.update()
 
 
