@@ -385,3 +385,24 @@ def test_ai_double_beats_removed_before_snapping():
     nb, _, tolti = ai.drop_doubles(b, np.zeros(len(b), bool))
     assert tolti == 20
     assert np.max(np.abs(nb - true)) < 1e-9
+
+
+def test_secondo_aggancio_trova_i_colpi_lontani_dall_ai():
+    """Battiti messi a metà tra i vicini (l'AI era a più di 35 ms dal colpo): il secondo
+    aggancio li porta sul colpo; quelli già agganciati non si muovono."""
+    sr = 22050
+    colpi = 0.5 + np.arange(40) * 0.6 + np.random.default_rng(3).normal(0, 0.007, 40)
+    y = np.zeros(int(26 * sr))
+    for c in colpi:
+        i = int(c * sr)
+        y[i:i + 400] += np.exp(-np.arange(400) / 80.0) * np.sin(np.arange(400) * 0.3)
+    agg = np.ones(40, bool)
+    agg[5:9] = agg[20:22] = False
+    beats = colpi.copy()
+    idx = np.arange(40)
+    beats[~agg] = np.interp(idx[~agg], idx[agg], colpi[agg])   # a metà tra i vicini
+    assert np.max(np.abs(beats - colpi)[~agg]) > 0.008
+    nb, nr = ai.second_snap(y, sr, beats, agg)
+    assert nr.all()
+    assert np.max(np.abs(nb - colpi)) < 0.004
+    assert np.allclose(nb[agg], beats[agg], atol=0.004)

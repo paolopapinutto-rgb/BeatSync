@@ -447,6 +447,26 @@ def regularize(beats, refined, tol=0.06, half_window=16):
     return np.concatenate(out_b), np.concatenate(out_r), len(runs)
 
 
+def second_snap(mono, sr, beats, refined):
+    """Secondo aggancio agli attacchi (0.9.9). Un battito dell'AI a più di 35 ms dal suo
+    colpo non si aggancia: viene messo a metà tra i vicini agganciati, cioè molto più
+    vicino al colpo. Da lì un secondo aggancio lo trova (su «Love of the Common People»
+    i «1» entro 5 ms dal colpo passano dal 75% al 98%). I battiti già agganciati restano
+    dove sono. → (battiti, agganciati)"""
+    from .analysis import refine_beats
+    b = np.asarray(beats, float)
+    r = np.asarray(refined, bool)
+    if len(b) < 3:
+        return b, r
+    b2, r2 = refine_beats(mono, sr, b)
+    tieni = r & ~r2
+    b2 = np.where(tieni, b, b2)
+    ok = np.concatenate([[True], np.diff(b2) > 0.05])
+    if not ok.all():                       # due battiti finiti sullo stesso colpo: si rinuncia
+        return b, r
+    return b2, r | r2
+
+
 def use_ai_grid(an, mono, sr, ai_b, downs, min_beats=16):
     """Battiti dell'AI come griglia: ognuno agganciato all'attacco del colpo più vicino
     (l'AI lavora a passi di 20 ms), «1» scelto a maggioranza dai «1» dell'AI su tutto il
@@ -471,6 +491,7 @@ def use_ai_grid(an, mono, sr, ai_b, downs, min_beats=16):
     keep = np.concatenate([[True], np.diff(nb) > 0.05])
     nb, nr = nb[keep], nr[keep]
     nb, nr, rifatti = regularize(nb, nr)
+    nb, nr = second_snap(mono, sr, nb, nr)
     an.beats, an.beats_refined = nb, nr
     an.grid_source = "ai"
     an.ai_disagree = False
