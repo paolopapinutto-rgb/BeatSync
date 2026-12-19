@@ -15,3 +15,14 @@ def _gc_main_thread():
     import gc
     yield
     gc.collect()
+
+
+@pytest.fixture(autouse=True)
+def _ascolto_senza_attesa(monkeypatch):
+    """Nei test l'altra versione per l'A/B si prepara subito (nel programma aspetta un
+    secondo, per lasciar partire bene l'ascolto). test_player lo prova a parte."""
+    try:
+        from beatsync.ascolto import Ascolto
+    except Exception:  # noqa: BLE001
+        return
+    monkeypatch.setattr(Ascolto, "ATTESA_ALTRA", 0.0)

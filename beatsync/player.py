@@ -6,6 +6,11 @@ afplay (Mac) / ffplay / aplay (Linux).
 Con sounddevice la posizione mostrata segue i campioni che arrivano davvero alle
 casse (contando la latenza della scheda audio), quindi la linea di ascolto e il
 suono restano allineati. Con gli altri motori la posizione è solo stimata.
+
+Niente gracchi (0.9.9): la scheda audio lavora con un buffer di LATENZA secondi (con
+il minimo possibile, appena il programma calcola altro in sottofondo, i primi blocchi
+arrivano in ritardo e si sente gracchiare); l'audio entra con una dissolvenza di 10 ms
+all'avvio e ogni salto è una breve dissolvenza incrociata (niente «clic»).
 """
 import os
 import shutil
@@ -38,6 +43,7 @@ class Player:
         self._src = None            # (audio, sr, clic) dell'ultimo play, per gli altri motori
         self._click = None          # metronomo (mono, lungo come il brano), mixato dal vivo
         self.click_gain = 0.0       # volume del metronomo (0 = spento)
+        self._fade_in = 0           # campioni di dissolvenza in entrata ancora da fare
         self._cb_frame = 0          # primo campione dell'ultimo blocco mandato
         self._cb_dac = 0.0          # quando quel blocco arriva alle casse (orologio dello stream)
         self._t_start = None
@@ -107,6 +113,7 @@ class Player:
         self._buf, self._idx, self._sr = seg, i0, sr
         self._seek_to = None
         self._swap = None
+        self._fade_in = self._xf(sr)
         self._cb_frame, self._cb_dac = i0, 0.0
 
         def callback(outdata, frames, time_info, status):
@@ -124,7 +131,7 @@ class Player:
                 i = j
                 n = max(0, min(frames, len(nb) - i))
                 new = self._blocco(nb, nk, i, n)
-                m = min(len(old), n, self.XFADE)
+                m = min(len(old), n, self._xf(self._sr))
                 if m:
                     r = np.linspace(0.0, 1.0, m, dtype=np.float32)[:, None]
                     new[:m] = old[:m] * (1.0 - r) + new[:m] * r
@@ -144,6 +151,13 @@ class Player:
                     outdata[:n] = blk
                 else:
                     outdata[:n] = self._buf[i:i + n]
+            f = self._fade_in
+            if f > 0 and n:
+                tot = self._xf(self._sr)
+                m = min(n, f)
+                a = tot - f
+                outdata[:m] *= (np.arange(a, a + m, dtype=np.float32) / tot)[:, None]
+                self._fade_in = f - m
             if n < frames:
                 outdata[n:] = 0
             self._cb_frame = i
@@ -156,7 +170,7 @@ class Player:
                 raise sd.CallbackStop
 
         self._stream = sd.OutputStream(samplerate=sr, channels=seg.shape[1], dtype="float32",
-                                       callback=callback, latency="low")
+                                       callback=callback, latency=self.LATENZA)
         self._stream.start()
 
     @staticmethod
@@ -216,8 +230,12 @@ class Player:
         if not self.playing:
             return False
         if self._stream is not None and self._buf is not None:
-            j = int(min(max(0.0, pos) * self._sr, max(0, len(self._buf) - 1)))
-            self._seek_to = j
+            # come lo scambio A/B, ma sullo stesso audio: dissolvenza incrociata di 10 ms
+            # dal punto di prima a quello nuovo (niente «clic» nel salto)
+            sw = self._swap                     # uno scambio A/B ancora da fare: si salta
+            nb, nk = (sw[0], sw[1]) if sw is not None else (self._buf, self._click)
+            j = int(min(max(0.0, pos) * self._sr, max(0, len(nb) - 1)))
+            self._swap = (nb, nk, j)
             self._cb_dac = 0.0
             return True
         if self._src is not None:
@@ -226,7 +244,13 @@ class Player:
             return True
         return False
 
-    XFADE = 441            # campioni di dissolvenza nello scambio A/B (10 ms a 44,1 kHz)
+    XFADE = 441            # campioni di dissolvenza (10 ms a 44,1 kHz): avvio, salti, A/B
+    LATENZA = 0.15         # s di buffer della scheda audio (la linea di ascolto ne tiene conto)
+
+    @staticmethod
+    def _xf(sr):
+        """Campioni di dissolvenza: 10 ms alla frequenza del brano."""
+        return max(8, int(round(0.01 * sr)))
 
     def switch(self, audio, sr, pos, prepared=False, click=None):
         """A/B: continua l'ascolto con un altro audio (stesso brano, altra versione) da

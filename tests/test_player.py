@@ -14,7 +14,7 @@ class _Stop(Exception):
 
 class _FakeStream:
     def __init__(self, samplerate, channels, dtype, callback, latency):
-        self.cb, self.channels = callback, channels
+        self.cb, self.channels, self.kw_latency = callback, channels, latency
         self.active, self.time, self.latency = False, 0.0, 0.0
         self.started = 0
 
@@ -66,11 +66,13 @@ def test_seek_jumps_without_restarting():
     p.play(y, sr, 2.0, prepared=True)
     st = p._sd.streams[0]
     out = st.block()
-    assert abs(out[0, 0] * 20 - 2.0) < 1e-3
+    assert out[0, 0] == 0.0                          # entra con la dissolvenza di 10 ms
+    assert abs(out[10, 0] * 20 - 2.010) < 1e-3
     assert p.seek(7.5)
     assert abs(p.position() - 7.5) < 1e-3          # subito, prima del blocco dopo
     out = st.block()
-    assert abs(out[0, 0] * 20 - 7.5) < 1e-3
+    assert abs(out[0, 0] * 20 - 2.256) < 1e-3       # dissolvenza incrociata dal punto di prima…
+    assert abs(out[10, 0] * 20 - 7.510) < 1e-3      # …a quello nuovo, in 10 ms
     assert len(p._sd.streams) == 1 and st.started == 1   # stessa scheda, mai fermata
     p.stop()
     assert not p.seek(1.0)                          # da fermo non salta
@@ -91,7 +93,7 @@ def test_click_mixed_live_and_volume_changes_at_once():
     p.play(audio, sr, 0.0, prepared=True, click=click, click_gain=0.0)
     st = p._sd.streams[0]
     out = st.block(500)
-    assert np.allclose(out[:, 0], 0.1)               # metronomo spento
+    assert np.allclose(out[10:, 0], 0.1)             # metronomo spento (dopo la dissolvenza)
     assert p.set_click_gain(0.5)                     # dal vivo, senza ripartire
     out = st.block(500)
     assert abs(out[0, 0] - 0.6) < 1e-6 and abs(out[1, 0] - 0.1) < 1e-6
@@ -133,6 +135,8 @@ def test_scambio_ab_senza_interruzioni(monkeypatch):
     out = np.zeros((512, 2), np.float32)
     ti = types.SimpleNamespace(outputBufferDacTime=0.0)
     flusso.cb(out, 512, ti, None)
+    assert out[0, 0] == 0.0 and out[-1, 0] == 0.5   # entra con la dissolvenza
+    flusso.cb(out, 512, ti, None)
     assert out[0, 0] == 0.5
     assert p.switch(b, sr, 2.0, prepared=True)
     assert abs(p.position() - 2.0) < 1e-9
@@ -141,5 +145,42 @@ def test_scambio_ab_senza_interruzioni(monkeypatch):
     assert out[0, 0] == 0.5 and out[-1, 0] == -0.5   # dissolvenza dal vecchio al nuovo
     assert np.all(np.diff(out[:Player.XFADE, 0]) <= 1e-6)
     assert p._idx == sr * 2 + 512
+    assert p.seek(3.0)                                  # salto: dissolvenza sullo stesso audio
+    flusso.cb(out, 512, ti, None)
+    assert p._idx == sr * 3 + 512 and out[-1, 0] == -0.5
     # audio con un altro numero di canali: niente scambio (si riparte)
     assert not p.switch(np.zeros((sr, 1), np.float32), sr, 1.0, prepared=True)
+
+
+def test_buffer_della_scheda_non_minimo():
+    """Il buffer della scheda audio non è il minimo («low»): con il minimo, quando il
+    programma calcola in sottofondo, l'avvio gracchia."""
+    p = _player()
+    p.play(np.zeros((2000, 1), np.float32), 1000, 0.0, prepared=True)
+    assert p._sd.streams[0].kw_latency >= 0.1
+
+
+def test_altra_versione_dopo_l_avvio(monkeypatch):
+    """L'altra versione per l'A/B si prepara solo dopo che l'ascolto è partito bene."""
+    import time
+    from beatsync import ascolto as mod
+    monkeypatch.setattr(mod.Ascolto, "ATTESA_ALTRA", 0.3)
+    a = mod.Ascolto.__new__(mod.Ascolto)
+    quando = []
+    a.track, a.synced = types_track(), False
+    a._audio, a._click = {}, {}
+    a._prepara = lambda *x: quando.append(time.monotonic())
+    lavori = []
+    a._in_corsia = lambda testo, fn, done: lavori.append(fn)
+    monkeypatch.setattr(mod, "chiave_audio", lambda t, s: "a")
+    monkeypatch.setattr(mod, "chiave_click", lambda t, s: "c")
+    t0 = time.monotonic()
+    a.prepara_altra()
+    lavori[0]()
+    assert quando[0] - t0 >= 0.28
+
+
+def types_track():
+    import types
+    st = types.SimpleNamespace(elastic=False)
+    return types.SimpleNamespace(analyzed=True, settings=st)

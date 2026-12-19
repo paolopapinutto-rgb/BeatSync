@@ -16,6 +16,7 @@ notizie con `on_change()` (pulsante Ascolta/Stop, lucina) e `on_status(testo)`.
 """
 import queue
 import threading
+import time
 import traceback
 
 import numpy as np
@@ -61,6 +62,8 @@ def griglia(t, synced):
 
 
 class Ascolto:
+    ATTESA_ALTRA = 1.0     # s dopo il play prima di preparare l'altra versione per l'A/B
+
     def __init__(self, post, on_change=None, on_status=None, player=None):
         self.player = player if player is not None else Player()
         self.post = post
@@ -212,8 +215,16 @@ class Ascolto:
         if self._pronto(t, altra) is not None:
             return
         ka, kc = chiave_audio(t, altra), chiave_click(t, altra)
-        self._in_corsia("Preparo l'altra versione per A/B…",
-                        lambda: self._prepara(t, altra, ka, kc),
+        t_play = time.monotonic()
+
+        def prepara():
+            # lascia partire bene l'ascolto prima di mettersi a calcolare (i primi
+            # blocchi audio devono arrivare in tempo alla scheda)
+            attesa = self.ATTESA_ALTRA - (time.monotonic() - t_play)
+            if attesa > 0:
+                time.sleep(attesa)
+            return self._prepara(t, altra, ka, kc)
+        self._in_corsia("Preparo l'altra versione per A/B…", prepara,
                         lambda res: self._metti(t, altra, res))
 
     def scambia(self, t, synced, pos):
