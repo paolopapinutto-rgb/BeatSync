@@ -108,7 +108,7 @@ def show():
         for x1, y1, x2, y2 in ((x, q0, x + lato, q0 + bordo), (x, q1 - bordo, x + lato, q1),
                                (x, q0, x + bordo, q1), (x + lato - bordo, q0, x + lato, q1)):
             c.create_rectangle(x1, y1, x2, y2, outline="", fill="#ffffff")
-        c.create_rectangle(x + lato - 3 * k, q1 - 3 * k, x + lato + 15 * k, q1 + 15 * k,
+        c.create_rectangle(x + lato - 14 * k, q1 - 14 * k, x + lato + 4 * k, q1 + 4 * k,
                            outline="", fill=ARANCIO)
         c.create_text(x + lato + 10 * k, yc, anchor="w", text="UADRA", fill="#ffffff",
                       font=f_tit)
@@ -200,7 +200,7 @@ def _show_qt():
             p.fillRect(QRectF(q.left(), q.bottom() - bordo, lato, bordo), bianco)
             p.fillRect(QRectF(q.left(), q.top(), bordo, lato), bianco)
             p.fillRect(QRectF(q.right() - bordo, q.top(), bordo, lato), bianco)
-            p.fillRect(QRectF(q.right() - 3, q.bottom() - 3, 18, 18), QColor(ARANCIO))
+            p.fillRect(QRectF(q.right() - 14, q.bottom() - 14, 18, 18), QColor(ARANCIO))
             p.setPen(bianco)
             p.drawText(QRectF(q.right() + 10, yc - 60, tw + 20, 120),
                        Qt.AlignLeft | Qt.AlignVCenter, "UADRA")
