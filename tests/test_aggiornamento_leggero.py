@@ -177,7 +177,7 @@ def test_la_prova_vede_la_release_normale(monkeypatch, tmp_path):
 
 def test_la_prova_non_torna_indietro(monkeypatch, tmp_path):
     """La release normale con una build più vecchia della prova installata non si propone."""
-    _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", "0.9.8").replace("build=42", "build=30"),
+    _release(monkeypatch, tmp_path, NOTE.replace("9.9.9", update.__version__).replace("build=42", "build=30"),
              build=42, canale="v0.9.6-test")
     assert update.check_light(force=True) is None
 
@@ -186,9 +186,9 @@ def test_versione_normale_riceve_le_prove(monkeypatch, tmp_path):
     """Casella «Ricevi le build di prova»: spenta di base; accesa, si prende la pre-release di
     prova più nuova dall'elenco, con l'aggiornamento leggero."""
     from beatsync import config
-    corpo = NOTE.replace("9.9.9", "0.9.8").replace("build=42", "build=30")
+    corpo = NOTE.replace("9.9.9", update.__version__).replace("build=42", "build=30")
     urls = _release(monkeypatch, tmp_path, corpo, build=20,
-                    prove=NOTE.replace("9.9.9", "0.9.8").replace("build=42", "build=50"))
+                    prove=NOTE.replace("9.9.9", update.__version__).replace("build=42", "build=50"))
     assert not update.ricevi_prove()
     assert update.check_light(force=True)["build"] == 30
     assert update.PROVE not in urls

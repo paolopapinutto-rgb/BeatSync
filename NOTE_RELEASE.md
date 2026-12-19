@@ -11,6 +11,15 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 
 > **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
 
+### Novità della 0.9.9
+- **Finestra Informazioni** (pulsante «ⓘ Informazioni» in alto a destra, al posto di Info, Tema e Finestra classica), come in AudioOptimizer. Scheda *Informazioni*: versione, **Apri la guida (PDF)**, «Cerca aggiornamenti», pagina su GitHub, i programmi con cui è fatto BeatSync e la licenza. Scheda *Impostazioni*: tema scuro o chiaro, finestra Nuova o Classica. La guida arriva anche con l'aggiornamento leggero, così si apre sempre quella della versione installata.
+- **Build di prova a scelta**: in Informazioni → Impostazioni la casella **«Ricevi le build di prova»** (spenta di base). Accesa, «Cerca aggiornamenti» propone anche le versioni di prova, con l'aggiornamento leggero. Le versioni di prova ora vedono anche la versione normale quando esce.
+- **Griglia più precisa sui brani suonati a mano**: i battiti che l'AI metteva a più di 35 ms dal colpo vengono agganciati con un secondo passaggio. Su «Love of the Common People» (Paul Young) i «1» entro 5 ms dal colpo passano dal 75% al 98%, su «In Zaire» (Johnny Wakelin) dal 67% all'89%; sugli altri brani di prova restano uguali o migliorano. Per i brani già analizzati: tasto destro sul brano → **Rianalizza**.
+- **Ascolto senza gracchi**: la scheda audio lavora con un buffer più ampio (0,15 s, la linea di ascolto ne tiene conto), l'audio entra con una dissolvenza di 10 ms e i salti nella forma d'onda sono una breve dissolvenza incrociata. L'altra versione per l'A/B si prepara un secondo dopo l'avvio, così il play parte pulito.
+- **«Apri brani» ricorda l'ultima cartella**, e così «Apri cartella» e la cartella di destinazione di «Esporta tutti».
+- **Logo di avvio nuovo**: dalla versione 1.0 BeatSync si chiamerà **Quadra-BeatGrid**. Il logo di avvio lo annuncia già.
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.8
 - **Griglia dell'AI corretta sui battiti doppi**: in alcuni tratti l'AI mette due battiti attaccati (il battito e un altro 80 ms prima). Nella 0.9.7 questo creava finti cambi di tempo (es. 92 → 140 → 118 BPM) e stretch fino al 20–38%. Ora il battito in più viene tolto prima di agganciare i battiti ai colpi, seguendo la griglia che viene da prima del tratto. Provato su Deborah Haslam «Let Me Trouble» (ora 92 BPM unico, stretch entro ±1,2%) e Gaznevada «Special Agent Man» (100 BPM unico, entro ±2%).
 - Le analisi fatte con la 0.9.7 vengono rifatte da sole alla prima apertura (le correzioni a mano su quei brani vanno rifatte).

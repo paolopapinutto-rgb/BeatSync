@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.8). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.9). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.8 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.9 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.8, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.9, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,13 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.9", "<b>Finestra Informazioni</b> (in alto a destra) con la guida PDF, «Cerca aggiornamenti», "
+                       "GitHub e i programmi usati; tema e finestra classica nella scheda Impostazioni. <b>Build di "
+                       "prova</b> a scelta (casella «Ricevi le build di prova»). <b>Griglia più precisa</b>: un secondo "
+                       "aggancio porta sul colpo i battiti che l'AI metteva lontani (sui brani suonati a mano i «1» "
+                       "cadono quasi tutti entro 5 ms). <b>Ascolto senza gracchi</b> all'avvio e nei salti. «Apri brani» "
+                       "<b>ricorda l'ultima cartella</b>. Logo di avvio del nome nuovo: dalla 1.0 BeatSync si chiamerà "
+                       "<b>Quadra-BeatGrid</b>."],
              ["0.9.8", "Griglia dell'AI senza <b>battiti doppi</b>: niente più finti cambi di tempo nei tratti in "
                        "cui l'AI metteva due battiti attaccati."],
              ["0.9.7", "<b>La griglia la mette l'AI</b>: battiti e «1» trovati da Beat This!, ogni battito agganciato "
@@ -199,9 +206,13 @@ s += [P("2. La finestra", h2),
       table([["Zona", "A cosa serve"],
              ["Barra in alto", "<b>Apri brani</b> (Ctrl+O), <b>Apri cartella</b>, <b>Esporta</b> (Ctrl+S) ed "
               "<b>Esporta tutti</b>. I brani si aprono anche <b>trascinandoli</b> nella finestra. A destra: "
-              "<b>Info</b> (cos'è BeatSync, «Cerca aggiornamenti»), <b>Tema</b> (scuro o chiaro, la scelta resta) e "
-              "<b>Finestra classica</b>, che riapre BeatSync con la finestra delle versioni precedenti (da lì, "
-              "Info → «Prova la finestra nuova» per tornare). Quando c'è una versione nuova compare «⬆ Aggiorna»: "
+              "<b>Informazioni</b>, con due schede. <i>Informazioni</i>: versione, <b>Apri la guida (PDF)</b> (questa "
+              "guida, sempre quella della versione installata), «Cerca aggiornamenti», la pagina su GitHub, i "
+              "programmi con cui è fatto BeatSync e la licenza. <i>Impostazioni</i>: <b>tema</b> scuro o chiaro (la "
+              "scelta resta), <b>finestra</b> Nuova o Classica (Classica riapre BeatSync con la finestra delle versioni "
+              "precedenti; da lì Info → «Prova la finestra nuova» per tornare) e la casella <b>Ricevi le build di "
+              "prova</b>: accesa, «Cerca aggiornamenti» propone anche le versioni di prova (pre-release su GitHub). "
+              "Quando c'è una versione nuova compare «⬆ Aggiorna»: "
               "un clic scarica solo il programma (pochi KB) e BeatSync si riapre da solo; la versione di prima resta "
               "da parte e, se quella nuova non partisse, BeatSync riparte con quella interna."],
              ["Lista brani", "A sinistra, tutti i brani aperti, con BPM finale e tonalità (es. 8A). Il <b>pallino</b> "
@@ -242,15 +253,15 @@ s += [P("2. La finestra", h2),
              ["Registro", "Cosa ha fatto il programma, file salvati (con il motore usato) ed eventuali errori. "
               "Dopo ogni analisi una riga «Tempi» dice quanto è durata ogni fase (caricamento, analisi, tonalità, "
               "battiti AI e attesa dell'AI). «Griglia dell'AI: … battiti, …% agganciati all'attacco» dice quanti "
-              "battiti dell'AI sono stati agganciati a un colpo netto (gli altri restano dove li ha messi l'AI) e "
+              "battiti dell'AI sono stati agganciati a un colpo netto (gli altri vengono messi tra i vicini agganciati) e "
               "quanti tratti irregolari sono stati rifatti."]],
             [0.24, 0.76])]
 
 s += [P("3. Lavorare con un brano, passo per passo", h2)]
 s += steps([
     ("Apri i brani", "Clicca <b>Apri brani</b> (o Ctrl+O) e scegli uno o più file, oppure <b>Apri cartella</b> per "
-     "aprire tutti i brani di una cartella e delle sue sottocartelle. L'analisi parte da sola: per un brano di "
-     "4 minuti servono pochi secondi."),
+     "aprire tutti i brani di una cartella e delle sue sottocartelle. La finestra di scelta si apre nell'ultima "
+     "cartella usata. L'analisi parte da sola: per un brano di 4 minuti servono pochi secondi."),
     ("Controlla la griglia nella vista Originale", "Le linee gialle devono cadere sui colpi principali (di solito "
      "la cassa) all'inizio di ogni battuta. Guarda anche la scheda Analisi: se l'affidabilità dell'«1» è «bassa», "
      "controlla con più attenzione."),
@@ -337,7 +348,8 @@ s += [P("4. Impostazioni", h2),
              ["Mediana / Media", "Come calcolare il tempo di riferimento.", "Mediana: ignora fill ed errori"],
              ["Griglia con l'AI", "La griglia la mette un modello di intelligenza artificiale (Beat This!, "
               "Università di Linz, modello grande): trova i battiti e l'«1», e ogni battito viene poi agganciato "
-              "all'attacco del colpo, con precisione di pochi millisecondi. L'«1» lo decide l'AI a maggioranza su "
+              "all'attacco del colpo, con precisione di pochi millisecondi; un secondo aggancio trova anche i colpi che "
+              "l'AI aveva messo troppo lontani. L'«1» lo decide l'AI a maggioranza su "
               "tutto il brano; se è incerta resta quello dell'analisi normale. Dove l'AI conta un battito in più o "
               "scambia un rullo di tamburi per battiti, quel tratto viene rifatto regolare. Spento: si usa l'analisi "
               "normale, come nelle versioni prima della 0.9.7. Gira tutto sul computer, senza internet; sul tuo PC "
