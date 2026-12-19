@@ -1359,15 +1359,19 @@ class App:
     def open_files(self):
         exts = " ".join("*" + e for e in AUDIO_EXT)
         paths = filedialog.askopenfilenames(
-            title="Scegli i brani",
+            title="Scegli i brani", initialdir=config.ultima_cartella("cartella_brani") or None,
             filetypes=[("Audio", exts), ("Tutti i file", "*.*")])
         if paths:
+            config.ricorda_cartella("cartella_brani", os.path.dirname(paths[0]))
             self.add_paths(list(paths))
 
     def open_folder(self):
-        folder = filedialog.askdirectory(title="Scegli la cartella con i brani")
+        folder = filedialog.askdirectory(title="Scegli la cartella con i brani",
+                                         initialdir=config.ultima_cartella("cartella_brani")
+                                         or None)
         if not folder:
             return
+        config.ricorda_cartella("cartella_brani", folder)
         paths = []
         for d, _dirs, files in os.walk(folder):
             for f in sorted(files):
@@ -2673,9 +2677,12 @@ class App:
             return
         folder = None
         if not same:
-            folder = filedialog.askdirectory(title="Cartella di destinazione")
+            folder = filedialog.askdirectory(title="Cartella di destinazione",
+                                             initialdir=config.ultima_cartella(
+                                                 "cartella_esporta") or None)
             if not folder:
                 return
+            config.ricorda_cartella("cartella_esporta", folder)
         items, used = [], set()
         for t in self.tracks:
             if t.error:

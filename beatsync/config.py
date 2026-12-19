@@ -102,3 +102,16 @@ def save_defaults(settings):
     data["formato"] = 1
     data["impostazioni_generali"] = d
     return _write(data)
+
+
+def ultima_cartella(chiave):
+    """L'ultima cartella usata in una finestra di scelta («cartella_brani» per i brani,
+    «cartella_esporta» per la destinazione), se esiste ancora; altrimenti ""."""
+    c = load_value(chiave, "") or ""
+    return c if isinstance(c, str) and c and os.path.isdir(c) else ""
+
+
+def ricorda_cartella(chiave, cartella):
+    """Salva la cartella appena usata, così la prossima volta si riparte da lì."""
+    if cartella and os.path.isdir(cartella):
+        save_value(chiave, os.path.abspath(cartella))

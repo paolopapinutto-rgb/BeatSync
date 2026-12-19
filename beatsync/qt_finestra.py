@@ -576,16 +576,19 @@ class Finestra(QMainWindow):
     # ============================================================ brani
     def apri_brani(self):
         est = " ".join("*" + e for e in AUDIO_EXT)
-        paths, _ = QFileDialog.getOpenFileNames(self, T("Scegli i brani"), "",
+        paths, _ = QFileDialog.getOpenFileNames(self, T("Scegli i brani"),
+                                                config.ultima_cartella("cartella_brani"),
                                                 f"{T('Audio')} ({est});;{T('Tutti i file')} (*)")
         if paths:
+            config.ricorda_cartella("cartella_brani", os.path.dirname(paths[0]))
             self.aggiungi(paths)
 
     def apri_cartella(self, cartella=None):
         cartella = cartella or QFileDialog.getExistingDirectory(
-            self, T("Scegli la cartella con i brani"))
+            self, T("Scegli la cartella con i brani"), config.ultima_cartella("cartella_brani"))
         if not cartella:
             return
+        config.ricorda_cartella("cartella_brani", cartella)
         paths = _audio_in(cartella)
         if not paths:
             QMessageBox.information(self, T("Apri cartella"),
@@ -778,9 +781,11 @@ class Finestra(QMainWindow):
             return
         cartella = None
         if r == QMessageBox.No:
-            cartella = QFileDialog.getExistingDirectory(self, T("Cartella di destinazione"))
+            cartella = QFileDialog.getExistingDirectory(self, T("Cartella di destinazione"),
+                                                        config.ultima_cartella("cartella_esporta"))
             if not cartella:
                 return
+            config.ricorda_cartella("cartella_esporta", cartella)
         self._esporta(nomi_di_uscita(self.tracks, cartella))
 
     def _esporta(self, items):

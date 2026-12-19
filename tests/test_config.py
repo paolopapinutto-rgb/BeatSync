@@ -39,3 +39,17 @@ def test_corrupted_file_gives_factory_settings():
     assert config.load_defaults(Settings) == Settings()
     assert config.save_defaults(Settings())          # e si riscrive senza errori
     assert config.load_defaults(Settings) == Settings()
+
+
+def test_ultima_cartella(tmp_path, monkeypatch):
+    """Una cartella ricordata che non esiste più non si propone."""
+    from beatsync import config
+    c = tmp_path / "brani"
+    c.mkdir()
+    config.ricorda_cartella("cartella_brani", str(c))
+    assert config.ultima_cartella("cartella_brani") == str(c)
+    c.rmdir()
+    assert config.ultima_cartella("cartella_brani") == ""
+    config.ricorda_cartella("cartella_brani", str(tmp_path / "non_c_e"))
+    assert config.ultima_cartella("cartella_brani") == ""
+    config.save_value("cartella_brani", "")

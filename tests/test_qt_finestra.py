@@ -555,3 +555,32 @@ def test_informazioni_build_di_prova(app, monkeypatch):
     finally:
         config.save_value("build_prova", False)
         w.close()
+
+
+def test_apri_brani_ricorda_la_cartella(app, monkeypatch, tmp_path):
+    """«Apri brani», «Apri cartella» e la destinazione di «Esporta tutti» ripartono
+    dall'ultima cartella usata."""
+    from beatsync import config, qt_finestra
+    w = _finestra(app, monkeypatch, "it")
+    cartella = tmp_path / "musica"
+    cartella.mkdir()
+    brano = _brano(cartella)
+    visti = []
+    try:
+        monkeypatch.setattr(w, "aggiungi", lambda paths: None)
+        monkeypatch.setattr(qt_finestra.QFileDialog, "getOpenFileNames",
+                            lambda *a: (visti.append(a[2]) or ([str(brano)], "")))
+        w.apri_brani()
+        w.apri_brani()
+        assert visti[0] != str(cartella) and visti[1] == str(cartella)
+        monkeypatch.setattr(qt_finestra.QFileDialog, "getExistingDirectory",
+                            lambda *a: (visti.append(a[2]) or ""))
+        w.apri_cartella()
+        assert visti[-1] == str(cartella)
+        assert config.ultima_cartella("cartella_esporta") == ""
+        config.ricorda_cartella("cartella_esporta", str(tmp_path))
+        assert config.ultima_cartella("cartella_esporta") == str(tmp_path)
+    finally:
+        config.save_value("cartella_brani", "")
+        config.save_value("cartella_esporta", "")
+        w.close()
