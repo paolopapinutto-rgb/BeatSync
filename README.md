@@ -1,4 +1,4 @@
-# BeatSync – prototipo
+# AudioLab - BeatSync
 
 Mette un brano a **tempo fisso** e lo allinea alla griglia, poi salva un WAV che
 va a tempo in qualsiasi software (Ableton, FL Studio, Logic, Cubase, Reaper,
