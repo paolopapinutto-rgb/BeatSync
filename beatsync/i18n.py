@@ -360,6 +360,17 @@ EN = {
     "Realizzato con": "Built with", "Aspetto": "Appearance", "TEMA": "THEME",
     "Scuro": "Dark", "Chiaro": "Light", "Finestra": "Window", "Nuova": "New",
     "Classica": "Classic",
+    "Cartelle": "Folders", "Apri brani parte da": "Open tracks starts from",
+    "Salva i brani esportati in": "Save exported tracks to",
+    "l'ultima cartella usata": "the last folder used",
+    "accanto al brano originale": "next to the original track",
+    "Scegli…": "Choose…", "Togli": "Clear",
+    "Cartella di partenza per «Apri brani»": "Start folder for «Open tracks»",
+    "Cartella dove salvare i brani esportati": "Folder for exported tracks",
+    "Senza una cartella di partenza «Apri brani» riparte dall'ultima cartella usata. Con una "
+    "cartella di destinazione «Esporta» la propone e «Esporta tutti» salva lì senza chiedere.":
+        "Without a start folder «Open tracks» starts from the last folder used. With a "
+        "destination folder «Export» suggests it and «Export all» saves there without asking.",
     "Aggiornamenti": "Updates", "Ricevi le build di prova": "Get test builds",
     "Con la casella accesa «Cerca aggiornamenti» propone anche le versioni di prova "
     "(pre-release su GitHub), con l'aggiornamento leggero. Le versioni normali arrivano sempre.":
@@ -611,6 +622,9 @@ _P = [
     (r"splice \(ricampionamento a velocità variabile\)", r"splice (variable-speed resampling)"),
     (r"splice \(Rubber Band non riuscito(.*)\)", r"splice (Rubber Band failed\1)"),
     (r"giradischi", r"turntable"),
+    (r"Apri brani: parto da (.+)", r"Open tracks: starting from \1"),
+    (r"Apri cartella: parto da (.+)", r"Open folder: starting from \1"),
+    (r"Esporta tutti: salvo in (.+)", r"Export all: saving to \1"),
     # AI
     (r"AI non usata: errore \((.+)\)", r"AI not used: error (\1)"),
     (r"AI non usata: disattivata \(BEATSYNC_NO_AI\)", r"AI not used: disabled (BEATSYNC_NO_AI)"),

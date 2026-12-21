@@ -11,6 +11,12 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 
 > **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
 
+### Novità della 0.9.10
+- **Niente gracchi durante l'ascolto**: mentre suona, la forma d'onda e la panoramica restano disegnate e si muove solo la linea dell'ascolto (prima si ridisegnava tutto 25 volte al secondo e l'audio restava senza dati). Il buffer della scheda audio passa a 0,25 s.
+- **Cartelle in Informazioni → Impostazioni**: *Apri brani parte da* (la cartella da cui partire a ogni avvio; senza, si riparte dall'ultima usata, e finché il programma resta aperto vale sempre l'ultima) e *Salva i brani esportati in* (senza, accanto al brano originale). Con una cartella di destinazione «Esporta» la propone e «Esporta tutti» salva lì senza chiedere.
+- Nel registro una riga dice da quale cartella parte «Apri brani».
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.9
 - **Finestra Informazioni** (pulsante «ⓘ Informazioni» in alto a destra, al posto di Info, Tema e Finestra classica), come in AudioOptimizer. Scheda *Informazioni*: versione, **Apri la guida (PDF)**, «Cerca aggiornamenti», pagina su GitHub, i programmi con cui è fatto BeatSync e la licenza. Scheda *Impostazioni*: tema scuro o chiaro, finestra Nuova o Classica. La guida arriva anche con l'aggiornamento leggero, così si apre sempre quella della versione installata.
 - **Build di prova a scelta**: in Informazioni → Impostazioni la casella **«Ricevi le build di prova»** (spenta di base). Accesa, «Cerca aggiornamenti» propone anche le versioni di prova, con l'aggiornamento leggero. Le versioni di prova ora vedono anche la versione normale quando esce.

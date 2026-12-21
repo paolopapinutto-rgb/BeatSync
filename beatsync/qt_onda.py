@@ -12,10 +12,17 @@ che qui si chiama `f`. Stessi comandi della finestra classica:
   bandierina: ascolto dal cue · tasto destro sul cue: menu
 - tasto destro sull'onda (vista Originale): «1» qui, prima battuta qui
 - rotella: scorre · Ctrl+rotella: zoom attorno al mouse
+
+Durante l'ascolto (0.9.10) onda e panoramica non si ridisegnano da capo 25 volte al
+secondo: il disegno resta pronto in un'immagine (_Disegnata) e si muove solo la linea
+dell'ascolto. Ridisegnare tutto (tre colori, griglia) tiene occupato il programma e
+l'audio, senza dati in tempo, gracchia.
 """
+import time
+
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from . import qt_tema
@@ -44,7 +51,54 @@ def _font_piccolo(p):
     return f
 
 
-class Onda(QWidget):
+class _Disegnata(QWidget):
+    """Widget che tiene pronto il proprio disegno: update() ridisegna tutto, testina()
+    solo la linea dell'ascolto sopra il disegno già pronto (finché non cambiano vista,
+    brano o dimensioni, e al massimo per VITA secondi)."""
+
+    VITA = 1.0
+
+    def __init__(self):
+        super().__init__()
+        self._cache = None
+        self._cache_key = None
+        self._cache_t = 0.0
+        self._solo_testina = False
+        self._fondo_ok = False
+
+    def testina(self):
+        self._solo_testina = True
+        self.update()
+
+    def _chiave(self):
+        return (tuple(self.f.view), id(self.f.cur), bool(self.f.synced))
+
+    def paintEvent(self, _e):
+        dpr = self.devicePixelRatioF()
+        key = self._chiave() + (self.width(), self.height(), dpr)
+        ora = time.monotonic()
+        if not (self._solo_testina and self._cache is not None and key == self._cache_key
+                and ora - self._cache_t < self.VITA):
+            pm = QPixmap(max(1, int(round(self.width() * dpr))),
+                         max(1, int(round(self.height() * dpr))))
+            pm.setDevicePixelRatio(dpr)
+            q = QPainter(pm)
+            try:
+                self._fondo_ok = bool(self._disegna(q))
+            finally:
+                q.end()
+            self._cache, self._cache_key, self._cache_t = pm, key, ora
+        self._solo_testina = False
+        p = QPainter(self)
+        try:
+            p.drawPixmap(0, 0, self._cache)
+            if self._fondo_ok:
+                self._disegna_testina(p)
+        finally:
+            p.end()
+
+
+class Onda(_Disegnata):
     """Forma d'onda grande con griglia, battute oltre il limite, cue, selezione, cursore."""
 
     def __init__(self, f):
@@ -111,14 +165,8 @@ class Onda(QWidget):
         return None
 
     # ------------------------------------------------------------ disegno
-    def paintEvent(self, _e):
-        p = QPainter(self)
-        try:
-            self._disegna(p)
-        finally:
-            p.end()
-
     def _disegna(self, p):
+        """Tutto tranne la linea dell'ascolto. True se c'è un brano disegnato."""
         c = qt_tema.colori()
         w, h = self.width(), self.height()
         p.fillRect(self.rect(), QColor(c["grafico"]))
@@ -257,17 +305,19 @@ class Onda(QWidget):
         p.setPen(QPen(QColor(c["accento"]), 1, Qt.DashLine))
         p.drawLine(QPointF(xc, top - 6), QPointF(xc, bot))
 
-        # linea dell'ascolto
-        pa = self.f.posizione_ascolto()
-        if pa is not None:
-            xp = float(self.t2x(pa))
-            p.setPen(QPen(QColor(c["accento"]), 2))
-            p.drawLine(QPointF(xp, 0), QPointF(xp, h))
-
         # etichetta della vista
         p.setPen(QColor(c["testo2"]))
         label = T("SINCRONIZZATO · griglia fissa" if synced else "ORIGINALE · battiti rilevati")
         p.drawText(QRectF(0, top, w - 8, bot - top - 4), Qt.AlignRight | Qt.AlignBottom, label)
+        return True
+
+    def _disegna_testina(self, p):
+        """La linea dell'ascolto."""
+        pa = self.f.posizione_ascolto()
+        if pa is not None:
+            xp = float(self.t2x(pa))
+            p.setPen(QPen(QColor(qt_tema.colori()["accento"]), 2))
+            p.drawLine(QPointF(xp, 0), QPointF(xp, self.height()))
 
     # ------------------------------------------------------------ mouse
     def mousePressEvent(self, e):
@@ -377,7 +427,7 @@ class Onda(QWidget):
         e.accept()
 
 
-class Panoramica(QWidget):
+class Panoramica(_Disegnata):
     """Tutto il brano in piccolo; il riquadro arancio è la parte visibile. Clic o
     trascinamento: si va lì."""
 
@@ -386,13 +436,6 @@ class Panoramica(QWidget):
         self.f = f
         self.setFixedHeight(42)
         self.setCursor(Qt.PointingHandCursor)
-
-    def paintEvent(self, _e):
-        p = QPainter(self)
-        try:
-            self._disegna(p)
-        finally:
-            p.end()
 
     def _disegna(self, p):
         c = qt_tema.colori()
@@ -426,10 +469,15 @@ class Panoramica(QWidget):
         p.setPen(QPen(QColor(c["accento"]), 2))
         p.setBrush(Qt.NoBrush)
         p.drawRect(QRectF(v0 / dur * w, 1, max(3.0, (v1 - v0) / dur * w), h - 2))
+        return True
+
+    def _disegna_testina(self, p):
         pa = self.f.posizione_ascolto()
-        if pa is not None:
-            p.setPen(QPen(QColor(c["testo"]), 1))
-            p.drawLine(QPointF(pa / dur * w, 0), QPointF(pa / dur * w, h))
+        dur = self.f.durata()
+        if pa is not None and dur:
+            x = pa / dur * self.width()
+            p.setPen(QPen(QColor(qt_tema.colori()["testo"]), 1))
+            p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
 
     def _vai(self, x):
         dur = self.f.durata()

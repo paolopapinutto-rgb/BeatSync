@@ -115,3 +115,18 @@ def ricorda_cartella(chiave, cartella):
     """Salva la cartella appena usata, così la prossima volta si riparte da lì."""
     if cartella and os.path.isdir(cartella):
         save_value(chiave, os.path.abspath(cartella))
+
+
+def cartella_impostata(chiave):
+    """Cartella scelta in Informazioni → Impostazioni («cartella_partenza» per aprire i
+    brani, «cartella_destinazione» per salvarli), se esiste; altrimenti ""."""
+    return ultima_cartella(chiave)
+
+
+def cartella_di_partenza(gia_aperta=""):
+    """Da dove parte la finestra per aprire i brani: la cartella usata prima, mentre il
+    programma resta aperto; appena aperto, la cartella di partenza scelta nelle
+    impostazioni o, se non c'è, l'ultima usata (anche in un avvio precedente)."""
+    if gia_aperta and os.path.isdir(gia_aperta):
+        return gia_aperta
+    return cartella_impostata("cartella_partenza") or ultima_cartella("cartella_brani")

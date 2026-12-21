@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.9). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.10). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.9 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.10 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.9, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.10, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,10 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.10", "<b>Niente gracchi durante l'ascolto</b>: la forma d'onda resta disegnata e si muove "
+                        "solo la linea dell'ascolto. In Informazioni → Impostazioni le <b>cartelle</b>: da dove "
+                        "parte «Apri brani» e dove salvare i brani esportati («Esporta tutti» salva lì senza "
+                        "chiedere)."],
              ["0.9.9", "<b>Finestra Informazioni</b> (in alto a destra) con la guida PDF, «Cerca aggiornamenti», "
                        "GitHub e i programmi usati; tema e finestra classica nella scheda Impostazioni. <b>Build di "
                        "prova</b> a scelta (casella «Ricevi le build di prova»). <b>Griglia più precisa</b>: un secondo "
@@ -209,7 +213,8 @@ s += [P("2. La finestra", h2),
               "<b>Informazioni</b>, con due schede. <i>Informazioni</i>: versione, <b>Apri la guida (PDF)</b> (questa "
               "guida, sempre quella della versione installata), «Cerca aggiornamenti», la pagina su GitHub, i "
               "programmi con cui è fatto BeatSync e la licenza. <i>Impostazioni</i>: <b>tema</b> scuro o chiaro (la "
-              "scelta resta), <b>finestra</b> Nuova o Classica (Classica riapre BeatSync con la finestra delle versioni "
+              "scelta resta), le <b>cartelle</b> (da dove parte «Apri brani» a ogni avvio; dove salvare i brani "
+              "esportati: «Esporta» la propone, «Esporta tutti» salva lì senza chiedere), <b>finestra</b> Nuova o Classica (Classica riapre BeatSync con la finestra delle versioni "
               "precedenti; da lì Info → «Prova la finestra nuova» per tornare) e la casella <b>Ricevi le build di "
               "prova</b>: accesa, «Cerca aggiornamenti» propone anche le versioni di prova (pre-release su GitHub). "
               "Quando c'è una versione nuova compare «⬆ Aggiorna»: "
@@ -261,7 +266,7 @@ s += [P("3. Lavorare con un brano, passo per passo", h2)]
 s += steps([
     ("Apri i brani", "Clicca <b>Apri brani</b> (o Ctrl+O) e scegli uno o più file, oppure <b>Apri cartella</b> per "
      "aprire tutti i brani di una cartella e delle sue sottocartelle. La finestra di scelta si apre nell'ultima "
-     "cartella usata. L'analisi parte da sola: per un brano di 4 minuti servono pochi secondi."),
+     "cartella usata (o in quella di partenza scelta in Informazioni → Impostazioni). L'analisi parte da sola: per un brano di 4 minuti servono pochi secondi."),
     ("Controlla la griglia nella vista Originale", "Le linee gialle devono cadere sui colpi principali (di solito "
      "la cassa) all'inizio di ogni battuta. Guarda anche la scheda Analisi: se l'affidabilità dell'«1» è «bassa», "
      "controlla con più attenzione."),

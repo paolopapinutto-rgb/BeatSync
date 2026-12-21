@@ -1359,7 +1359,7 @@ class App:
     def open_files(self):
         exts = " ".join("*" + e for e in AUDIO_EXT)
         paths = filedialog.askopenfilenames(
-            title="Scegli i brani", initialdir=config.ultima_cartella("cartella_brani") or None,
+            title="Scegli i brani", initialdir=config.cartella_di_partenza() or None,
             filetypes=[("Audio", exts), ("Tutti i file", "*.*")])
         if paths:
             config.ricorda_cartella("cartella_brani", os.path.dirname(paths[0]))
@@ -1367,8 +1367,7 @@ class App:
 
     def open_folder(self):
         folder = filedialog.askdirectory(title="Scegli la cartella con i brani",
-                                         initialdir=config.ultima_cartella("cartella_brani")
-                                         or None)
+                                         initialdir=config.cartella_di_partenza() or None)
         if not folder:
             return
         config.ricorda_cartella("cartella_brani", folder)
@@ -2648,7 +2647,8 @@ class App:
             ext = os.path.splitext(t.path)[1]
             out = filedialog.asksaveasfilename(
                 title="Salva la copia con griglia elastica (audio identico all'originale)",
-                initialdir=os.path.dirname(t.path) or ".",
+                initialdir=(config.cartella_impostata("cartella_destinazione")
+                            or os.path.dirname(t.path) or "."),
                 initialfile=os.path.basename(t.default_output()),
                 defaultextension=ext,
                 filetypes=[(ext.lstrip(".").upper() or "Audio", "*" + ext)])
@@ -2657,7 +2657,8 @@ class App:
             return
         out = filedialog.asksaveasfilename(
             title="Salva il brano sincronizzato",
-            initialdir=os.path.dirname(t.path) or ".",
+            initialdir=(config.cartella_impostata("cartella_destinazione")
+                            or os.path.dirname(t.path) or "."),
             initialfile=os.path.basename(t.default_output()),
             defaultextension=os.path.splitext(t.default_output())[1],
             filetypes=[("WAV", "*.wav"), ("AIFF", "*.aiff *.aif"), ("FLAC", "*.flac"),
@@ -2668,6 +2669,10 @@ class App:
 
     def export_all(self):
         if not self.tracks:
+            return
+        fissa = config.cartella_impostata("cartella_destinazione")
+        if fissa:          # scelta nelle impostazioni della finestra nuova: niente domande
+            self._export_all_to(fissa)
             return
         same = messagebox.askyesnocancel(
             "Esporta tutti",
@@ -2683,6 +2688,9 @@ class App:
             if not folder:
                 return
             config.ricorda_cartella("cartella_esporta", folder)
+        self._export_all_to(folder)
+
+    def _export_all_to(self, folder):
         items, used = [], set()
         for t in self.tracks:
             if t.error:

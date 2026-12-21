@@ -2,7 +2,8 @@
 
 Due schede:
   Informazioni  versione, descrizione, guida PDF, aggiornamenti, GitHub, crediti, licenza
-  Impostazioni  tema (scuro / chiaro), finestra (nuova / classica), build di prova
+  Impostazioni  tema (scuro / chiaro), finestra (nuova / classica), cartelle di partenza e
+                di destinazione, build di prova
 
 La guida (BeatSync_Guida.pdf) si cerca prima accanto a questo file (arriva anche con
 l'aggiornamento leggero, dentro BeatSync_App.zip), poi nella copia interna del programma,
@@ -13,8 +14,9 @@ import sys
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel,
-                               QPushButton, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame,
+                               QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
+                               QWidget)
 
 from . import __build__, __version__, config, qt_tema
 from .i18n import T
@@ -216,6 +218,32 @@ class FinestraInfo(QDialog):
                              "etichetta"))
 
         lay.addWidget(_separatore())
+        lay.addWidget(_label(T("Cartelle"), "sezione"))
+        self.cartelle = {}
+        for chiave, titolo, vuota, scelta in (
+                ("cartella_partenza", "Apri brani parte da", "l'ultima cartella usata",
+                 "Cartella di partenza per «Apri brani»"),
+                ("cartella_destinazione", "Salva i brani esportati in",
+                 "accanto al brano originale", "Cartella dove salvare i brani esportati")):
+            lay.addWidget(_label(T(titolo).upper(), "etichetta"))
+            riga = QHBoxLayout()
+            percorso = _label("", None, a_capo=True)
+            percorso.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            b_scegli = QPushButton(T("Scegli…"))
+            b_togli = QPushButton(T("Togli"))
+            riga.addWidget(percorso, 1)
+            riga.addWidget(b_scegli)
+            riga.addWidget(b_togli)
+            lay.addLayout(riga)
+            self.cartelle[chiave] = (percorso, b_togli, vuota)
+            b_scegli.clicked.connect(lambda _=False, k=chiave, tit=scelta: self._scegli(k, tit))
+            b_togli.clicked.connect(lambda _=False, k=chiave: self._imposta(k, ""))
+            self._mostra(chiave)
+        lay.addWidget(_label(T("Senza una cartella di partenza «Apri brani» riparte dall'ultima "
+                               "cartella usata. Con una cartella di destinazione «Esporta» la "
+                               "propone e «Esporta tutti» salva lì senza chiedere."), "etichetta"))
+
+        lay.addWidget(_separatore())
         lay.addWidget(_label(T("Aggiornamenti"), "sezione"))
         from .update import ricevi_prove
         self.chk_prove = QCheckBox(T("Ricevi le build di prova"))
@@ -229,6 +257,22 @@ class FinestraInfo(QDialog):
         w = QWidget()
         w.setLayout(lay)
         return w
+
+    def _mostra(self, chiave):
+        percorso, b_togli, vuota = self.cartelle[chiave]
+        c = config.cartella_impostata(chiave)
+        percorso.setText(os.path.normpath(c) if c else T(vuota))
+        b_togli.setEnabled(bool(c))
+
+    def _scegli(self, chiave, titolo):
+        partenza = config.cartella_impostata(chiave) or config.ultima_cartella("cartella_brani")
+        c = QFileDialog.getExistingDirectory(self, T(titolo), partenza.replace("\\", "/"))
+        if c:
+            self._imposta(chiave, c)
+
+    def _imposta(self, chiave, cartella):
+        config.save_value(chiave, os.path.abspath(cartella) if cartella else "")
+        self._mostra(chiave)
 
     def _finestra(self, b):
         if b.property("chiave") == "classica":

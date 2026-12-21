@@ -7,7 +7,7 @@ Con sounddevice la posizione mostrata segue i campioni che arrivano davvero alle
 casse (contando la latenza della scheda audio), quindi la linea di ascolto e il
 suono restano allineati. Con gli altri motori la posizione è solo stimata.
 
-Niente gracchi (0.9.9): la scheda audio lavora con un buffer di LATENZA secondi (con
+Niente gracchi (0.9.9, 0.9.10): la scheda audio lavora con un buffer di LATENZA secondi (con
 il minimo possibile, appena il programma calcola altro in sottofondo, i primi blocchi
 arrivano in ritardo e si sente gracchiare); l'audio entra con una dissolvenza di 10 ms
 all'avvio e ogni salto è una breve dissolvenza incrociata (niente «clic»).
@@ -245,7 +245,7 @@ class Player:
         return False
 
     XFADE = 441            # campioni di dissolvenza (10 ms a 44,1 kHz): avvio, salti, A/B
-    LATENZA = 0.15         # s di buffer della scheda audio (la linea di ascolto ne tiene conto)
+    LATENZA = 0.25         # s di buffer della scheda audio (la linea di ascolto ne tiene conto)
 
     @staticmethod
     def _xf(sr):

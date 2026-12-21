@@ -53,3 +53,20 @@ def test_ultima_cartella(tmp_path, monkeypatch):
     config.ricorda_cartella("cartella_brani", str(tmp_path / "non_c_e"))
     assert config.ultima_cartella("cartella_brani") == ""
     config.save_value("cartella_brani", "")
+
+
+def test_cartella_di_partenza(tmp_path):
+    """Aperto il programma: la cartella di partenza scelta, se no l'ultima usata; poi, finché
+    resta aperto, quella usata prima."""
+    from beatsync import config
+    a, b, c = (tmp_path / n for n in "abc")
+    for d in (a, b, c):
+        d.mkdir()
+    assert config.cartella_di_partenza() == ""
+    config.ricorda_cartella("cartella_brani", str(a))
+    assert config.cartella_di_partenza() == str(a)
+    config.save_value("cartella_partenza", str(b))
+    assert config.cartella_di_partenza() == str(b)
+    assert config.cartella_di_partenza(str(c)) == str(c)
+    config.save_value("cartella_partenza", "")
+    config.save_value("cartella_brani", "")

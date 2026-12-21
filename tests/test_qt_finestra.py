@@ -584,3 +584,98 @@ def test_apri_brani_ricorda_la_cartella(app, monkeypatch, tmp_path):
         config.save_value("cartella_brani", "")
         config.save_value("cartella_esporta", "")
         w.close()
+
+
+def test_ascolto_ridisegna_solo_la_linea(app, tmp_path, monkeypatch):
+    """Durante l'ascolto onda e panoramica non si ridisegnano da capo a ogni passo (era la
+    causa dei gracchi): si muove solo la linea dell'ascolto sopra il disegno pronto."""
+    src = _brano(tmp_path, bars=12)
+    w = _finestra(app, monkeypatch)
+    try:
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        onda, pano = w.onda, w.pano
+        conta = {"onda": 0, "pano": 0}
+        vera_o, vera_p = onda._disegna, pano._disegna
+
+        def co(p):
+            conta["onda"] += 1
+            return vera_o(p)
+
+        def cp(p):
+            conta["pano"] += 1
+            return vera_p(p)
+        monkeypatch.setattr(onda, "_disegna", co)
+        monkeypatch.setattr(pano, "_disegna", cp)
+        onda.repaint()
+        pano.repaint()
+        assert conta == {"onda": 1, "pano": 1}
+        teste = []
+        monkeypatch.setattr(w, "posizione_ascolto", lambda: (teste.append(1), 1.0)[1])
+        for _ in range(10):
+            onda.testina()
+            pano.testina()
+            onda.repaint()
+            pano.repaint()
+        assert conta == {"onda": 1, "pano": 1} and len(teste) >= 10
+        w.view = [w.view[0] + 0.5, w.view[1] + 0.5]       # la vista cambia: si ridisegna
+        onda.testina()
+        onda.repaint()
+        assert conta["onda"] == 2
+        onda.update()                                       # qualsiasi altro cambiamento
+        onda.repaint()
+        assert conta["onda"] == 3
+    finally:
+        w.close()
+
+
+def test_cartelle_nelle_impostazioni(app, monkeypatch, tmp_path):
+    """Informazioni → Impostazioni: cartella di partenza per «Apri brani» e cartella di
+    destinazione; con la destinazione «Esporta tutti» salva lì senza chiedere."""
+    from beatsync import config, qt_finestra, qt_info
+    from PySide6.QtWidgets import QDialog
+    partenza, dest = tmp_path / "partenza", tmp_path / "esportati"
+    partenza.mkdir()
+    dest.mkdir()
+    w = _finestra(app, monkeypatch, "it")
+    try:
+        scelte = iter([str(partenza), str(dest)])
+        monkeypatch.setattr(qt_info.QFileDialog, "getExistingDirectory",
+                            lambda *a: next(scelte))
+        testi = []
+
+        def finto_exec(d):
+            d._scegli("cartella_partenza", "x")
+            d._scegli("cartella_destinazione", "x")
+            testi.append(d.cartelle["cartella_destinazione"][0].text())
+            return 0
+        monkeypatch.setattr(QDialog, "exec", finto_exec)
+        w.info(1)
+        assert testi == [str(dest)]
+        assert config.cartella_impostata("cartella_partenza") == str(partenza)
+        visti = []
+        monkeypatch.setattr(qt_finestra.QFileDialog, "getOpenFileNames",
+                            lambda *a: (visti.append(a[2]) or ([], "")))
+        w.apri_brani()
+        assert visti == [str(partenza)]
+        # «Esporta tutti»: nessuna domanda, si salva nella destinazione
+        w.tracks = [types_brano(tmp_path / "uno.wav")]
+        monkeypatch.setattr(qt_finestra.QMessageBox, "question",
+                            lambda *a: (_ for _ in ()).throw(AssertionError("domanda")))
+        fatti = []
+        monkeypatch.setattr(w, "_esporta", lambda items: fatti.extend(items))
+        monkeypatch.setattr(w, "_applica_ora", lambda: None)
+        w.esporta_tutti()
+        assert fatti and os.path.dirname(fatti[0][1]) == str(dest)
+    finally:
+        for k in ("cartella_partenza", "cartella_destinazione"):
+            config.save_value(k, "")
+        w.tracks = []
+        w.close()
+
+
+def types_brano(path):
+    import types
+    return types.SimpleNamespace(error=None, name=path.name,
+                                 default_output=lambda cartella=None: os.path.join(
+                                     cartella or str(path.parent), "uno_sync.wav"))

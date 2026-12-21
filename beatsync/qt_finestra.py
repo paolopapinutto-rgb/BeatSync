@@ -574,21 +574,34 @@ class Finestra(QMainWindow):
         self.registro.appendPlainText(time.strftime("%H:%M:%S  ") + T(testo))
 
     # ============================================================ brani
+    def _partenza(self, cosa):
+        """Cartella da cui parte la finestra per aprire i brani (vedi
+        config.cartella_di_partenza); la scrive nel registro."""
+        c = config.cartella_di_partenza(getattr(self, "_cartella_sessione", ""))
+        if c:
+            self.log(f"{cosa}: parto da {os.path.normpath(c)}")
+        return c.replace("\\", "/")
+
+    def _usata(self, cartella):
+        cartella = os.path.normpath(cartella)
+        self._cartella_sessione = cartella
+        config.ricorda_cartella("cartella_brani", cartella)
+
     def apri_brani(self):
         est = " ".join("*" + e for e in AUDIO_EXT)
         paths, _ = QFileDialog.getOpenFileNames(self, T("Scegli i brani"),
-                                                config.ultima_cartella("cartella_brani"),
+                                                self._partenza("Apri brani"),
                                                 f"{T('Audio')} ({est});;{T('Tutti i file')} (*)")
         if paths:
-            config.ricorda_cartella("cartella_brani", os.path.dirname(paths[0]))
+            self._usata(os.path.dirname(paths[0]))
             self.aggiungi(paths)
 
     def apri_cartella(self, cartella=None):
         cartella = cartella or QFileDialog.getExistingDirectory(
-            self, T("Scegli la cartella con i brani"), config.ultima_cartella("cartella_brani"))
+            self, T("Scegli la cartella con i brani"), self._partenza("Apri cartella"))
         if not cartella:
             return
-        config.ricorda_cartella("cartella_brani", cartella)
+        self._usata(cartella)
         paths = _audio_in(cartella)
         if not paths:
             QMessageBox.information(self, T("Apri cartella"),
@@ -753,7 +766,8 @@ class Finestra(QMainWindow):
             QMessageBox.information(self, T("Esporta"),
                                     T("Apri e analizza un brano prima di esportare."))
             return
-        cartella = os.path.dirname(t.path) or "."
+        cartella = (config.cartella_impostata("cartella_destinazione")
+                    or os.path.dirname(t.path) or ".")
         if t.settings.elastic:
             ext = os.path.splitext(t.path)[1]
             out, _ = QFileDialog.getSaveFileName(
@@ -771,6 +785,11 @@ class Finestra(QMainWindow):
     def esporta_tutti(self):
         self._applica_ora()
         if not self.tracks:
+            return
+        fissa = config.cartella_impostata("cartella_destinazione")
+        if fissa:                       # scelta in Informazioni → Impostazioni: niente domande
+            self.log(f"Esporta tutti: salvo in {os.path.normpath(fissa)}")
+            self._esporta(nomi_di_uscita(self.tracks, fissa))
             return
         r = QMessageBox.question(
             self, T("Esporta tutti"),
@@ -1616,8 +1635,8 @@ class Finestra(QMainWindow):
         if self.cb_segui.isChecked() and not (self.view[0] <= p <= self.view[0] + span * 0.92):
             self.view = [p - span * 0.08, p + span * 0.92]
             self._limita()
-        self.onda.update()
-        self.pano.update()
+        self.onda.testina()            # solo la linea dell'ascolto: niente gracchi
+        self.pano.testina()
 
     # ============================================================ trascinare file
     def dragEnterEvent(self, e):
