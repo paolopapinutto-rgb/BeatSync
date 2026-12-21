@@ -572,11 +572,11 @@ def test_apri_brani_ricorda_la_cartella(app, monkeypatch, tmp_path):
                             lambda *a: (visti.append(a[2]) or ([str(brano)], "")))
         w.apri_brani()
         w.apri_brani()
-        assert visti[0] != str(cartella) and visti[1] == str(cartella)
+        assert visti[0] == "" and os.path.normpath(visti[1]) == str(cartella)
         monkeypatch.setattr(qt_finestra.QFileDialog, "getExistingDirectory",
                             lambda *a: (visti.append(a[2]) or ""))
         w.apri_cartella()
-        assert visti[-1] == str(cartella)
+        assert os.path.normpath(visti[-1]) == str(cartella)
         assert config.ultima_cartella("cartella_esporta") == ""
         config.ricorda_cartella("cartella_esporta", str(tmp_path))
         assert config.ultima_cartella("cartella_esporta") == str(tmp_path)
@@ -658,7 +658,7 @@ def test_cartelle_nelle_impostazioni(app, monkeypatch, tmp_path):
         monkeypatch.setattr(qt_finestra.QFileDialog, "getOpenFileNames",
                             lambda *a: (visti.append(a[2]) or ([], "")))
         w.apri_brani()
-        assert visti == [str(partenza)]
+        assert [os.path.normpath(v) for v in visti] == [str(partenza)]
         # «Esporta tutti»: nessuna domanda, si salva nella destinazione
         w.tracks = [types_brano(tmp_path / "uno.wav")]
         monkeypatch.setattr(qt_finestra.QMessageBox, "question",
