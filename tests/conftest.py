@@ -26,3 +26,14 @@ def _ascolto_senza_attesa(monkeypatch):
     except Exception:  # noqa: BLE001
         return
     monkeypatch.setattr(Ascolto, "ATTESA_ALTRA", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def _ascolto_nel_processo_dei_test(monkeypatch):
+    """Nei test l'ascolto resta nel processo (scheda finta); il processo audio separato
+    lo prova test_audio_processo."""
+    try:
+        from beatsync.player import Player
+    except Exception:  # noqa: BLE001
+        return
+    monkeypatch.setattr(Player, "PROCESSO", False)

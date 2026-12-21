@@ -207,6 +207,9 @@ jobs:
           Start-Process -FilePath dist/BeatSync/BeatSync.exe -ArgumentList "--verifica-qt","verifica_qt.txt" -Wait
           Get-Content verifica_qt.txt
           if (-not (Select-String -Path verifica_qt.txt -Pattern "^ok$" -Quiet)) { throw "Qt non funzionante nella base" }
+          Start-Process -FilePath dist/BeatSync/BeatSync.exe -ArgumentList "--verifica-audio","verifica_audio.txt" -Wait
+          Get-Content verifica_audio.txt
+          if (-not (Select-String -Path verifica_audio.txt -Pattern "^ok$" -Quiet)) { throw "Processo audio separato non funzionante" }
 
       - name: Pacchetto portatile
         shell: pwsh
@@ -348,6 +351,9 @@ jobs:
           dist/BeatSync.app/Contents/MacOS/BeatSync --verifica-qt verifica_qt.txt
           cat verifica_qt.txt
           grep -qx ok verifica_qt.txt || { echo "Qt non funzionante nella base"; exit 1; }
+          dist/BeatSync.app/Contents/MacOS/BeatSync --verifica-audio verifica_audio.txt
+          cat verifica_audio.txt
+          grep -qx ok verifica_audio.txt || { echo "Processo audio separato non funzionante"; exit 1; }
 
       - name: Verifica versione minima di macOS
         run: |

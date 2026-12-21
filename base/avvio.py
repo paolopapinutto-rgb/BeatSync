@@ -178,6 +178,11 @@ def avvia(argv=None):
         with open(argv[1], "w", encoding="utf-8") as f:
             f.write(esito)
         return 0
+    if len(argv) == 2 and argv[0] == "--verifica-audio":  # processo audio separato
+        carica(lambda: __import__("beatsync.audio_processo"))
+        from beatsync import audio_processo
+        audio_processo.verifica(argv[1])
+        return 0
     if len(argv) == 2 and argv[0] == "--verifica-ai":     # prova del modello AI
         carica(lambda: __import__("beatsync.ai"))
         from beatsync import ai

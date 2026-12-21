@@ -11,12 +11,17 @@ Niente gracchi (0.9.9, 0.9.10): la scheda audio lavora con un buffer di LATENZA 
 il minimo possibile, appena il programma calcola altro in sottofondo, i primi blocchi
 arrivano in ritardo e si sente gracchiare); l'audio entra con una dissolvenza di 10 ms
 all'avvio e ogni salto è una breve dissolvenza incrociata (niente «clic»).
+
+Dalla 0.9.11 con sounddevice l'audio suona in un processo separato (audio_processo):
+lì niente lo interrompe, qualsiasi cosa faccia il programma. Se il processo non parte
+o si ferma, si torna all'ascolto nel processo del programma, come prima.
 """
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import numpy as np
@@ -25,6 +30,10 @@ from .wavtags import write_wav
 
 
 class Player:
+    PROCESSO = True          # audio in un processo separato (se sounddevice c'è)
+    FINTO = False            # prove: processo con una scheda audio finta
+    LATENZA_PROCESSO = 0.2   # s di buffer nel processo audio (lì niente lo interrompe)
+
     def __init__(self):
         self._sd = None
         try:
@@ -50,6 +59,70 @@ class Player:
         self._pos0 = 0.0
         self._dur = 0.0
         self.backend = self._detect()
+        # processo audio separato
+        self._remoto = None
+        self._remoto_no = False      # non è partito: non si riprova
+        self._r_lock = threading.Lock()
+        self._r_gen = 0
+        self._r_play = False
+        self._r_attesa = 0.0
+        self._r_sr = 44100
+        self.motivo_locale = ""      # perché si suona nel processo del programma
+
+    # ------------------------------------------------------------ processo audio
+    def _usa_remoto(self):
+        """Il processo audio, avviato la prima volta; None se non si usa."""
+        if self.backend != "sounddevice" or not self.PROCESSO or self._remoto_no:
+            return None
+        from . import audio_processo
+        if not audio_processo.processo_disponibile():
+            return None
+        with self._r_lock:
+            if self._remoto is not None and not self._remoto.vivo:
+                self._spegni_remoto("il processo audio si è fermato")
+            if self._remoto is None and not self._remoto_no:
+                try:
+                    self._remoto = audio_processo.Remoto(self.LATENZA_PROCESSO, finto=self.FINTO)
+                except Exception as e:  # noqa: BLE001
+                    self._remoto_no = True
+                    self.motivo_locale = f"{type(e).__name__}: {e}"
+            return self._remoto
+
+    def prepara_processo(self):
+        """Avvia il processo audio in anticipo (all'apertura della finestra), così il
+        primo play non aspetta."""
+        try:
+            self._usa_remoto()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _spegni_remoto(self, motivo):
+        r, self._remoto = self._remoto, None
+        self._remoto_no = True
+        self._r_play = False
+        self.motivo_locale = str(motivo)
+        if r is not None:
+            try:
+                r.chiudi()
+            except Exception:  # noqa: BLE001
+                pass
+
+    @property
+    def in_processo(self):
+        """True se l'ascolto passa dal processo audio separato."""
+        return self._remoto is not None
+
+    def _r_stato(self, i):
+        r = self._remoto
+        return None if r is None or r.st is None else float(r.st[i])
+
+    def _r_manda(self, *msg):
+        try:
+            self._remoto.manda(*msg)
+            return True
+        except Exception as e:  # noqa: BLE001
+            self._spegni_remoto(e)
+            return False
 
     def _detect(self):
         if self._sd:
@@ -67,6 +140,19 @@ class Player:
 
     @property
     def playing(self):
+        if self._remoto is not None:
+            if not self._r_play:
+                return False
+            if not self._remoto.vivo:
+                self._spegni_remoto("il processo audio si è fermato")
+                return False
+            from .audio_processo import S_GEN, S_SUONA
+            if self._r_stato(S_GEN) != self._r_gen:
+                return True                       # comando non ancora eseguito
+            if self._r_stato(S_SUONA) != 1.0:
+                self._r_play = False
+                return False
+            return True
         if self._stream is not None:
             try:
                 return bool(self._stream.active)
@@ -83,6 +169,13 @@ class Player:
         """Posizione corrente (s) nel brano, o None se fermo."""
         if not self.playing:
             return None
+        if self._remoto is not None:
+            from .audio_processo import S_CAMPIONE, S_GEN, S_QUANDO
+            if self._r_stato(S_GEN) != self._r_gen:
+                return self._r_attesa             # play/salto/A/B non ancora eseguito
+            heard = (self._r_stato(S_CAMPIONE) / self._r_sr
+                     + (time.monotonic() - self._r_stato(S_QUANDO)))
+            return min(max(0.0, heard), self._dur)
         st = self._stream
         if st is not None:
             if self._swap is not None:               # scambio A/B non ancora eseguito
@@ -200,6 +293,20 @@ class Player:
             self._src = (full, sr, self._click)
             self._pos0 = 0.0
             self._dur = len(full) / sr
+            r = self._usa_remoto()
+            if r is not None:
+                try:
+                    self._r_gen += 1
+                    g = self._r_gen
+                    ad = r.desc(full, in_uso=(self._click,))
+                    kd = r.desc(self._click, in_uso=(full,))
+                    r.manda("play", g, ad, kd, sr, i0, self.click_gain)
+                    self._r_sr, self._r_attesa, self._r_play = sr, i0 / sr, True
+                    r.risposta(g)
+                    self._t_start = time.monotonic()
+                    return
+                except Exception as e:  # noqa: BLE001
+                    self._spegni_remoto(e)          # si suona qui, come prima
             self._play_stream(full, sr, i0)
             self._t_start = time.monotonic()
             return
@@ -229,6 +336,11 @@ class Player:
         gli altri motori riparte da lì. False se non si stava ascoltando."""
         if not self.playing:
             return False
+        if self._remoto is not None:
+            j = int(min(max(0.0, pos) * self._r_sr, max(0, self._dur * self._r_sr - 1)))
+            self._r_gen += 1
+            self._r_attesa = j / self._r_sr
+            return self._r_manda("seek", self._r_gen, j)
         if self._stream is not None and self._buf is not None:
             # come lo scambio A/B, ma sullo stesso audio: dissolvenza incrociata di 10 ms
             # dal punto di prima a quello nuovo (niente «clic» nel salto)
@@ -256,6 +368,25 @@ class Player:
         """A/B: continua l'ascolto con un altro audio (stesso brano, altra versione) da
         pos (s), senza fermare l'uscita audio. True se fatto; False se con questo motore
         o in questo momento non si può (chi chiama allora riparte con play())."""
+        if self._remoto is not None and self.playing and self._src is not None:
+            full = audio if prepared else self.prepare(audio)
+            prima = self._src[0]
+            if sr != self._r_sr or full.ndim != 2 or full.shape[1] != prima.shape[1]:
+                return False
+            j = int(min(max(0.0, pos) * sr, max(0, len(full) - 1)))
+            k = None if click is None else np.asarray(click, np.float32)
+            try:
+                ad = self._remoto.desc(full, in_uso=(k, prima, self._src[2]))
+                kd = self._remoto.desc(k, in_uso=(full, prima, self._src[2]))
+            except Exception as e:  # noqa: BLE001
+                self._spegni_remoto(e)
+                return False
+            self._src = (full, sr, k)
+            self._click = k
+            self._dur = len(full) / sr
+            self._r_gen += 1
+            self._r_attesa = j / sr
+            return self._r_manda("switch", self._r_gen, ad, kd, j)
         if not self.playing or self._stream is None or self._buf is None:
             return False
         full = audio if prepared else self.prepare(audio)
@@ -272,6 +403,16 @@ class Player:
     def set_click(self, click):
         """Nuovo metronomo durante l'ascolto (griglia corretta), senza fermarsi. True se
         fatto subito (sounddevice); False con gli altri motori."""
+        if self._remoto is not None and self._src is not None:
+            k = None if click is None else np.asarray(click, np.float32)
+            try:
+                kd = self._remoto.desc(k, in_uso=(self._src[0],))
+            except Exception as e:  # noqa: BLE001
+                self._spegni_remoto(e)
+                return False
+            self._click = k
+            self._src = (self._src[0], self._src[1], k)
+            return self._r_manda("click", kd)
         if self._stream is None or self._buf is None:
             return False
         self._click = None if click is None else np.asarray(click, np.float32)
@@ -283,8 +424,14 @@ class Player:
         """Volume del metronomo durante l'ascolto. True se cambia subito (sounddevice);
         False se con questo motore bisogna ripartire perché si senta."""
         self.click_gain = float(gain)
+        if self._remoto is not None:
+            return self._r_manda("gain", self.click_gain)
         return self._stream is not None
     def stop(self):
+        if self._remoto is not None and self._r_play:
+            self._r_gen += 1
+            self._r_play = False
+            self._r_manda("stop", self._r_gen)
         if self._stream is not None:
             try:
                 self._stream.abort()

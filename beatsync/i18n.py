@@ -623,6 +623,10 @@ _P = [
     (r"splice \(Rubber Band non riuscito(.*)\)", r"splice (Rubber Band failed\1)"),
     (r"giradischi", r"turntable"),
     (r"Apri brani: parto da (.+)", r"Open tracks: starting from \1"),
+    (r"Ascolto in un processo separato: niente gracchi",
+     r"Playback in a separate process: no crackles"),
+    (r"Ascolto nel programma \(il processo audio non è partito: (.+)\)",
+     r"Playback in the program (the audio process did not start: \1)"),
     (r"Apri cartella: parto da (.+)", r"Open folder: starting from \1"),
     (r"Esporta tutti: salvo in (.+)", r"Export all: saving to \1"),
     # AI

@@ -289,6 +289,8 @@ class App:
         self.ascolto = Ascolto(post=lambda fn: self.ui_q.put(("call", fn)),
                                on_change=self._ascolto_changed,
                                on_status=self._ascolto_status)
+        # processo audio separato avviato subito (0.9.11): il primo play è pronto
+        threading.Thread(target=self.ascolto.player.prepara_processo, daemon=True).start()
 
         self.jobs = queue.Queue()
         self.ui_q = queue.Queue()

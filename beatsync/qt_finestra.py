@@ -230,6 +230,18 @@ class Finestra(QMainWindow):
         if not find_tool("ffmpeg"):
             self.log("⚠ ffmpeg non trovato: posso aprire solo file WAV.")
         QTimer.singleShot(3000, self.cerca_aggiornamenti)
+        threading.Thread(target=self._avvia_audio, daemon=True,
+                         name="BeatSync-avvio-audio").start()
+
+    def _avvia_audio(self):
+        """Avvia subito il processo audio separato (0.9.11), così il primo play è pronto."""
+        p = self.player
+        p.prepara_processo()
+        if p.in_processo:
+            self.ui_q.put(("log", "Ascolto in un processo separato: niente gracchi"))
+        elif p.motivo_locale:
+            self.ui_q.put(("log", "Ascolto nel programma (il processo audio non è partito: "
+                                  f"{p.motivo_locale})"))
 
     # ============================================================ costruzione
     def _costruisci(self):

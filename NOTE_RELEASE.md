@@ -11,6 +11,12 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 
 > **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
 
+### Novità della 0.9.11
+- **L'audio suona in un processo separato**, che fa solo quello: l'analisi dei brani, la preparazione dell'A/B, la forma d'onda e il resto del programma non possono più interromperlo, quindi niente più gracchi o inciampi. Play, salti, A/B e metronomo funzionano come prima. All'avvio il registro scrive «Ascolto in un processo separato: niente gracchi».
+- Se il processo audio non dovesse partire, BeatSync suona come prima e lo scrive nel registro con il motivo.
+- Consigliato installare il pacchetto completo (Setup o zip) almeno una volta: con l'aggiornamento leggero su una base vecchia funziona lo stesso, ma la base nuova è stata provata apposta per il processo audio.
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.10
 - **Niente gracchi durante l'ascolto**: mentre suona, la forma d'onda e la panoramica restano disegnate e si muove solo la linea dell'ascolto (prima si ridisegnava tutto 25 volte al secondo e l'audio restava senza dati). Il buffer della scheda audio passa a 0,25 s.
 - **Cartelle in Informazioni → Impostazioni**: *Apri brani parte da* (la cartella da cui partire a ogni avvio; senza, si riparte dall'ultima usata, e finché il programma resta aperto vale sempre l'ultima) e *Salva i brani esportati in* (senza, accanto al brano originale). Con una cartella di destinazione «Esporta» la propone e «Esporta tutti» salva lì senza chiedere.
