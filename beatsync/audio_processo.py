@@ -82,7 +82,9 @@ class _FintoSD:
 
     class OutputStream:
         def __init__(self, samplerate, channels, dtype, callback, latency,
-                     finished_callback=None):
+                     finished_callback=None, device=None):
+            if device == "__occupata__":
+                raise RuntimeError("Device unavailable [PaErrorCode -9985]")
             self.cb, self.ch, self.fine = callback, channels, finished_callback
             self.active, self._stop = False, False
 
@@ -108,6 +110,21 @@ class _FintoSD:
 
         def close(self):
             pass
+
+
+def _uscita(sd, nome):
+    """Indice dell'uscita audio con questo nome (tra quelle del sistema audio
+    predefinito), o None per quella predefinita."""
+    if not nome:
+        return None
+    try:
+        api = sd.default.hostapi
+        for i, d in enumerate(sd.query_devices()):
+            if d["name"] == nome and d["max_output_channels"] > 0 and d["hostapi"] == api:
+                return i
+    except Exception:
+        pass
+    return None
 
 
 def servi(conn, desc_stato, latenza, finto):
@@ -220,7 +237,7 @@ def servi(conn, desc_stato, latenza, finto):
         tipo = msg[0]
         try:
             if tipo == "play":
-                _, gen, adesc, kdesc, sr, i0, gain = msg
+                _, gen, adesc, kdesc, sr, i0, gain, uscita = msg
                 ferma()
                 buf = apri(adesc)
                 S.update(buf=buf, click=apri(kdesc), idx=int(i0), swap=None, gain=float(gain),
@@ -230,12 +247,18 @@ def servi(conn, desc_stato, latenza, finto):
                 st[S_QUANDO] = time.monotonic() + latenza
                 tok = object()
                 S["tok"] = tok
-                s = sd.OutputStream(samplerate=sr, channels=buf.shape[1], dtype="float32",
-                                    callback=callback, latency=latenza,
-                                    finished_callback=finito_per(tok))
-                S["stream"] = s
-                st[S_SUONA] = 1.0
-                s.start()
+                try:
+                    kw = {"device": uscita if finto else _uscita(sd, uscita)}
+                    s = sd.OutputStream(samplerate=sr, channels=buf.shape[1], dtype="float32",
+                                        callback=callback, latency=latenza,
+                                        finished_callback=finito_per(tok), **kw)
+                    S["stream"] = s
+                    st[S_SUONA] = 1.0
+                    s.start()
+                except Exception as e:
+                    ferma()            # la scheda non si apre (occupata da un altro programma?)
+                    conn.send(("scheda", gen, "%s" % e))
+                    continue
                 conn.send(("ok", gen))
             elif tipo == "seek":
                 _, gen, j = msg
@@ -276,6 +299,11 @@ def servi(conn, desc_stato, latenza, finto):
 
 servi(CONN, DESC_STATO, LATENZA, FINTO)
 '''
+
+
+class SchedaOccupata(RuntimeError):
+    """La scheda audio non si apre: di solito è occupata da un altro programma (un
+    programma DJ con driver ASIO o WASAPI esclusivo, per esempio Traktor)."""
 
 
 class _Memoria:
@@ -355,6 +383,7 @@ class Remoto:
         self.proc.start()
         figlio.close()
         self._lock = threading.Lock()
+        self._lock_mem = threading.RLock()   # la copia in anticipo arriva da un altro thread
         self._mem = {}           # id(array) -> [array, shm, desc, ultimo uso]
         self.latenza = float(latenza)
         if not self.conn.poll(timeout):
@@ -388,6 +417,8 @@ class Remoto:
             msg = self.conn.recv()
             if msg[0] == "ok" and msg[1] == gen:
                 return
+            if msg[0] == "scheda" and msg[1] == gen:
+                raise SchedaOccupata(msg[2])
             if msg[0] == "errore":
                 raise RuntimeError(msg[1])
         raise RuntimeError("il processo audio non conferma il play")
@@ -396,6 +427,10 @@ class Remoto:
         """Nome e forma della copia di arr in memoria condivisa (la crea la prima volta)."""
         if arr is None:
             return None
+        with self._lock_mem:
+            return self._desc(arr, in_uso)
+
+    def _desc(self, arr, in_uso):
         k = id(arr)
         v = self._mem.get(k)
         if v is not None and v[0] is arr:
@@ -457,7 +492,7 @@ def verifica(path_esito):
         r = Remoto(finto=True, timeout=60)
         try:
             a = np.full((2000, 2), 0.25, np.float32)
-            r.manda("play", 1, r.desc(a), None, 1000, 0, 0.0)
+            r.manda("play", 1, r.desc(a), None, 1000, 0, 0.0, "")
             r.risposta(1, timeout=20)
             fine = time.monotonic() + 20
             while time.monotonic() < fine and abs(r.st[S_PROVA] - 0.25) > 1e-6:

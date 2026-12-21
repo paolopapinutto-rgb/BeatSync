@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.11). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.12). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.11 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.12 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.11, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.12, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,11 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.12", "<b>Uscita audio</b> a scelta in Informazioni → Impostazioni. Se la scheda è occupata "
+                        "da un altro programma (Traktor con driver ASIO o WASAPI esclusivo) un messaggio lo dice "
+                        "e il pulsante «Cambia uscita» porta alla scelta. Mentre l'audio si prepara, la scritta "
+                        "<b>«PREPARO L'ASCOLTO»</b> lampeggia sopra la forma d'onda; l'audio pronto passa subito "
+                        "al processo dell'ascolto, così il play parte prima."],
              ["0.9.11", "<b>L'audio suona in un processo separato</b>: niente lo interrompe, qualsiasi cosa "
                         "stia facendo il programma (analisi, A/B, forma d'onda). Il registro all'avvio dice "
                         "«Ascolto in un processo separato»."],
@@ -216,7 +221,8 @@ s += [P("2. La finestra", h2),
               "<b>Informazioni</b>, con due schede. <i>Informazioni</i>: versione, <b>Apri la guida (PDF)</b> (questa "
               "guida, sempre quella della versione installata), «Cerca aggiornamenti», la pagina su GitHub, i "
               "programmi con cui è fatto BeatSync e la licenza. <i>Impostazioni</i>: <b>tema</b> scuro o chiaro (la "
-              "scelta resta), le <b>cartelle</b> (da dove parte «Apri brani» a ogni avvio; dove salvare i brani "
+              "scelta resta), l'<b>uscita audio</b> (su quale scheda suona BeatSync: utile se un programma DJ come "
+              "Traktor tiene occupata quella predefinita), le <b>cartelle</b> (da dove parte «Apri brani» a ogni avvio; dove salvare i brani "
               "esportati: «Esporta» la propone, «Esporta tutti» salva lì senza chiedere), <b>finestra</b> Nuova o Classica (Classica riapre BeatSync con la finestra delle versioni "
               "precedenti; da lì Info → «Prova la finestra nuova» per tornare) e la casella <b>Ricevi le build di "
               "prova</b>: accesa, «Cerca aggiornamenti» propone anche le versioni di prova (pre-release su GitHub). "

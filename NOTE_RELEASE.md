@@ -11,6 +11,13 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 
 > **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
 
+### Novità della 0.9.12
+- **Uscita audio a scelta**: in Informazioni → Impostazioni scegli su quale scheda suona BeatSync (di base quella predefinita del sistema).
+- **Scheda occupata**: se un altro programma tiene la scheda tutta per sé (per esempio Traktor con driver ASIO o WASAPI esclusivo), invece di non suonare BeatSync lo dice chiaramente e con **«Cambia uscita»** porta alla scelta dell'uscita.
+- **Avviso mentre prepara l'ascolto**: la scritta «⏳ PREPARO L'ASCOLTO…» lampeggia, grande, sopra la forma d'onda finché l'audio non parte.
+- **Play più pronto**: l'audio preparato passa subito al processo dell'ascolto, invece che al momento del play.
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.11
 - **L'audio suona in un processo separato**, che fa solo quello: l'analisi dei brani, la preparazione dell'A/B, la forma d'onda e il resto del programma non possono più interromperlo, quindi niente più gracchi o inciampi. Play, salti, A/B e metronomo funzionano come prima. All'avvio il registro scrive «Ascolto in un processo separato: niente gracchi».
 - Se il processo audio non dovesse partire, BeatSync suona come prima e lo scrive nel registro con il motivo.

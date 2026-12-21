@@ -321,12 +321,38 @@ class Onda(_Disegnata):
         return True
 
     def _disegna_testina(self, p):
-        """La linea dell'ascolto."""
+        """La linea dell'ascolto; mentre l'audio si prepara, l'avviso lampeggiante."""
         pa = self.f.posizione_ascolto()
         if pa is not None:
             xp = float(self.t2x(pa))
             p.setPen(QPen(QColor(qt_tema.colori()["accento"]), 2))
             p.drawLine(QPointF(xp, 0), QPointF(xp, self.height()))
+        asc = getattr(self.f, "ascolto", None)
+        if asc is not None and asc.in_preparazione:
+            self._avviso(p, T("⏳  PREPARO L'ASCOLTO…"))
+
+    def _avviso(self, p, testo):
+        """Scritta grande arancio che lampeggia (si accende e si spegne piano)."""
+        c = qt_tema.colori()
+        a = 0.35 + 0.65 * (0.5 + 0.5 * np.cos(time.monotonic() * 2 * np.pi / 1.2))
+        f = QFont(p.font())
+        f.setPixelSize(26)
+        f.setBold(True)
+        p.setFont(f)
+        r = p.fontMetrics().boundingRect(testo)
+        w, h = r.width() + 48, r.height() + 22
+        box = QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h)
+        fondo = QColor(c["grafico"])
+        fondo.setAlphaF(0.88)
+        p.setPen(Qt.NoPen)
+        p.setBrush(fondo)
+        p.drawRoundedRect(box, 10, 10)
+        col = QColor(c["accento"])
+        col.setAlphaF(a)
+        p.setPen(QPen(col, 2))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(box, 10, 10)
+        p.drawText(box, Qt.AlignCenter, testo)
 
     # ------------------------------------------------------------ mouse
     def mousePressEvent(self, e):

@@ -216,7 +216,9 @@ class Finestra(QMainWindow):
         # ascolto (audio pronto, A/B e correzioni senza fermarsi: ascolto.py)
         self.ascolto = Ascolto(post=lambda fn: self.ui_q.put(("call", fn)),
                                on_change=self._ascolto_cambiato,
-                               on_status=self._ascolto_stato)
+                               on_status=self._ascolto_stato,
+                               on_errore=self._scheda_occupata)
+        self.ascolto.player.uscita = config.load_value("uscita_audio", "") or ""
         self._led_stato = None
         self._costruisci()
         self.setAcceptDrops(True)
@@ -560,6 +562,8 @@ class Finestra(QMainWindow):
         except queue.Empty:
             pass
         self._aggiorna_ascolto()
+        if self.ascolto.in_preparazione:      # avviso lampeggiante sopra l'onda
+            self.onda.testina()
         if self._active > 0 and self._job_t0 is not None:
             el = int(time.monotonic() - self._job_t0)
             if el >= 2:
@@ -1540,6 +1544,31 @@ class Finestra(QMainWindow):
             self._led_stato = None
         self.ridisegna()
 
+    def _scheda_occupata(self, testo):
+        """La scheda audio non si apre: messaggio chiaro e invito a cambiare uscita."""
+        self.log("⚠ " + testo)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(T("Ascolto"))
+        box.setText(T(testo))
+        box.addButton(T("Cambia uscita"), QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Close)
+        box.exec()
+        b = box.clickedButton()
+        if b is not None and box.buttonRole(b) == QMessageBox.AcceptRole:
+            self.info(1)
+
+    def _cambia_uscita(self, nome):
+        """Uscita audio scelta nelle impostazioni: vale subito (se si sta ascoltando,
+        si riparte dallo stesso punto sulla nuova uscita)."""
+        self.player.uscita = nome or ""
+        if self.player.playing:
+            pos = self.player.position()
+            t, synced = self.play_track, self.play_synced
+            self.ascolto.stop()
+            if t is not None and pos is not None:
+                self.ascolto.play(t, synced, pos)
+
     def _ascolto_stato(self, testo):
         if testo and testo.startswith("✗"):
             self.log(testo)
@@ -1681,6 +1710,7 @@ class Finestra(QMainWindow):
         from .qt_info import FinestraInfo
         d = FinestraInfo(self, scheda)
         d.tema_cambiato.connect(self.cambia_tema)
+        d.uscita_cambiata.connect(self._cambia_uscita)
         d.cerca_aggiornamenti.connect(lambda: self.cerca_aggiornamenti(a_mano=True))
 
         def classica():

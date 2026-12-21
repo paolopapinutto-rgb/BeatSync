@@ -14,7 +14,7 @@ import sys
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
                                QWidget)
 
@@ -105,6 +105,7 @@ class FinestraInfo(QDialog):
     """Informazioni e Impostazioni. Chi la apre collega i segnali."""
 
     tema_cambiato = Signal(str)          # "scuro" / "chiaro"
+    uscita_cambiata = Signal(str)        # nome dell'uscita audio ("" = predefinita)
     finestra_classica = Signal()
     cerca_aggiornamenti = Signal()
 
@@ -218,6 +219,23 @@ class FinestraInfo(QDialog):
                              "etichetta"))
 
         lay.addWidget(_separatore())
+        lay.addWidget(_label(T("Uscita audio"), "sezione"))
+        from .player import uscite
+        self.cmb_uscita = QComboBox()
+        self.cmb_uscita.addItem(T("Predefinita del sistema"), "")
+        attuale = config.load_value("uscita_audio", "") or ""
+        nomi = uscite()
+        if attuale and attuale not in nomi:
+            nomi.append(attuale)               # scheda scollegata: la scelta resta
+        for n in nomi:
+            self.cmb_uscita.addItem(n, n)
+        self.cmb_uscita.setCurrentIndex(max(0, self.cmb_uscita.findData(attuale)))
+        self.cmb_uscita.currentIndexChanged.connect(self._uscita)
+        lay.addWidget(self.cmb_uscita)
+        lay.addWidget(_label(T("Se un programma DJ (per esempio Traktor) tiene occupata la "
+                               "scheda, fai suonare BeatSync su un'altra uscita."), "etichetta"))
+
+        lay.addWidget(_separatore())
         lay.addWidget(_label(T("Cartelle"), "sezione"))
         self.cartelle = {}
         for chiave, titolo, vuota, scelta in (
@@ -257,6 +275,11 @@ class FinestraInfo(QDialog):
         w = QWidget()
         w.setLayout(lay)
         return w
+
+    def _uscita(self, _i):
+        nome = self.cmb_uscita.currentData() or ""
+        config.save_value("uscita_audio", nome)
+        self.uscita_cambiata.emit(nome)
 
     def _mostra(self, chiave):
         percorso, b_togli, vuota = self.cartelle[chiave]

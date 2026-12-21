@@ -680,3 +680,49 @@ def types_brano(path):
     return types.SimpleNamespace(error=None, name=path.name,
                                  default_output=lambda cartella=None: os.path.join(
                                      cartella or str(path.parent), "uno_sync.wav"))
+
+
+def test_scheda_occupata_e_uscita_audio(app, monkeypatch, tmp_path):
+    """Scheda occupata (Traktor): messaggio chiaro con «Cambia uscita», che apre la scheda
+    Impostazioni con la scelta dell'uscita audio. Mentre l'audio si prepara, l'avviso
+    lampeggiante sopra l'onda."""
+    from beatsync import config, qt_finestra
+    from PySide6.QtWidgets import QDialog, QMessageBox
+    src = _brano(tmp_path, bars=8)
+    w = _finestra(app, monkeypatch, "it")
+    try:
+        w.aggiungi([str(src)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        aperte = []
+
+        def finto_box_exec(box):
+            aperte.append(box.text())
+            for b in box.buttons():
+                if b.text() == "Cambia uscita":
+                    box._cliccato = b
+            return 0
+        monkeypatch.setattr(QMessageBox, "exec", finto_box_exec)
+        monkeypatch.setattr(QMessageBox, "clickedButton", lambda box: box._cliccato)
+        schede = []
+
+        def finto_info_exec(d):
+            schede.append(d.schede.currentIndex())
+            assert d.cmb_uscita.count() >= 1
+            assert d.cmb_uscita.itemData(0) == ""
+            return 0
+        monkeypatch.setattr(QDialog, "exec", finto_info_exec)
+        w._scheda_occupata("La scheda audio predefinita è occupata da un altro programma "
+                           "(per esempio Traktor)")
+        assert aperte and "Traktor" in aperte[0] and schede == [1]
+        # uscita scelta: vale per il lettore
+        w._cambia_uscita("Casse")
+        assert w.player.uscita == "Casse"
+        # avviso lampeggiante mentre l'audio si prepara
+        w.ascolto.in_preparazione = True
+        w.onda.testina()
+        _pump(app, at_least=0.1)
+        _shot(w, "prepara_ascolto")
+        w.ascolto.in_preparazione = False
+    finally:
+        config.save_value("uscita_audio", "")
+        w.close()

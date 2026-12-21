@@ -29,6 +29,31 @@ import numpy as np
 from .wavtags import write_wav
 
 
+from .audio_processo import SchedaOccupata  # noqa: E402
+
+
+def uscite():
+    """Nomi delle uscite audio (del sistema audio predefinito: su Windows MME, sul Mac
+    Core Audio). [] se sounddevice non c'è."""
+    try:
+        import sounddevice as sd
+        api = sd.default.hostapi
+        nomi = []
+        for d in sd.query_devices():
+            if d["max_output_channels"] > 0 and d["hostapi"] == api and d["name"] not in nomi:
+                nomi.append(d["name"])
+        return nomi
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def messaggio_scheda(uscita, errore):
+    quale = f"«{uscita}»" if uscita else "predefinita"
+    return (f"La scheda audio {quale} è occupata da un altro programma (per esempio Traktor) "
+            f"o non è disponibile. Chiudi l'altro programma oppure scegli un'altra uscita in "
+            f"Informazioni → Impostazioni → Uscita audio. ({errore})")
+
+
 class Player:
     PROCESSO = True          # audio in un processo separato (se sounddevice c'è)
     FINTO = False            # prove: processo con una scheda audio finta
@@ -68,6 +93,7 @@ class Player:
         self._r_attesa = 0.0
         self._r_sr = 44100
         self.motivo_locale = ""      # perché si suona nel processo del programma
+        self.uscita = ""             # nome dell'uscita audio ("" = quella predefinita)
 
     # ------------------------------------------------------------ processo audio
     def _usa_remoto(self):
@@ -87,6 +113,18 @@ class Player:
                     self._remoto_no = True
                     self.motivo_locale = f"{type(e).__name__}: {e}"
             return self._remoto
+
+    def precarica(self, audio, click=None):
+        """Mette subito l'audio pronto (e il metronomo) nella memoria del processo audio,
+        così il play non deve copiarlo e parte subito. Si chiama dal thread che prepara
+        l'ascolto."""
+        try:
+            r = self._usa_remoto()
+            if r is not None:
+                r.desc(audio, in_uso=(click,))
+                r.desc(click, in_uso=(audio,))
+        except Exception:  # noqa: BLE001
+            pass
 
     def prepara_processo(self):
         """Avvia il processo audio in anticipo (all'apertura della finestra), così il
@@ -262,9 +300,19 @@ class Player:
             if n < frames:
                 raise sd.CallbackStop
 
-        self._stream = sd.OutputStream(samplerate=sr, channels=seg.shape[1], dtype="float32",
-                                       callback=callback, latency=self.LATENZA)
-        self._stream.start()
+        kw = {}
+        if self.uscita and hasattr(sd, "query_devices"):
+            i = _indice_uscita(sd, self.uscita)
+            if i is not None:
+                kw["device"] = i
+        try:
+            self._stream = sd.OutputStream(samplerate=sr, channels=seg.shape[1],
+                                           dtype="float32", callback=callback,
+                                           latency=self.LATENZA, **kw)
+            self._stream.start()
+        except Exception as e:  # noqa: BLE001
+            self._stream = None
+            raise SchedaOccupata(messaggio_scheda(self.uscita, e)) from e
 
     @staticmethod
     def prepare(audio):
@@ -300,11 +348,14 @@ class Player:
                     g = self._r_gen
                     ad = r.desc(full, in_uso=(self._click,))
                     kd = r.desc(self._click, in_uso=(full,))
-                    r.manda("play", g, ad, kd, sr, i0, self.click_gain)
+                    r.manda("play", g, ad, kd, sr, i0, self.click_gain, self.uscita)
                     self._r_sr, self._r_attesa, self._r_play = sr, i0 / sr, True
                     r.risposta(g)
                     self._t_start = time.monotonic()
                     return
+                except SchedaOccupata as e:
+                    self._r_play = False            # il processo va: è la scheda che non si apre
+                    raise SchedaOccupata(messaggio_scheda(self.uscita, e)) from e
                 except Exception as e:  # noqa: BLE001
                     self._spegni_remoto(e)          # si suona qui, come prima
             self._play_stream(full, sr, i0)
@@ -458,3 +509,15 @@ class Player:
             except OSError:
                 pass  # su Windows può essere ancora in uso: verrà rimosso dopo
             self._tmp = None
+
+
+def _indice_uscita(sd, nome):
+    """Indice dell'uscita con quel nome nel sistema audio predefinito, o None."""
+    try:
+        api = sd.default.hostapi
+        for i, d in enumerate(sd.query_devices()):
+            if d["name"] == nome and d["max_output_channels"] > 0 and d["hostapi"] == api:
+                return i
+    except Exception:  # noqa: BLE001
+        pass
+    return None

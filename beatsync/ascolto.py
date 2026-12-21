@@ -22,7 +22,7 @@ import traceback
 import numpy as np
 
 from . import effects
-from .player import Player
+from .player import Player, SchedaOccupata
 from .session import FX_FIELDS, click_track
 
 
@@ -64,11 +64,14 @@ def griglia(t, synced):
 class Ascolto:
     ATTESA_ALTRA = 1.0     # s dopo il play prima di preparare l'altra versione per l'A/B
 
-    def __init__(self, post, on_change=None, on_status=None, player=None):
+    def __init__(self, post, on_change=None, on_status=None, player=None, on_errore=None):
         self.player = player if player is not None else Player()
         self.post = post
         self.on_change = on_change or (lambda: None)
         self.on_status = on_status or (lambda testo: None)
+        # la scheda audio non si apre (occupata da un altro programma): la finestra lo dice
+        self.on_errore = on_errore or (lambda testo: self.on_status("✗ " + testo))
+        self.in_preparazione = False   # play chiesto, audio ancora da preparare (avviso)
         self.track = None          # brano che si sta ascoltando
         self.synced = False        # versione che si sta ascoltando
         self.led_grid = None       # (tempi, «1») della griglia che si sente, per la lucina
@@ -100,7 +103,9 @@ class Ascolto:
         if not self.busy:
             self.on_status(None)
         if err is not None:
+            self.in_preparazione = False
             self.on_status(f"✗ Ascolto: {err[0]}")
+            self.on_change()
             return
         if done:
             done(res)
@@ -143,6 +148,10 @@ class Ascolto:
         else:
             times, down = griglia(t, synced)
             click = click_track(len(y), t.sr, times, down, gain=1.0) if len(times) else None
+        # subito nella memoria del processo audio: il play non dovrà copiarlo
+        precarica = getattr(self.player, "precarica", None)
+        if precarica is not None:
+            precarica(y, click)
         return ka, y, kc, click
 
     def _metti(self, t, synced, res):
@@ -167,6 +176,7 @@ class Ascolto:
             self._suona(t, synced, pronto[0], pronto[1], start)
             return
         self.player.stop()
+        self.in_preparazione = True
         self.on_change()
         ka, kc = chiave_audio(t, synced), chiave_click(t, synced)
 
@@ -177,8 +187,14 @@ class Ascolto:
         self._in_corsia("Preparo l'ascolto…", lambda: self._prepara(t, synced, ka, kc), done)
 
     def _suona(self, t, synced, y, click, start):
-        self.player.play(y, t.sr, start, prepared=True, click=click,
-                         click_gain=self.click_gain)
+        self.in_preparazione = False
+        try:
+            self.player.play(y, t.sr, start, prepared=True, click=click,
+                             click_gain=self.click_gain)
+        except SchedaOccupata as e:
+            self.on_change()
+            self.on_errore(str(e))
+            return
         self._segna(t, synced)
         self.on_change()
         self.prepara_altra()
@@ -194,6 +210,7 @@ class Ascolto:
 
     def stop(self):
         self._gen += 1
+        self.in_preparazione = False
         self.player.stop()
         self.on_change()
 

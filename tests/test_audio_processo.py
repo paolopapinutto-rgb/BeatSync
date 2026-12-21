@@ -121,3 +121,84 @@ def test_memoria_condivisa_liberata(monkeypatch):
     for n in nomi:
         with pytest.raises(FileNotFoundError):
             shared_memory.SharedMemory(name=n)
+
+
+def test_scheda_occupata_dal_processo(monkeypatch):
+    """La scheda non si apre (Traktor la tiene): messaggio chiaro, il processo resta."""
+    from beatsync.player import SchedaOccupata
+    p = _player(monkeypatch)
+    sr = 1000
+    a = Player.prepare(np.full(5 * sr, 0.25, np.float32))
+    try:
+        p.uscita = "__occupata__"
+        with pytest.raises(SchedaOccupata) as e:
+            p.play(a, sr, 0.0, prepared=True)
+        assert "Traktor" in str(e.value) and "Uscita audio" in str(e.value)
+        assert p.in_processo and not p.playing
+        p.uscita = ""                      # un'altra uscita: suona
+        p.play(a, sr, 0.0, prepared=True)
+        assert _aspetta(lambda: abs(p._remoto.st[ap.S_PROVA] - 0.25) < 1e-6)
+    finally:
+        p.stop()
+        if p._remoto is not None:
+            p._remoto.chiudi()
+
+
+def test_audio_pronto_in_anticipo(monkeypatch):
+    """precarica: l'audio va nella memoria del processo prima del play (che non copia più)."""
+    p = _player(monkeypatch)
+    sr = 1000
+    a = Player.prepare(np.full(5 * sr, 0.25, np.float32))
+    k = np.zeros(5 * sr, np.float32)
+    try:
+        p.precarica(a, k)
+        assert len(p._remoto._mem) == 2
+        copie = []
+        vera = ap._Memoria
+        monkeypatch.setattr(ap, "_Memoria", lambda n: copie.append(n) or vera(n))
+        p.play(a, sr, 0.0, prepared=True, click=k)
+        assert copie == [] and p.playing
+    finally:
+        p.stop()
+        if p._remoto is not None:
+            p._remoto.chiudi()
+
+
+def test_scheda_occupata_nel_programma(monkeypatch):
+    """Anche suonando nel programma, la scheda che non si apre dà il messaggio chiaro."""
+    from beatsync.player import SchedaOccupata
+
+    class SD:
+        def query_devices(self):
+            return []
+
+        class OutputStream:
+            def __init__(self, **kw):
+                raise RuntimeError("Device unavailable [PaErrorCode -9985]")
+    p = Player()
+    p._sd, p.backend = SD(), "sounddevice"
+    with pytest.raises(SchedaOccupata) as e:
+        p.play(np.zeros(2000, np.float32), 1000, 0.0)
+    assert "Traktor" in str(e.value)
+
+
+def test_ascolto_avvisa_la_finestra(monkeypatch):
+    """Ascolto: la scheda occupata arriva alla finestra (on_errore), niente eccezioni."""
+    import types
+    from beatsync import ascolto as mod
+    from beatsync.player import SchedaOccupata
+
+    class P:
+        playing = False
+
+        def play(self, *a, **k):
+            raise SchedaOccupata("occupata")
+
+        def stop(self):
+            pass
+    errori = []
+    a = mod.Ascolto(post=lambda fn: fn(), player=P(), on_errore=errori.append)
+    a.in_preparazione = True
+    t = types.SimpleNamespace(sr=1000)
+    a._suona(t, False, np.zeros((10, 1), np.float32), None, 0.0)
+    assert errori == ["occupata"] and not a.in_preparazione

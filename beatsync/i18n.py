@@ -360,6 +360,12 @@ EN = {
     "Realizzato con": "Built with", "Aspetto": "Appearance", "TEMA": "THEME",
     "Scuro": "Dark", "Chiaro": "Light", "Finestra": "Window", "Nuova": "New",
     "Classica": "Classic",
+    "Uscita audio": "Audio output", "Predefinita del sistema": "System default",
+    "Se un programma DJ (per esempio Traktor) tiene occupata la scheda, fai suonare BeatSync "
+    "su un'altra uscita.": "If a DJ program (for example Traktor) keeps the audio device busy, "
+                          "let BeatSync play on another output.",
+    "Cambia uscita": "Change output",
+    "⏳  PREPARO L'ASCOLTO…": "⏳  PREPARING PLAYBACK…",
     "Cartelle": "Folders", "Apri brani parte da": "Open tracks starts from",
     "Salva i brani esportati in": "Save exported tracks to",
     "l'ultima cartella usata": "the last folder used",
@@ -623,6 +629,13 @@ _P = [
     (r"splice \(Rubber Band non riuscito(.*)\)", r"splice (Rubber Band failed\1)"),
     (r"giradischi", r"turntable"),
     (r"Apri brani: parto da (.+)", r"Open tracks: starting from \1"),
+    (r"La scheda audio (.+) è occupata da un altro programma \(per esempio Traktor\) o non è "
+     r"disponibile\. Chiudi l'altro programma oppure scegli un'altra uscita in Informazioni → "
+     r"Impostazioni → Uscita audio\. \((.*)\)",
+     lambda m: f"The {'default' if m[1] == 'predefinita' else m[1]} audio device is busy with "
+               f"another program (for example Traktor) or not available. Close the other program "
+               f"or choose another output in About → Settings → Audio output. ({m[2]})"),
+    (r"⚠ (.+)", lambda m: "⚠ " + T(m[1])),
     (r"Ascolto in un processo separato: niente gracchi",
      r"Playback in a separate process: no crackles"),
     (r"Ascolto nel programma \(il processo audio non è partito: (.+)\)",
