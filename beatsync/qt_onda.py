@@ -53,8 +53,8 @@ def _font_piccolo(p):
 
 class _Disegnata(QWidget):
     """Widget che tiene pronto il proprio disegno: update() ridisegna tutto, testina()
-    solo la linea dell'ascolto sopra il disegno già pronto (finché non cambiano vista,
-    brano o dimensioni, e al massimo per VITA secondi)."""
+    solo la linea dell'ascolto sopra il disegno già pronto (finché nessuno chiama update()
+    e non cambiano vista, brano o dimensioni; al massimo per VITA secondi)."""
 
     VITA = 1.0
 
@@ -63,12 +63,21 @@ class _Disegnata(QWidget):
         self._cache = None
         self._cache_key = None
         self._cache_t = 0.0
-        self._solo_testina = False
+        self._sporco = True
         self._fondo_ok = False
 
+    def update(self, *a):
+        """Qualcosa è cambiato: al prossimo disegno si rifà tutto."""
+        self._sporco = True
+        super().update(*a)
+
+    def repaint(self, *a):
+        self._sporco = True
+        super().repaint(*a)
+
     def testina(self):
-        self._solo_testina = True
-        self.update()
+        """Solo la linea dell'ascolto si è mossa."""
+        super().update()
 
     def _chiave(self):
         return (tuple(self.f.view), id(self.f.cur), bool(self.f.synced))
@@ -77,8 +86,8 @@ class _Disegnata(QWidget):
         dpr = self.devicePixelRatioF()
         key = self._chiave() + (self.width(), self.height(), dpr)
         ora = time.monotonic()
-        if not (self._solo_testina and self._cache is not None and key == self._cache_key
-                and ora - self._cache_t < self.VITA):
+        if (self._sporco or self._cache is None or key != self._cache_key
+                or ora - self._cache_t >= self.VITA):
             pm = QPixmap(max(1, int(round(self.width() * dpr))),
                          max(1, int(round(self.height() * dpr))))
             pm.setDevicePixelRatio(dpr)
@@ -88,7 +97,7 @@ class _Disegnata(QWidget):
             finally:
                 q.end()
             self._cache, self._cache_key, self._cache_t = pm, key, ora
-        self._solo_testina = False
+            self._sporco = False
         p = QPainter(self)
         try:
             p.drawPixmap(0, 0, self._cache)

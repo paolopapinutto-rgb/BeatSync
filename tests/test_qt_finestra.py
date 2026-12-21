@@ -615,16 +615,17 @@ def test_ascolto_ridisegna_solo_la_linea(app, tmp_path, monkeypatch):
         for _ in range(10):
             onda.testina()
             pano.testina()
-            onda.repaint()
-            pano.repaint()
-        assert conta == {"onda": 1, "pano": 1} and len(teste) >= 10
+            _pump(app, at_least=0.03)
+        assert conta["onda"] <= 2 and conta["pano"] <= 2 and len(teste) >= 10
+        prima = conta["onda"]
         w.view = [w.view[0] + 0.5, w.view[1] + 0.5]       # la vista cambia: si ridisegna
         onda.testina()
-        onda.repaint()
-        assert conta["onda"] == 2
+        _pump(app, at_least=0.05)
+        assert conta["onda"] > prima
+        prima = conta["onda"]
         onda.update()                                       # qualsiasi altro cambiamento
-        onda.repaint()
-        assert conta["onda"] == 3
+        _pump(app, at_least=0.05)
+        assert conta["onda"] > prima
     finally:
         w.close()
 
