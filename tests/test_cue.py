@@ -112,11 +112,11 @@ def test_export_writes_cues(tmp_path):
     want = t.cues_out()
     assert [c[0] for c in cues] == [0, 7]
     assert cues[1][2] == djgrid.cue_rgb(4)
-    for (num, ms, _), (n2, t2, _c, _n) in zip(cues, want):
+    for (num, ms, _), (n2, t2, _c, _n, _l) in zip(cues, want):
         assert num == n2 and abs(ms / 1000 - t2) < 0.002
     # nel file sincronizzato i cue cadono sulla griglia
     times, _down, _ = t.grid_synced()
-    for _n, tt, _c, _x in want:
+    for _n, tt, _c, _x, _l in want:
         assert np.min(np.abs(times - tt)) < 0.01
     xml = [e for e in extra if e.endswith("BeatSync_rekordbox.xml")][0]
     marks = ET.parse(xml).getroot().find("COLLECTION/TRACK").findall("POSITION_MARK")

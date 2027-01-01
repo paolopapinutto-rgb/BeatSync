@@ -11,6 +11,12 @@ Non serve installare niente: Python e ffmpeg sono già inclusi. Le istruzioni so
 
 > **Attenzione – per passare alla 0.9.7 scarica il pacchetto completo**: **BeatSync_Windows_Setup.exe** su Windows (installalo sopra la versione che hai), oppure lo zip per il tuo Mac. L'aggiornamento automatico dalla 0.9.6 (soprattutto dalle versioni di prova) non propone la 0.9.7. Dalla 0.9.7 in poi gli aggiornamenti leggeri tornano a funzionare.
 
+### Novità della 0.9.13
+- **Hot cue e loop importati**: aprendo un brano che in BeatSync non ha ancora cue, BeatSync prende quelli che ci hai già messo in **Traktor** (collection.nml, trovata da sola), **VirtualDJ** (database.xml, anche quello sul disco del brano), **rekordbox** (il file XML esportato con File → Esporta la collezione in formato xml) o nei **tag Serato dentro il file** (li scrivono anche VirtualDJ ed Engine). Il registro dice da dove arrivano.
+- **Opzioni in Informazioni → Impostazioni → Importa hot cue e loop**: fonti da spuntare, ordine con ▲▼ (vince la prima che ha cue per quel brano), «Scegli…» per indicare un file diverso, stato «trovato / non trovato», e «Non importare niente».
+- **Loop**: si vedono sulla forma d'onda come fascia colorata con «↻» e il nome; nel file esportato finiscono sugli stessi colpi anche se il tempo è cambiato, e vengono scritti nei tag Serato (letti anche da VirtualDJ), nell'XML per rekordbox e nell'NML per Traktor. Come in Traktor e rekordbox un loop occupa uno degli 8 posti dei hot cue.
+- Guida PDF aggiornata.
+
 ### Novità della 0.9.12
 - **Uscita audio a scelta**: in Informazioni → Impostazioni scegli su quale scheda suona BeatSync (di base quella predefinita del sistema).
 - **Scheda occupata**: se un altro programma tiene la scheda tutta per sé (per esempio Traktor con driver ASIO o WASAPI esclusivo), invece di non suonare BeatSync lo dice chiaramente e con **«Cambia uscita»** porta alla scelta dell'uscita.

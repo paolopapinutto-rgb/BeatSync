@@ -268,15 +268,29 @@ class Onda(_Disegnata):
             p.setFont(f2)
             for cue in t.cues:
                 tm = t.cue_time(cue, synced)
-                if tm < t0 - 1 or tm > t1 + 1:
+                fine = t.loop_end(cue, synced)          # loop: fascia fino alla fine
+                if (fine if fine is not None else tm) < t0 - 1 or tm > t1 + 1:
                     continue
                 x = float(self.t2x(tm))
                 col = QColor(cue_hex(cue["color"]))
+                if fine is not None:
+                    xf = float(self.t2x(fine))
+                    fascia = QColor(col)
+                    fascia.setAlpha(55)
+                    p.fillRect(QRectF(x, top, max(2.0, xf - x), bot - top), fascia)
+                    p.setPen(QPen(col, 1, Qt.DashLine))
+                    p.drawLine(QPointF(xf, top), QPointF(xf, bot))
                 p.setPen(QPen(col, 2))
                 p.drawLine(QPointF(x, top), QPointF(x, bot))
-                p.fillRect(QRectF(x, top, 16, 14), col)
+                etichetta = str(cue["num"] + 1) + ("↻" if fine is not None else "")
+                larga = 16 if fine is None else 26
+                p.fillRect(QRectF(x, top, larga, 14), col)
                 p.setPen(QColor("#ffffff"))
-                p.drawText(QRectF(x, top, 16, 14), Qt.AlignCenter, str(cue["num"] + 1))
+                p.drawText(QRectF(x, top, larga, 14), Qt.AlignCenter, etichetta)
+                if cue.get("name"):
+                    p.setPen(col)
+                    p.drawText(QRectF(x + larga + 3, top, 160, 14),
+                               Qt.AlignLeft | Qt.AlignVCenter, cue["name"])
 
         # righello del tempo
         p.setFont(piccolo)

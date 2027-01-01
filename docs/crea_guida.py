@@ -1,4 +1,4 @@
-"""Genera docs/BeatSync_Guida.pdf (versione 0.9.12). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
+"""Genera docs/BeatSync_Guida.pdf (versione 0.9.13). Uso: python docs/crea_guida.py docs/BeatSync_Guida.pdf  (richiede reportlab)."""
 import sys
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -91,7 +91,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("S", 8)
     c.setFillColor(GREY)
-    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.12 – Guida all'uso")
+    c.drawString(20 * mm, 12 * mm, "BeatSync 0.9.13 – Guida all'uso")
     c.drawRightString(A4[0] - 20 * mm, 12 * mm, str(d.page))
     c.setStrokeColor(ACC)
     c.setLineWidth(2)
@@ -102,7 +102,7 @@ def footer(c, d):
 s = []
 s += [P("BeatSync", h1),
       P("Guida all'uso: mettere un brano a tempo fisso e salvarlo perfettamente "
-        "sincronizzato per qualsiasi software audio. Versione 0.9.12, per Windows e Mac.", sub)]
+        "sincronizzato per qualsiasi software audio. Versione 0.9.13, per Windows e Mac.", sub)]
 s += [P("BeatSync trova i battiti di un brano e capisce dove cade l'«1» di ogni battuta. Poi "
         "porta tutte le battute alla stessa durata. Il risultato è un file WAV a BPM costante, "
         "con il primo «1» esattamente su una battuta della griglia: lo apri in Ableton, FL Studio, "
@@ -125,6 +125,10 @@ s += [P("In breve", h2),
             [0.24, 0.76], header=False)]
 s += [P("Novità delle ultime versioni", h2),
       table([["Versione", "Cosa cambia"],
+             ["0.9.13", "<b>Hot cue e loop importati</b> da Traktor, VirtualDJ, rekordbox (XML esportato) e dai "
+                        "tag Serato nel file, quando apri un brano; le fonti, il loro ordine e i file si scelgono in "
+                        "Informazioni → Impostazioni. I <b>loop</b> si vedono come fasce colorate e nel file "
+                        "esportato finiscono sugli stessi colpi, scritti per Serato, rekordbox e Traktor."],
              ["0.9.12", "<b>Uscita audio</b> a scelta in Informazioni → Impostazioni. Se la scheda è occupata "
                         "da un altro programma (Traktor con driver ASIO o WASAPI esclusivo) un messaggio lo dice "
                         "e il pulsante «Cambia uscita» porta alla scelta. Mentre l'audio si prepara, la scritta "
@@ -539,6 +543,12 @@ s += [P("8. Comandi rapidi", h2),
               "vai, rimuovi. Su un brano della lista: <b>Rianalizza</b> (analisi da capo con le impostazioni attuali, "
               "le correzioni a mano dei battiti e dell'«1» si perdono), Rimuovi"],
              ["1 … 8 / «◆ Cue»", "Hot cue 1–8 nel punto attuale (sul battito più vicino) / primo cue libero"],
+             ["Hot cue e loop importati", "Aprendo un brano senza cue, BeatSync prende quelli già messi in Traktor "
+              "(collection.nml), VirtualDJ (database.xml, anche quello sul disco del brano), rekordbox (File → "
+              "Esporta la collezione in formato xml, poi il file si sceglie nelle impostazioni) o nei tag Serato del "
+              "file, nell'ordine scelto in Informazioni → Impostazioni → Importa hot cue e loop. Vince la prima fonte "
+              "che ne ha; il registro dice quale. Un loop occupa un posto dei hot cue (come in Traktor e rekordbox) e "
+              "si vede come fascia colorata con «↻»; nel file esportato finisce sugli stessi colpi"],
              ["Rotellina / Ctrl + rotellina", "Scorre / zoom attorno al puntatore"],
              ["Spazio", "Play / Stop"],
              ["← / →", "Scorre la vista"],

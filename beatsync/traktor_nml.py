@@ -22,7 +22,7 @@ import xml.etree.ElementTree as ET
 
 from . import __version__
 
-GRID, CUE = "4", "0"          # tipi di CUE_V2 in Traktor: 4 = griglia, 0 = cue
+GRID, CUE, LOOP = "4", "0", "5"   # tipi di CUE_V2 in Traktor: 4 griglia, 0 cue, 5 loop
 
 
 def _mac_root_volume():
@@ -130,10 +130,14 @@ def update_traktor_nml(nml_path, file_path, title, duration_s, bpm, first_down, 
         ET.SubElement(entry, "CUE_V2", NAME="Beat Marker", DISPL_ORDER="0", TYPE=GRID,
                       START=f"{first_down * 1000.0:.6f}", LEN="0.000000", REPEATS="-1",
                       HOTCUE="-1")
-    for num, t, _color, name in sorted(cues or [], key=lambda c: c[0]):
+    for c in sorted(cues or [], key=lambda c: c[0]):
+        num, t, _color, name = c[:4]
+        lun = float(c[4]) if len(c) > 4 and c[4] else 0.0
         if 0 <= int(num) <= 7:
-            ET.SubElement(entry, "CUE_V2", NAME=name or f"Cue {int(num) + 1}", DISPL_ORDER="0",
-                          TYPE=CUE, START=f"{float(t) * 1000.0:.6f}", LEN="0.000000",
+            ET.SubElement(entry, "CUE_V2",
+                          NAME=name or (f"Loop {int(num) + 1}" if lun > 0 else f"Cue {int(num) + 1}"),
+                          DISPL_ORDER="0", TYPE=LOOP if lun > 0 else CUE,
+                          START=f"{float(t) * 1000.0:.6f}", LEN=f"{lun * 1000.0:.6f}",
                           REPEATS="-1", HOTCUE=str(int(num)))
     coll.set("ENTRIES", str(len(coll.findall("ENTRY"))))
     ET.indent(root, space="  ")

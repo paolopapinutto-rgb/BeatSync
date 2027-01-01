@@ -360,6 +360,20 @@ EN = {
     "Realizzato con": "Built with", "Aspetto": "Appearance", "TEMA": "THEME",
     "Scuro": "Dark", "Chiaro": "Light", "Finestra": "Window", "Nuova": "New",
     "Classica": "Classic",
+    "Importa hot cue e loop": "Import hot cues and loops",
+    "Non importare niente": "Don't import anything",
+    "Traktor": "Traktor", "VirtualDJ": "VirtualDJ", "rekordbox": "rekordbox",
+    "Tag nel file": "Tags in the file", "tag nel file": "tags in the file", "Scegli il file": "Choose the file",
+    "dentro il file del brano": "inside the track file",
+    "non trovato (si guarda anche sul disco del brano)":
+        "not found (the track's drive is checked too)",
+    "scegli il file XML esportato da rekordbox": "choose the XML file exported from rekordbox",
+    "non trovato": "not found",
+    "Quando apri un brano per la prima volta, BeatSync prende hot cue e loop dalla prima "
+    "fonte spuntata che ne ha (▲▼ cambiano l'ordine). Nel file esportato finiscono sugli "
+    "stessi colpi.": "When you open a track for the first time, BeatSync takes hot cues and "
+                    "loops from the first ticked source that has them (▲▼ change the order). "
+                    "In the exported file they land on the same hits.",
     "Uscita audio": "Audio output", "Predefinita del sistema": "System default",
     "Se un programma DJ (per esempio Traktor) tiene occupata la scheda, fai suonare BeatSync "
     "su un'altra uscita.": "If a DJ program (for example Traktor) keeps the audio device busy, "
@@ -629,6 +643,11 @@ _P = [
     (r"splice \(Rubber Band non riuscito(.*)\)", r"splice (Rubber Band failed\1)"),
     (r"giradischi", r"turntable"),
     (r"Apri brani: parto da (.+)", r"Open tracks: starting from \1"),
+    (r"(.+): collection\.nml trovato", r"\1: collection.nml found"),
+    (r"(.+) trovato", r"\1 found"),
+    (r"Importati da (.+): (\d+) hot cue, (\d+) loop",
+     lambda m: f"Imported from {T(m[1])}: {m[2]} hot cues, {m[3]} loops"),
+    (r"Importati da (.+): (\d+) hot cue", lambda m: f"Imported from {T(m[1])}: {m[2]} hot cues"),
     (r"La scheda audio (.+) è occupata da un altro programma \(per esempio Traktor\) o non è "
      r"disponibile\. Chiudi l'altro programma oppure scegli un'altra uscita in Informazioni → "
      r"Impostazioni → Uscita audio\. \((.*)\)",

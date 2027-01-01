@@ -666,6 +666,7 @@ class Finestra(QMainWindow):
             if t.cuts:
                 t.peaks_orig = Peaks(t.audio, t.sr)
             if ripreso:
+                self._importa_cue(t)
                 self._an_done += 1
                 self._post("progress", self._an_done, self._an_total)
                 return t
@@ -675,6 +676,8 @@ class Finestra(QMainWindow):
             finally:
                 self._an_done += 1
                 self._post("progress", self._an_done, self._an_total)
+            if prima_volta:
+                self._importa_cue(t)
             return t
 
         def done(tr):
@@ -685,6 +688,9 @@ class Finestra(QMainWindow):
                      f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
             if getattr(tr, "ai_message", None):
                 self.log("  " + tr.ai_message)
+            if getattr(tr, "cue_message", None):
+                self.log("  " + tr.cue_message)
+                tr.cue_message = None
             if not tr.from_memory and tr.timings_text():
                 self.log("  " + tr.timings_text())
             for w in p.warnings:
@@ -698,6 +704,14 @@ class Finestra(QMainWindow):
         t.error = None
         self.submit(f"Analizzo {t.name}…", self._con_errore(t, job), done,
                     key=("analyze", id(t)))
+
+    @staticmethod
+    def _importa_cue(t):
+        """Hot cue e loop già messi nei programmi DJ (se il brano non ne ha ancora)."""
+        try:
+            t.importa_cue(config.fonti_cue())
+        except Exception:  # noqa: BLE001
+            pass
 
     @staticmethod
     def _con_errore(t, job):

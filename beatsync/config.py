@@ -130,3 +130,35 @@ def cartella_di_partenza(gia_aperta=""):
     if gia_aperta and os.path.isdir(gia_aperta):
         return gia_aperta
     return cartella_impostata("cartella_partenza") or ultima_cartella("cartella_brani")
+
+
+# ------------------------------------------------------------------ importazione dei cue
+FONTI_CUE = ("traktor", "virtualdj", "rekordbox", "tag")
+FONTI_CUE_ATTIVE = {"traktor": True, "virtualdj": True, "rekordbox": False, "tag": True}
+
+
+def cue_impostazioni():
+    """{"ordine": [...], "attive": {fonte: bool}, "percorsi": {fonte: str}, "nessuna": bool}
+    come scelte in Informazioni → Impostazioni → Importa hot cue e loop."""
+    v = load_value("importa_cue", None) or {}
+    ordine = [f for f in v.get("ordine", []) if f in FONTI_CUE]
+    ordine += [f for f in FONTI_CUE if f not in ordine]
+    attive = dict(FONTI_CUE_ATTIVE)
+    attive.update({k: bool(x) for k, x in (v.get("attive") or {}).items() if k in FONTI_CUE})
+    percorsi = {k: str(x) for k, x in (v.get("percorsi") or {}).items() if k in FONTI_CUE and x}
+    return {"ordine": ordine, "attive": attive, "percorsi": percorsi,
+            "nessuna": bool(v.get("nessuna", False))}
+
+
+def salva_cue_impostazioni(imp):
+    save_value("importa_cue", {"ordine": list(imp["ordine"]), "attive": dict(imp["attive"]),
+                               "percorsi": dict(imp["percorsi"]),
+                               "nessuna": bool(imp["nessuna"])})
+
+
+def fonti_cue():
+    """[(fonte, percorso scelto)] da provare, nell'ordine; [] = non importare niente."""
+    imp = cue_impostazioni()
+    if imp["nessuna"]:
+        return []
+    return [(f, imp["percorsi"].get(f, "")) for f in imp["ordine"] if imp["attive"].get(f)]

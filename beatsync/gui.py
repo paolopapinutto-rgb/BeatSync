@@ -1431,6 +1431,11 @@ class App:
             if t.cuts:                     # tagli ripresi dalla memoria: forma d'onda nuova
                 t.peaks_orig = Peaks(t.audio, t.sr)
                 self._post("refresh")
+            if first_time:              # hot cue e loop già messi nei programmi DJ
+                try:
+                    t.importa_cue(config.fonti_cue())
+                except Exception:  # noqa: BLE001
+                    pass
             if restored:
                 # già analizzato in passato e il file non è cambiato: niente nuova analisi
                 self._an_done += 1
@@ -1458,6 +1463,9 @@ class App:
                       f"{p.bar_stretch_pct.min():+.2f}…{p.bar_stretch_pct.max():+.2f}%")
             if getattr(tr, "ai_message", None):
                 self._log("  " + tr.ai_message)
+            if getattr(tr, "cue_message", None):
+                self._log("  " + tr.cue_message)
+                tr.cue_message = None
             if not tr.from_memory and tr.timings_text():
                 self._log("  " + tr.timings_text())
             for w in p.warnings:

@@ -15,6 +15,7 @@ import sys
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
+                               QScrollArea, QToolButton,
                                QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
                                QWidget)
 
@@ -262,6 +263,25 @@ class FinestraInfo(QDialog):
                                "propone e «Esporta tutti» salva lì senza chiedere."), "etichetta"))
 
         lay.addWidget(_separatore())
+        lay.addWidget(_label(T("Importa hot cue e loop"), "sezione"))
+        self._cue_imp = config.cue_impostazioni()
+        self.chk_nessuna = QCheckBox(T("Non importare niente"))
+        self.chk_nessuna.setChecked(self._cue_imp["nessuna"])
+        self.chk_nessuna.toggled.connect(self._cue_nessuna)
+        lay.addWidget(self.chk_nessuna)
+        self._box_fonti = QVBoxLayout()
+        self._box_fonti.setSpacing(4)
+        contenitore = QWidget()
+        contenitore.setLayout(self._box_fonti)
+        self._w_fonti = contenitore
+        lay.addWidget(contenitore)
+        self._righe_fonti()
+        lay.addWidget(_label(T("Quando apri un brano per la prima volta, BeatSync prende hot cue "
+                               "e loop dalla prima fonte spuntata che ne ha (▲▼ cambiano "
+                               "l'ordine). Nel file esportato finiscono sugli stessi colpi."),
+                             "etichetta"))
+
+        lay.addWidget(_separatore())
         lay.addWidget(_label(T("Aggiornamenti"), "sezione"))
         from .update import ricevi_prove
         self.chk_prove = QCheckBox(T("Ricevi le build di prova"))
@@ -274,7 +294,81 @@ class FinestraInfo(QDialog):
         lay.addStretch(1)
         w = QWidget()
         w.setLayout(lay)
-        return w
+        scorri = QScrollArea()                 # tante impostazioni: la scheda scorre
+        scorri.setWidgetResizable(True)
+        scorri.setFrameShape(QFrame.NoFrame)
+        scorri.setWidget(w)
+        return scorri
+
+    # ------------------------------------------------------------------ fonti dei cue
+    def _righe_fonti(self):
+        from . import importa_cue as imp
+        while self._box_fonti.count():
+            it = self._box_fonti.takeAt(0)
+            if it.widget() is not None:
+                it.widget().deleteLater()
+        imp_cfg = self._cue_imp
+        self.chk_fonti = {}
+        self.lbl_fonti = {}
+        ordine = imp_cfg["ordine"]
+        for i, f in enumerate(ordine):
+            riga = QWidget()
+            h = QHBoxLayout(riga)
+            h.setContentsMargins(0, 0, 0, 0)
+            chk = QCheckBox(T(imp.NOMI[f].capitalize() if f == "tag" else imp.NOMI[f]))
+            chk.setChecked(imp_cfg["attive"].get(f, False))
+            chk.toggled.connect(lambda v, f=f: self._cue_attiva(f, v))
+            stato = _label(T(imp.stato(f, imp_cfg["percorsi"].get(f, ""))), "etichetta")
+            h.addWidget(chk)
+            h.addWidget(stato, 1)
+            if f != "tag":
+                b = QPushButton(T("Scegli…"))
+                b.clicked.connect(lambda _=False, f=f: self._cue_scegli(f))
+                h.addWidget(b)
+            su, giu = QToolButton(), QToolButton()
+            su.setText("▲")
+            giu.setText("▼")
+            su.setEnabled(i > 0)
+            giu.setEnabled(i < len(ordine) - 1)
+            su.clicked.connect(lambda _=False, i=i: self._cue_sposta(i, -1))
+            giu.clicked.connect(lambda _=False, i=i: self._cue_sposta(i, +1))
+            h.addWidget(su)
+            h.addWidget(giu)
+            self._box_fonti.addWidget(riga)
+            self.chk_fonti[f] = chk
+            self.lbl_fonti[f] = stato
+        self._w_fonti.setEnabled(not imp_cfg["nessuna"])
+
+    def _cue_salva(self):
+        config.salva_cue_impostazioni(self._cue_imp)
+
+    def _cue_nessuna(self, v):
+        self._cue_imp["nessuna"] = bool(v)
+        self._w_fonti.setEnabled(not v)
+        self._cue_salva()
+
+    def _cue_attiva(self, fonte, v):
+        self._cue_imp["attive"][fonte] = bool(v)
+        self._cue_salva()
+
+    def _cue_sposta(self, i, d):
+        o = self._cue_imp["ordine"]
+        j = i + d
+        if 0 <= j < len(o):
+            o[i], o[j] = o[j], o[i]
+            self._cue_salva()
+            self._righe_fonti()
+
+    def _cue_scegli(self, fonte):
+        filtri = {"traktor": "Traktor (collection.nml *.nml)",
+                  "virtualdj": "VirtualDJ (database.xml *.xml)",
+                  "rekordbox": "rekordbox (*.xml)"}[fonte]
+        p, _ = QFileDialog.getOpenFileName(self, T("Scegli il file"), "", filtri)
+        if p:
+            self._cue_imp["percorsi"][fonte] = os.path.abspath(p)
+            self._cue_imp["attive"][fonte] = True
+            self._cue_salva()
+            self._righe_fonti()
 
     def _uscita(self, _i):
         nome = self.cmb_uscita.currentData() or ""

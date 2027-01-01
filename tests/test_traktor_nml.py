@@ -55,6 +55,6 @@ def test_export_writes_nml_with_grid_and_cues(tmp_path):
     from beatsync.djgrid import grid_info
     first_down = grid_info(t1.plan, t1.sr)[3]
     assert abs(float(grid[0].get("START")) - first_down * 1000) < 0.01
-    want = sorted((n, tm * 1000) for n, tm, _c, _nm in t1.cues_out(t1.plan.out_len))
+    want = sorted((n, tm * 1000) for n, tm, _c, _nm, _l in t1.cues_out(t1.plan.out_len))
     assert [h[0] for h in hot] == [0, 1, 2]
     assert all(abs(a[1] - b[1]) < 0.01 for a, b in zip(hot, want))

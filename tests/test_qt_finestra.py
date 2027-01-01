@@ -726,3 +726,64 @@ def test_scheda_occupata_e_uscita_audio(app, monkeypatch, tmp_path):
     finally:
         config.save_value("uscita_audio", "")
         w.close()
+
+
+def test_impostazioni_importa_cue(app, monkeypatch, tmp_path):
+    """Informazioni → Impostazioni → Importa hot cue e loop: fonti spuntabili, ordine con
+    ▲▼, file scelto a mano, «Non importare niente»."""
+    from beatsync import config, qt_info
+    from PySide6.QtWidgets import QDialog
+    xml = tmp_path / "rekordbox.xml"
+    xml.write_text("<DJ_PLAYLISTS/>", encoding="utf-8")
+    w = _finestra(app, monkeypatch, "it")
+    try:
+        monkeypatch.setattr(qt_info.QFileDialog, "getOpenFileName", lambda *a: (str(xml), ""))
+        visti = []
+
+        def finto_exec(d):
+            assert list(d.chk_fonti) == ["traktor", "virtualdj", "rekordbox", "tag"]
+            assert not d.chk_fonti["rekordbox"].isChecked()
+            d._cue_scegli("rekordbox")                  # scelto il file: si accende
+            d._cue_sposta(2, -1)
+            d._cue_sposta(1, -1)                        # rekordbox in cima
+            visti.append(list(d.chk_fonti))
+            d.chk_fonti["traktor"].setChecked(False)
+            return 0
+        monkeypatch.setattr(QDialog, "exec", finto_exec)
+        w.info(1)
+        assert visti == [["rekordbox", "traktor", "virtualdj", "tag"]]
+        assert config.fonti_cue() == [("rekordbox", str(xml)), ("virtualdj", ""), ("tag", "")]
+
+        def nessuna(d):
+            d.chk_nessuna.setChecked(True)
+            return 0
+        monkeypatch.setattr(QDialog, "exec", nessuna)
+        w.info(1)
+        assert config.fonti_cue() == []
+    finally:
+        config.save_value("importa_cue", None)
+        w.close()
+
+
+def test_cue_importati_all_apertura(app, monkeypatch, tmp_path):
+    """Aprendo un brano con i cue Serato nel file: importati e scritti nel registro."""
+    from beatsync.wavtags import write_wav
+    p = tmp_path / "con_cue.wav"
+    y = _brano(tmp_path, bars=12)
+    from beatsync.audio_io import load_audio
+    audio, sr = load_audio(str(y))
+    write_wav(str(p), audio, sr, bits=16, bpm=120.0, serato_first_beat=0.5,
+              serato_cues=[(0, 1.0, 0, "", 0.0), (1, 4.0, 1, "Giro", 2.0)])
+    w = _finestra(app, monkeypatch, "it")
+    try:
+        righe = []
+        vero = w.log
+        monkeypatch.setattr(w, "log", lambda m: (righe.append(m), vero(m)))
+        w.aggiungi([str(p)])
+        _pump(app, lambda: w.cur is not None and w.cur.plan is not None and w._active == 0)
+        _pump(app, at_least=0.2)
+        assert [c["len"] > 0 for c in w.cur.cues] == [False, True]
+        assert any("Importati da tag nel file: 1 hot cue, 1 loop" in r for r in righe)
+        _shot(w, "cue_importati")
+    finally:
+        w.close()

@@ -149,7 +149,7 @@ def _export(tmp_path, fmt):
     for n, frac in enumerate((0.31, 0.12, 0.66)):
         t.set_cue(n, frac * dur)
     path, extra = t.export(t.default_output(str(tmp_path)))
-    want = sorted((num, int(round(tm * 1000))) for num, tm, _c, _n in t.cues_out(t.plan.out_len))
+    want = sorted((num, int(round(tm * 1000))) for num, tm, _c, _n, _l in t.cues_out(t.plan.out_len))
     return t, path, extra, want
 
 

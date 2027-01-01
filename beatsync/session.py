@@ -200,7 +200,9 @@ class Track:
         self.timings = {}              # durata delle fasi dell'ultima analisi (s), per il registro
         self.cuts = []                 # tagli a mano: (inizio, fine) in s, uno dopo l'altro
         self._audio_full = None        # brano com'è nel file, senza tagli
-        self.cues = []                 # hot cue a mano: {"num", "t" (s, brano originale), "color"}
+        self.cues = []                 # hot cue: {"num", "t" (s, brano originale), "color",
+        #                                 "len" (s, 0 = cue, >0 = loop), "name"}
+        self.cue_message = None        # da dove sono arrivati i cue importati (registro)
         self.key_auto = None           # tonalità trovata (0–11 maggiori, 12–23 minori)
         self.key_conf = 0.0            # affidabilità della tonalità trovata (0–1)
         self.key_manual = None         # tonalità scelta a mano (vince su quella trovata)
@@ -437,7 +439,9 @@ class Track:
         an = self.analysis
         e = {"impostazioni": self.settings.to_dict(),
              "tagli": [[float(a), float(b)] for a, b in self.cuts],
-             "cue": [{"num": int(c["num"]), "t": float(c["t"]), "color": int(c["color"])}
+             "cue": [{"num": int(c["num"]), "t": float(c["t"]), "color": int(c["color"]),
+                      **({"len": float(c["len"])} if c.get("len") else {}),
+                      **({"name": str(c["name"])} if c.get("name") else {})}
                      for c in self.cues],
              "tonalita": {"trovata": self.key_auto, "affidabilita": float(self.key_conf),
                           "a_mano": self.key_manual}}
@@ -596,7 +600,9 @@ class Track:
                 num = int(c["num"])
                 if 0 <= num < djgrid.MAX_CUES:
                     out[num] = {"num": num, "t": float(c["t"]),
-                                "color": int(c.get("color", num)) % len(djgrid.CUE_COLORS)}
+                                "color": int(c.get("color", num)) % len(djgrid.CUE_COLORS),
+                                "len": max(0.0, float(c.get("len", 0.0) or 0.0)),
+                                "name": str(c.get("name", "") or "")}
             except (KeyError, TypeError, ValueError):
                 continue
         return [out[k] for k in sorted(out)]
@@ -640,7 +646,9 @@ class Track:
         if color is None:
             color = old["color"] if old else num
         c = {"num": num, "t": self._snap(t) if snap else float(max(0.0, t)),
-             "color": int(color) % len(djgrid.CUE_COLORS)}
+             "color": int(color) % len(djgrid.CUE_COLORS),
+             "len": old.get("len", 0.0) if old else 0.0,       # un loop spostato resta loop
+             "name": old.get("name", "") if old else ""}
         self.cues = sorted([x for x in self.cues if x["num"] != num] + [c],
                            key=lambda x: x["num"])
         self.exported_to = None
@@ -674,15 +682,50 @@ class Track:
         p = self.plan
         return float(np.interp(c["t"] * self.sr, p.src_anchor, p.tgt_anchor) / self.sr)
 
+    def loop_end(self, c, synced):
+        """Fine del loop c nella vista (o None se c è un hot cue)."""
+        lun = float(c.get("len") or 0.0)
+        if lun <= 0:
+            return None
+        return self.cue_time(dict(c, t=float(c["t"]) + lun), synced)
+
     def cues_out(self, n_samples=None):
-        """[(posto, tempo s nel file sincronizzato, colore, nome)] per Serato e Rekordbox."""
+        """[(posto, tempo s nel file sincronizzato, colore, nome, durata s)] per Serato,
+        rekordbox e Traktor: i loop (durata > 0) finiscono sullo stesso colpo anche se il
+        tempo del brano è cambiato."""
         end = (n_samples / self.sr) if n_samples else None
         out = []
         for c in self.cues:
             t = max(0.0, self.cue_time(c, True))
-            if end is None or t < end:
-                out.append((c["num"], t, c["color"], ""))
+            if end is not None and t >= end:
+                continue
+            fine = self.loop_end(c, True)
+            lun = 0.0
+            if fine is not None:
+                fine = min(fine, end) if end is not None else fine
+                lun = max(0.0, fine - t)
+            out.append((c["num"], t, c["color"], c.get("name", "") or "", lun))
         return out
+
+    def importa_cue(self, fonti):
+        """Hot cue e loop già messi in un programma DJ (fonti: [(fonte, percorso)], vedi
+        importa_cue). Solo se il brano non ne ha. → messaggio per il registro o None."""
+        from . import importa_cue as imp
+        if self.cues or not fonti:
+            return None
+        durata = len(self.audio) / self.sr if self.audio is not None else None
+        cue, fonte = imp.importa(self.path, fonti, durata)
+        if not cue:
+            return None
+        self.cues = [{"num": int(c["num"]), "t": float(c["t"]),
+                      "color": int(c["color"]) % len(djgrid.CUE_COLORS),
+                      "len": float(c["len"]), "name": c["name"]} for c in cue]
+        self.exported_to = None
+        self.remember()
+        n_loop = sum(1 for c in cue if c["len"] > 0)
+        self.cue_message = (f"Importati da {imp.NOMI[fonte]}: {len(cue) - n_loop} hot cue"
+                            + (f", {n_loop} loop" if n_loop else ""))
+        return self.cue_message
 
     def replan(self):
         """Ricalcola la griglia (veloce, senza rianalizzare)."""
@@ -1015,7 +1058,8 @@ class Track:
         self.exported_elastic = True
         if self.settings.dj_grid:
             # hot cue: nel file originale i tempi sono già quelli giusti
-            cues = [(c["num"], float(c["t"]), c["color"], "") for c in self.cues]
+            cues = [(c["num"], float(c["t"]), c["color"], c.get("name", "") or "",
+                     float(c.get("len") or 0.0)) for c in self.cues]
             stem = os.path.splitext(self.name)[0]
             key_tag = keymod.key_name(self.key) if self.key is not None else None
             try:

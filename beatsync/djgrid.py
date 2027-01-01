@@ -64,15 +64,27 @@ def cue_hex(color):
 def serato_markers2(cues):
     """Contenuto del frame GEOB "Serato Markers2" con i hot cue.
 
-    cues: [(posto 0..7, tempo s, colore 0..7, nome)]. Formato (come Mixxx): 0x01 0x01,
+    cues: [(posto 0..7, tempo s, colore 0..7, nome[, durata s])]; con durata > 0 è un
+    loop (voce LOOP, numerata a parte come in Serato). Formato (come Mixxx): 0x01 0x01,
     poi in base64 (righe da 72 caratteri) la versione 0x01 0x01 e le voci
     «NOME\0» + lunghezza (uint32 BE) + dati, chiuse da 0x00; zeri fino a 470 byte."""
     def entry(name, data):
         return name.encode("ascii") + b"\x00" + struct.pack(">I", len(data)) + data
     raw = b"\x01\x01"
     raw += entry("COLOR", b"\x00" + bytes((0xFF, 0xFF, 0xFF)))
-    for num, t, color, name in sorted(cues, key=lambda c: c[0]):
+    n_loop = 0
+    for c in sorted(cues, key=lambda c: c[0]):
+        num, t, color, name = c[:4]
+        lun = float(c[4]) if len(c) > 4 and c[4] else 0.0
         ms = max(0, int(round(float(t) * 1000.0)))
+        if lun > 0:
+            fine = ms + max(1, int(round(lun * 1000.0)))
+            data = (b"\x00" + bytes([n_loop & 0xFF]) + struct.pack(">II", ms, fine)
+                    + b"\xff\xff\xff\xff" + b"\x00" + bytes(cue_rgb(color)) + b"\x00\x00"
+                    + (name or "").encode("utf-8") + b"\x00")
+            raw += entry("LOOP", data)
+            n_loop += 1
+            continue
         data = (b"\x00" + bytes([int(num) & 0xFF]) + struct.pack(">I", ms) + b"\x00"
                 + bytes(cue_rgb(color)) + b"\x00\x00" + (name or "").encode("utf-8") + b"\x00")
         raw += entry("CUE", data)
@@ -166,10 +178,14 @@ def update_rekordbox_xml(xml_path, wav_path, title, duration_s, sr, bpm, first_b
         ET.SubElement(track, "TEMPO", Inizio=f"{pos:.3f}", Bpm=f"{b:.2f}",
                       Metro=f"{bpb}/4", Battito=str(bn))
     ET.SubElement(track, "POSITION_MARK", Name="1", Type="0", Start=f"{first_down:.3f}", Num="-1")
-    for num, t, color, name in sorted(cues or [], key=lambda c: c[0]):
+    for c in sorted(cues or [], key=lambda c: c[0]):
+        num, t, color, name = c[:4]
+        lun = float(c[4]) if len(c) > 4 and c[4] else 0.0
         r, g, b = cue_rgb(color)
-        ET.SubElement(track, "POSITION_MARK", Name=name or "", Type="0", Start=f"{float(t):.3f}",
-                      Num=str(int(num)), Red=str(r), Green=str(g), Blue=str(b))
+        extra = {"End": f"{float(t) + lun:.3f}"} if lun > 0 else {}
+        ET.SubElement(track, "POSITION_MARK", Name=name or "", Type="4" if lun > 0 else "0",
+                      Start=f"{float(t):.3f}", **extra, Num=str(int(num)),
+                      Red=str(r), Green=str(g), Blue=str(b))
     coll.set("Entries", str(len(coll.findall("TRACK"))))
 
     # playlist "BeatSync" con tutti i brani della raccolta
